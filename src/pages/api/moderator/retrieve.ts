@@ -10,9 +10,9 @@ export const POST: APIRoute = async ({ request, redirect, locals }) => {
 	if (forbidden) return forbidden;
 
 	const form = await request.formData();
-	// The input allows an optional leading "#" (e.g. "#AB12CD") as a nod to
+	// The input allows an optional leading "#" (e.g. "#23ABM") as a nod to
 	// how order codes are displayed elsewhere — strip it (and any other stray
-	// "#") before normalizing, so "#AB12CD" and "AB12CD" both resolve.
+	// "#") before normalizing, so "#23ABM" and "23ABM" both resolve.
 	const code = form
 		.get('code')
 		?.toString()
@@ -25,9 +25,5 @@ export const POST: APIRoute = async ({ request, redirect, locals }) => {
 		return redirect('/moderator/retrieve?error=not_found', 303);
 	}
 
-	// Target route (/moderator/retrieve/[id]) is added by sibling PR #136
-	// (worktree-moderator-flow-wi2-hub), not yet merged as of this PR — if
-	// this PR merges/deploys first, a successful lookup 404s here until #136
-	// lands too. Merge #136 before or together with this PR.
 	return redirect(`/moderator/retrieve/${orderId}`, 303);
 };

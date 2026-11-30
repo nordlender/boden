@@ -123,6 +123,24 @@ describe('upsertSignedInUser', () => {
       .set({ confirmedByUserId: legacyId, returnedByUserId: legacyId })
       .where(eq(schema.orders.orderCode, 'CARL01'))
       .run();
+    const rule = db.insert(schema.pickupRecurringRules)
+      .values({
+        createdByUserId: legacyId,
+        weekday: 1,
+        startTime: '16:00',
+        endTime: '18:00',
+        startDate: '2026-01-05',
+        endDate: '2026-02-23',
+      })
+      .returning({ id: schema.pickupRecurringRules.id })
+      .get();
+    db.insert(schema.pickupDays)
+      .values([
+        { date: '2026-01-03', startTime: '12:00', endTime: '13:00', userId: legacyId },
+        { date: '2026-01-05', startTime: '16:00', endTime: '18:00', userId: legacyId, kind: 'recurring', recurringRuleId: rule.id },
+      ])
+      .run();
+    db.insert(schema.messages).values({ content: 'Hi', authorName: 'Carol', authorId: legacyId }).run();
 
     await expect(
       upsertSignedInUser(db, { id: newId, email: 'carol@example.com', name: 'Carol B.' }),
@@ -138,6 +156,9 @@ describe('upsertSignedInUser', () => {
       confirmedByUserId: newId,
       returnedByUserId: newId,
     });
+    expect(db.select().from(schema.pickupRecurringRules).all().map((r) => r.createdByUserId)).toEqual([newId]);
+    expect(db.select().from(schema.pickupDays).all().map((d) => d.userId)).toEqual([newId, newId]);
+    expect(db.select().from(schema.messages).all().map((m) => m.authorId)).toEqual([newId]);
   });
 
   it('still vacates (does not merge) when two non-legacy-shaped ids collide on an email', async () => {

@@ -1,6 +1,6 @@
 import { and, eq, ne, sql } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
-import { orders, users } from '../db/schema';
+import { messages, orders, pickupDays, pickupRecurringRules, users } from '../db/schema';
 import type * as schema from '../db/schema';
 import { isUniqueConstraintViolation } from './db-errors';
 
@@ -82,18 +82,26 @@ function isLikelyIdSchemeMigration(staleId: string, incomingId: string): boolean
 // Repoints a stale row's `id` (and every column across the schema that
 // references `users.id`) to `newId`, in place, within the given
 // transaction. Uses SQLite's `defer_foreign_keys` pragma so the users-row
-// update and the orders-table updates can run in any order without an
+// update and the referencing-table updates can run in any order without an
 // intermediate FK violation (immediate FK checking would otherwise reject
 // whichever statement runs first, since for one heartbeat either the child
 // rows point at a no-longer-existing parent id, or the parent id doesn't
 // yet exist for the still-old-pointing children) — checks are deferred
 // until the transaction commits, by which point everything agrees.
+//
+// Any new column referencing `users.id` must be added here too — a missed
+// one fails that deferred check and rejects the sign-in.
 function migrateStaleRowInPlace(tx: UsersTx, staleId: string, newId: string, email: string, name: string | null): void {
   tx.run(sql`PRAGMA defer_foreign_keys = ON`);
 
   tx.update(orders).set({ userId: newId }).where(eq(orders.userId, staleId)).run();
   tx.update(orders).set({ confirmedByUserId: newId }).where(eq(orders.confirmedByUserId, staleId)).run();
   tx.update(orders).set({ returnedByUserId: newId }).where(eq(orders.returnedByUserId, staleId)).run();
+  tx.update(pickupRecurringRules).set({ createdByUserId: newId }).where(eq(pickupRecurringRules.createdByUserId, staleId)).run();
+  tx.update(pickupDays).set({ userId: newId }).where(eq(pickupDays.userId, staleId)).run();
+  // Not an FK (messages outlive their author), but it holds the same id, so
+  // repoint it too or the author's notes stop matching them.
+  tx.update(messages).set({ authorId: newId }).where(eq(messages.authorId, staleId)).run();
 
   tx.update(users)
     .set({ id: newId, email, name })

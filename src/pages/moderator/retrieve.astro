@@ -5,11 +5,12 @@ import Callout from '../../components/ui/Callout.astro';
 import { cardClasses } from '../../lib/layout-styles';
 import { fieldClasses, formClasses, inputClasses, labelClasses } from '../../lib/form-styles';
 import Button from '../../components/ui/Button.astro';
+import { ORDER_CODE_LENGTH } from '../../lib/orderCode';
 
-// Allows an optional leading "#" (e.g. "#AB12CD") on top of the
-// ORDER_CODE_LENGTH-character code itself — stripped server-side in
+// Room for an optional leading "#" (e.g. "#23ABM") and a couple of stray
+// spaces on top of the code itself — both stripped server-side in
 // src/pages/api/moderator/retrieve.ts before the lookup.
-const CODE_INPUT_MAX_LENGTH = 8;
+const CODE_INPUT_MAX_LENGTH = ORDER_CODE_LENGTH + 3;
 
 // Universal entry point for the moderator flow — reached by asking the
 // member to read out their order code, for either the review step or the
@@ -40,7 +41,7 @@ const error = Astro.url.searchParams.get('error');
 					autocomplete="off"
 					autocapitalize="characters"
 					class:list={[inputClasses, 'uppercase tracking-wide']}
-					placeholder="e.g. #AB12CD"
+					placeholder="e.g. #23ABM"
 				/>
 			</label>
 			<Button type="submit" variant="primary" size="lg" class="self-start">

@@ -1,5 +1,5 @@
 // Shared by UnitTableHeader/UnitRow (column widths, so header and rows line
-// up structurally — same idea as wizard/grid.ts) and by the unit forms
+// up structurally — same idea as catalogue/itemGrid.ts) and by the unit forms
 // (field list and input styling).
 //
 // Columns: id | unit (brand/model, serial) | marking | made | bought | extra | status | actions.

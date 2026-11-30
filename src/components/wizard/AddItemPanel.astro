@@ -4,10 +4,9 @@
 // nothing product-dependent left to set at creation — just image, id, name
 // (AddRecordFields.astro, shared with the add-set panel).
 //
-// Collapsed by default (see ui/AddPanel.astro) — ButtonStrip.astro's "Add
-// item" shortcut opens this via data-expand-open="add-item-panel" before
-// jumping focus to #add-item-name, so that link still works whether this is
-// already open or not.
+// Collapsed by default (see ui/AddPanel.astro) — the Catalogue's Add menu
+// opens it via `/admin/items#add-item-panel` (lib/open-from-hash.ts), which
+// also focuses #add-item-name.
 import AddPanel from '../ui/AddPanel.astro';
 import AddRecordFields from './AddRecordFields.astro';
 

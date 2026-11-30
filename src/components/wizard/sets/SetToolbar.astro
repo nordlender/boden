@@ -1,10 +1,7 @@
 ---
-// Sets' equivalent of ../ButtonStrip.astro. Labeled "Assign" rather than
-// "Set" — ButtonStrip's dropdown trigger is already named "Set" (the verb,
-// "Set image"/"Set product") on /admin/items, and reusing that label here
-// right next to actual *sets* (the noun) would be confusing. Worth applying
-// the same rename to ButtonStrip itself at some point, but that's an
-// /admin/items change, out of scope for this PR.
+// Sets' equivalent of ../../catalogue/SelectionBar.astro (the Items tab's
+// bulk actions). Labeled "Assign" rather than "Set": right next to actual
+// *sets* (the noun), a "Set" (the verb) trigger would be confusing.
 import { eyebrowClasses } from '../../../lib/layout-styles';
 import { hintClasses, inputSmClasses } from '../../../lib/form-styles';
 import { tableToolbarClasses } from '../../../lib/table-styles';
@@ -77,7 +74,7 @@ const { variant, formId, products, redirectTo } = Astro.props;
 </div>
 
 <script>
-	// Selection count — identical logic to ../ButtonStrip.astro's, scoped to
+	// Selection count — identical logic to ../../catalogue/SelectionBar.astro's, scoped to
 	// this panel's own formId so the two wizards' counts never cross-talk.
 	document.addEventListener('change', (event) => {
 		const input = event.target;

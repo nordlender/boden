@@ -1,6 +1,6 @@
 ---
 // "Add a component" row at the bottom of SetRow's Components section —
-// same shape as ../ItemRow.astro's "New attribute" row. Picking an item
+// same shape as ../../catalogue/ItemRow.astro's "New attribute" row. Picking an item
 // already in the set isn't an error: setWizard.ts's addSetComponent bumps
 // that row's quantity instead of erroring, per the setItems unique(setId,
 // itemId) constraint.
@@ -19,9 +19,9 @@
 // input's own bounding rect, rather than `absolute` within this row —
 // SetPanel.astro's row-list wrapper has `overflow-hidden` (to clip row
 // backgrounds to the panel's rounded bottom corners, same as
-// ../ItemPanel.astro), and this picker lives inside one specific row's own
+// ../../../pages/admin/items.astro), and this picker lives inside one specific row's own
 // expanded details panel, not as that panel's sibling the way
-// ButtonStrip's/SetToolbar's dropdowns do — so unlike those, relying on
+// SelectionBar's/SetToolbar's dropdowns do — so unlike those, relying on
 // `absolute` positioning here would get clipped by that ancestor
 // regardless of z-index.
 import AppIcon from '../../icons/AppIcon.astro';

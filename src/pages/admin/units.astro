@@ -2,25 +2,32 @@
 export const prerender = false;
 
 // Gated by src/middleware/prefixes.ts (ROUTE_RULES via /admin).
-// Every physical unit (src/db/schema.ts's `units`) of every item, by id, in
+// The Catalogue's Units tab (components/catalogue/CatalogueShell.astro):
+// every physical unit (src/db/schema.ts's `units`) of every item, by id, in
 // the same UnitTable/UnitRow tables as an item's own units page
 // (/admin/items/[id]/units) — notes, status and details all work here too —
 // with each row also showing and linking to its item. Retired units are
-// listed in a separate table below the units in use.
-import AdminLayout from '../../layouts/AdminLayout.astro';
-import Page from '../../components/ui/Page.astro';
+// listed in a separate table below the units in use. Search (`?q=`) matches
+// a unit's id, brand, model, marking and serial, and its item and product.
+import CatalogueShell from '../../components/catalogue/CatalogueShell.astro';
 import UnitTable from '../../components/units/UnitTable.astro';
 import { listAllUnits, type UnitItemRef } from '../../lib/units';
 import { listUnitNotes } from '../../lib/messages';
 import { todayIsoInOslo } from '../../lib/dates';
 import { hasRole } from '../../lib/auth';
+import { getItemProductTitles, matchesSearch, readSearchQuery } from '../../lib/catalogue';
 
-const rows = await listAllUnits();
-const allUnits = rows.map((row) => row.unit);
+const q = readSearchQuery(Astro.url);
+const [rows, productTitles] = await Promise.all([listAllUnits(), getItemProductTitles()]);
+const matching = rows.filter(({ unit, item }) =>
+	matchesSearch(q, [unit.id, `#${unit.id}`, unit.brand, unit.model, unit.marking, unit.serialNumber, item.name, productTitles.get(item.id)]),
+);
+const allUnits = matching.map((row) => row.unit);
 const itemsById = new Map<number, UnitItemRef>(rows.map((row) => [row.item.id, row.item]));
 const notesByUnit = await listUnitNotes(allUnits.map((unit) => unit.id));
 const unitsInUse = allUnits.filter((unit) => unit.status !== 'retired');
 const retiredUnits = allUnits.filter((unit) => unit.status === 'retired');
+const totalInUse = rows.filter(({ unit }) => unit.status !== 'retired').length;
 
 const tableProps = {
 	notesByUnit,
@@ -29,21 +36,17 @@ const tableProps = {
 	currentUserId: Astro.locals.user?.id ?? null,
 	isAdmin: hasRole(Astro.locals.user?.role, 'admin'),
 	today: todayIsoInOslo(),
-	redirectTo: Astro.url.pathname,
+	redirectTo: Astro.url.pathname + Astro.url.search,
 };
 ---
-
-<AdminLayout title="Units">
-	<Page
-		width="wide"
-		title="Units"
-		description="Every physical unit of every item, by id. Add units from an item's own units page, linked from each unit."
-	>
-
-		<UnitTable title="Units" units={unitsInUse} emptyText="No units in use yet." {...tableProps} />
-		{retiredUnits.length > 0 && <UnitTable title="Retired units" units={retiredUnits} emptyText="" {...tableProps} />}
-	</Page>
-</AdminLayout>
+<CatalogueShell
+	tab="units"
+	searchPlaceholder="Search serial, brand, item…"
+	resultSummary={q ? `${unitsInUse.length} of ${totalInUse} units in use` : undefined}
+>
+	<UnitTable title="Units" units={unitsInUse} emptyText={q ? 'No units in use match.' : 'No units yet. Use Add → Units to add some to an item.'} {...tableProps} />
+	{retiredUnits.length > 0 && <UnitTable title="Retired units" units={retiredUnits} emptyText="" {...tableProps} />}
+</CatalogueShell>
 
 <script>
 	// Unit forms submit in place and show validation errors inline.

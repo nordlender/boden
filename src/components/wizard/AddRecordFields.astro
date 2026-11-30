@@ -3,8 +3,9 @@
 // sets/AddSetPanel.astro — the two panels differ only in which noun they
 // add, so the fields live here once and can't drift apart.
 //
-// Field ids are `add-<noun>-image` / `add-<noun>-name`: ButtonStrip.astro
-// and SetToolbar.astro link straight to `#add-<noun>-name`.
+// Field ids are `add-<noun>-image` / `add-<noun>-name`: lib/open-from-hash.ts
+// focuses `add-<noun>-name` when the Add menu opens a panel, and
+// SetToolbar.astro links straight to `#add-set-name`.
 //
 // The id box says "auto" rather than guessing a number: the schema's
 // autoincrement PK only advances on a committed INSERT, so there's no safe

@@ -3,7 +3,7 @@
 // tri-state indicator) opening None/All/Invert. Lives in the same grid
 // column as every row's SelectIcon checkbox, so the two align without
 // needing to share a component. Operates on real checkboxes scoped to the
-// panel's form (see ItemPanel.astro) — toggling `.checked` and dispatching
+// panel's form (see pages/admin/items.astro) — toggling `.checked` and dispatching
 // a `change` event so SelectIcon's own listener keeps each icon in sync,
 // rather than duplicating that logic here.
 import AppIcon from '../icons/AppIcon.astro';

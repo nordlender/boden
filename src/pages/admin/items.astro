@@ -1,54 +1,233 @@
 ---
 // Gated by src/middleware/prefixes.ts (ROUTE_RULES via /admin) —
 // reached only when logged in with role === 'admin'.
-import AdminLayout from '../../layouts/AdminLayout.astro';
-import Page from '../../components/ui/Page.astro';
-import WizardSearch from '../../components/wizard/WizardSearch.astro';
-import ItemPanel from '../../components/wizard/ItemPanel.astro';
+//
+// The Catalogue's Items tab (see components/catalogue/CatalogueShell.astro):
+// every item grouped under its product the way the shop shows them, with
+// the product's sets alongside. Items without a product get their own card
+// on top, and only when there are any. Search (`?q=`) matches item name and
+// id, product, sub-category and attribute values; `?show=` narrows to items
+// needing a product or with nothing on the shelf. Bulk actions live in the
+// SelectionBar, which appears once rows are checked.
+import CatalogueShell from '../../components/catalogue/CatalogueShell.astro';
+import ProductGroup from '../../components/catalogue/ProductGroup.astro';
+import ItemRow, { type CatalogueItemView } from '../../components/catalogue/ItemRow.astro';
+import SetLine from '../../components/catalogue/SetLine.astro';
+import SelectionBar from '../../components/catalogue/SelectionBar.astro';
+import { ITEM_GRID_STYLE, SM_ONLY } from '../../components/catalogue/itemGrid';
 import AddItemPanel from '../../components/wizard/AddItemPanel.astro';
-import { getWizardItems, listProductOptions } from '../../lib/wizard';
+import SelectMenu from '../../components/wizard/SelectMenu.astro';
+import Callout from '../../components/ui/Callout.astro';
+import Badge from '../../components/ui/Badge.astro';
+import { getWizardItems, listProductOptions, type WizardItem } from '../../lib/wizard';
+import { getWizardSets } from '../../lib/setWizard';
+import { matchesSearch, readSearchQuery } from '../../lib/catalogue';
 import { getDailyAvailability } from '../../lib/availability';
 import { CALENDAR_DAYS } from '../../lib/availabilityCalendar';
 import { todayIsoInOslo } from '../../lib/dates';
+import { chipBaseClasses } from '../../lib/button-styles';
+import { cardClasses, emptyStateFramedClasses } from '../../lib/layout-styles';
+import { gridColumnsClasses, gridTableHeaderClasses } from '../../lib/table-styles';
 
-const redirectTo = Astro.url.pathname;
-const [{ unassigned, assigned }, products] = await Promise.all([getWizardItems(), listProductOptions()]);
+const q = readSearchQuery(Astro.url);
+const showParam = Astro.url.searchParams.get('show');
+const show = showParam === 'unassigned' || showParam === 'empty' ? showParam : null;
+const redirectTo = Astro.url.pathname + Astro.url.search;
+const assignError = Astro.url.searchParams.get('assignError');
+
+const [{ unassigned, assigned }, { assigned: assignedSets }, products] = await Promise.all([
+	getWizardItems(),
+	getWizardSets(),
+	listProductOptions(),
+]);
+const allItems = [...unassigned, ...assigned];
 const today = todayIsoInOslo();
-const dailyByItem = getDailyAvailability([...unassigned, ...assigned].map((item) => item.id), today, CALENDAR_DAYS, { today });
+const dailyByItem = getDailyAvailability(allItems.map((item) => item.id), today, CALENDAR_DAYS, { today });
 
-const toItemView = (item: Awaited<ReturnType<typeof getWizardItems>>['unassigned'][number]) => ({
+const toView = (item: WizardItem): CatalogueItemView => ({
 	itemId: item.id,
 	name: item.name,
 	image: item.imageUrl,
-	subCategory: item.subCategory,
-	product: item.productTitle,
+	productId: item.productId,
 	inStock: item.inStock,
 	totalStock: item.totalStock,
-	description: item.description,
 	attributes: item.attributes,
 	missingAttributeTemplate: item.missingAttributeTemplate,
 	availability: { start: today, daily: dailyByItem.get(item.id) ?? [] },
 });
+
+const itemMatches = (item: WizardItem) =>
+	matchesSearch(q, [item.name, item.id, `#${item.id}`, item.productTitle, item.subCategory, ...item.attributes.map((a) => a.value)]);
+const passesShow = (item: WizardItem) =>
+	show === 'unassigned' ? item.productId === null : show === 'empty' ? item.inStock <= 0 : true;
+
+// Filter chip counts ignore the chip itself but respect the search.
+const searched = allItems.filter(itemMatches);
+const needsProductCount = searched.filter((item) => item.productId === null).length;
+const emptyShelfCount = searched.filter((item) => item.inStock <= 0).length;
+
+const visibleItems = searched.filter(passesShow);
+const visibleUnassigned = visibleItems.filter((item) => item.productId === null);
+const setsVisible = show === null;
+const visibleSets = setsVisible ? assignedSets.filter((set) => matchesSearch(q, [set.name, set.productTitle])) : [];
+
+// Product groups, in the product list's alphabetical order.
+const groups = products
+	.map((product) => {
+		const groupItems = visibleItems.filter((item) => item.productId === product.id);
+		const groupSets = visibleSets.filter((set) => set.productId === product.id);
+		const allOfProduct = assigned.filter((item) => item.productId === product.id);
+		return {
+			product,
+			subCategory: allOfProduct[0]?.subCategory,
+			items: groupItems,
+			sets: groupSets,
+			unitCount: allOfProduct.reduce((sum, item) => sum + item.totalStock, 0),
+			itemCount: allOfProduct.length,
+			setCount: assignedSets.filter((set) => set.productId === product.id).length,
+		};
+	})
+	.filter((group) => group.items.length > 0 || group.sets.length > 0);
+
+// Products with nothing listed under them yet — only worth a mention on the
+// unfiltered view, where it's a to-do rather than a search artefact.
+const productIdsInUse = new Set([...assigned.map((i) => i.productId), ...assignedSets.map((s) => s.productId)]);
+const emptyProducts = !q && !show ? products.filter((product) => !productIdsInUse.has(product.id)) : [];
+
+// Each product's attribute fields, for the bulk attributes panel: the union
+// of keys its items carry (every item gets a stub per field on assignment).
+const attributeKeysByProduct = new Map<number, string[]>();
+for (const item of assigned) {
+	const keys = attributeKeysByProduct.get(item.productId!) ?? [];
+	for (const { key } of item.attributes) if (!keys.includes(key)) keys.push(key);
+	attributeKeysByProduct.set(item.productId!, keys);
+}
+
+const formId = 'catalogue-items-form';
+const filtered = Boolean(q) || show !== null;
+const resultSummary = filtered ? `${visibleItems.length} of ${allItems.length} items` : undefined;
+
+const chipHref = (value: string | null) => {
+	const params = new URLSearchParams();
+	if (q) params.set('q', q);
+	if (value) params.set('show', value);
+	const query = params.toString();
+	return query ? `/admin/items?${query}` : '/admin/items';
+};
+const chips = [
+	{ value: null, label: 'All', count: searched.length },
+	...(needsProductCount > 0 || show === 'unassigned' ? [{ value: 'unassigned', label: 'Needs a product', count: needsProductCount }] : []),
+	...(emptyShelfCount > 0 || show === 'empty' ? [{ value: 'empty', label: 'None on shelf', count: emptyShelfCount }] : []),
+];
+const chipClass = (active: boolean) => [
+	chipBaseClasses,
+	'gap-1.5',
+	active ? 'border-border-strong bg-surface text-text' : 'border-border text-text-muted hover:bg-bg-subtle hover:text-text',
+];
 ---
-<AdminLayout title="Items">
-	<Page width="wide" title="Items">
-		<WizardSearch slot="actions" placeholder="Search items…" />
+<CatalogueShell tab="items" searchPlaceholder="Search items, products, sizes…" resultSummary={resultSummary} keepParams={show ? { show } : {}}>
+	{chips.length > 1 && (
+		<nav slot="filters" aria-label="Filter items" class="flex flex-wrap gap-2">
+			{chips.map((chip) => (
+				<a href={chipHref(chip.value)} aria-current={show === chip.value ? 'true' : undefined} class:list={chipClass(show === chip.value)}>
+					{chip.label}
+					<span class="tabular-nums text-text-muted">{chip.count}</span>
+				</a>
+			))}
+		</nav>
+	)}
 
-		<AddItemPanel redirectTo={redirectTo} />
+	{assignError?.startsWith('product_has_') && (
+		<Callout variant="warning" title="Can't assign that product">
+			<p>That product already lists {assignError === 'product_has_sets' ? 'sets' : 'items'}, and a product holds either items or sets, not both. Pick another product, or create a new one.</p>
+		</Callout>
+	)}
 
-		<ItemPanel
-			variant="unassigned"
-			title="Unassigned items"
-			items={unassigned.map(toItemView)}
-			products={products}
-			redirectTo={redirectTo}
-		/>
-		<ItemPanel
-			variant="assigned"
-			title="Assigned items"
-			items={assigned.map(toItemView)}
-			products={products}
-			redirectTo={redirectTo}
-		/>
-	</Page>
-</AdminLayout>
+	<AddItemPanel redirectTo={Astro.url.pathname} />
+
+	<form id={formId} method="post" action="/api/wizard/items/archive" hidden>
+		<input type="hidden" name="redirectTo" value={redirectTo} />
+		<input type="hidden" name="panel" value="catalogue" />
+	</form>
+
+	{visibleItems.length === 0 && visibleSets.length === 0 ? (
+		<p class={emptyStateFramedClasses}>
+			{allItems.length === 0 ? 'No items yet. Use Add → Item to create the first one.' : 'Nothing matches. Try fewer words, or show all items.'}
+		</p>
+	) : (
+		<>
+			{visibleUnassigned.length > 0 && (
+				<section class:list={[cardClasses, 'overflow-hidden border-warning-border']} aria-labelledby="needs-product-title">
+					<header class="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border bg-warning-subtle/60 px-card py-3">
+						<h2 id="needs-product-title" class="text-base font-bold tracking-[-0.01em] text-text">Needs a product</h2>
+						<Badge tone="warning" class="tabular-nums">{visibleUnassigned.length}</Badge>
+						<p class="text-xs text-text-muted sm:ml-auto">Members can't see these yet. Select them, then <strong class="font-semibold text-text">Set product</strong>.</p>
+					</header>
+					{visibleUnassigned.map((item) => <ItemRow formId={formId} redirectTo={redirectTo} {...toView(item)} />)}
+				</section>
+			)}
+
+			{groups.length > 0 && (
+				<section class:list={[cardClasses, 'overflow-hidden']} aria-label="Items by product">
+					<div class:list={[gridColumnsClasses, gridTableHeaderClasses, 'rounded-t-xl']} style={ITEM_GRID_STYLE}>
+						<SelectMenu formId={formId} />
+						<span></span>
+						<span>Item</span>
+						<span class={SM_ONLY}>Attributes</span>
+						<span class="text-right" title="On the shelf right now / units in use">On shelf</span>
+						<span class={SM_ONLY}>Units</span>
+						<span></span>
+					</div>
+					{groups.map((group) => (
+						<ProductGroup
+							productId={group.product.id}
+							title={group.product.title}
+							subCategory={group.subCategory}
+							itemCount={group.itemCount}
+							setCount={group.setCount}
+							unitCount={group.unitCount}
+						>
+							{group.items.map((item) => <ItemRow formId={formId} redirectTo={redirectTo} {...toView(item)} />)}
+							{group.sets.map((set) => (
+								<SetLine
+									setId={set.id}
+									name={set.name}
+									image={set.imageUrl}
+									inStock={set.inStock}
+									totalStock={set.totalStock}
+									includes={set.components.length === 0 ? 'No items in it yet' : set.components.map((c) => `${c.quantity}× ${c.name}`).join(', ')}
+								/>
+							))}
+						</ProductGroup>
+					))}
+				</section>
+			)}
+		</>
+	)}
+
+	{emptyProducts.length > 0 && (
+		<p class="text-sm text-text-muted">
+			Nothing listed yet under {emptyProducts.map((product, index) => (
+				<>
+					{index > 0 && (index === emptyProducts.length - 1 ? ' and ' : ', ')}
+					<a href={`/admin/products/${product.id}/edit`} class="text-text underline-offset-4 hover:underline">{product.title}</a>
+				</>
+			))}. Give them items with <strong class="font-semibold text-text">Set product</strong>, or a set on the Sets tab.
+		</p>
+	)}
+
+	<SelectionBar formId={formId} products={products} attributeKeysByProduct={attributeKeysByProduct} />
+	{/* Room to scroll the last rows clear of the floating selection bar. */}
+	<div class="h-16" aria-hidden="true"></div>
+</CatalogueShell>
+
+<script>
+	// The assign warning above is a one-off: drop its params so a reload
+	// doesn't show it again.
+	const url = new URL(location.href);
+	if (url.searchParams.has('assignError')) {
+		url.searchParams.delete('assignError');
+		url.searchParams.delete('assignPanel');
+		history.replaceState({}, '', url);
+	}
+</script>

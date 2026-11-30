@@ -7,6 +7,12 @@ export const icons = {
 	// /admin/sets — a set is a *bundle* of items, so a distinct icon from
 	// `product`'s single package (see schema.ts's `sets` table comment).
 	set: 'tabler:box-multiple',
+	// The Catalogue's Add menu (components/catalogue/AddMenu.astro): one icon
+	// per kind of thing an admin adds. `item` matches the admin hub's Items
+	// tile (a cube); `unit` is a physical object with a serial, hence a barcode.
+	item: 'tabler:cube',
+	unit: 'tabler:barcode',
+	plus: 'tabler:plus',
 	// {category_icon} / sub-category tag — both inherited from the item's
 	// product, not set per-item. Type (per-item, editable at creation) has
 	// been removed in favor of this.

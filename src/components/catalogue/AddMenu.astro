@@ -5,8 +5,9 @@
 // a new item, its units, then (optionally) bundling it into a set and
 // listing it under a product.
 //
-// Item and Set jump to their tab's AddPanel and open it (the `#add-…-panel`
-// hash is picked up by lib/open-from-hash.ts). Units always belong to one
+// Item and Set jump to their tab and open its add panel — the Add item
+// dialog, or the Add set AddPanel (the `#add-…-panel` hash is picked up by
+// lib/open-from-hash.ts). Units always belong to one
 // item, so that row is a picker that goes straight to the chosen item's
 // units page with its "Add units" panel open.
 import Dropdown from '../ui/Dropdown.astro';

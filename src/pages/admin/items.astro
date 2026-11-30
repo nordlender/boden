@@ -163,11 +163,9 @@ const chipClass = (active: boolean) => [
 		</Callout>
 	)}
 
-	{/* Takes no room until Add → Item asks for it (lib/open-from-hash.ts);
-	    saving comes back here with the panel open again, ready for the next item. */}
-	<div data-reveal-panel="add-item-panel" hidden>
-		<AddItemPanel redirectTo={`${Astro.url.pathname}#add-item-panel`} />
-	</div>
+	{/* A dialog, opened by Add → Item (lib/open-from-hash.ts). Saving comes
+	    back to the list, where the new item shows under "Needs a product". */}
+	<AddItemPanel redirectTo={Astro.url.pathname} />
 
 	<form id={formId} method="post" action="/api/wizard/items/archive" hidden>
 		<input type="hidden" name="redirectTo" value={redirectTo} />

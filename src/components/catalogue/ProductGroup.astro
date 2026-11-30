@@ -21,7 +21,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 ---
 <details open={open} class="product-group group/product border-b border-border last:border-b-0">
 	<summary class="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 bg-bg-subtle/70 px-card py-3 hover:bg-bg-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring [&::-webkit-details-marker]:hidden">
-		<AppIcon name="chevronRight" size={16} class="shrink-0 text-text-muted transition-transform duration-150 ease-out group-open/product:rotate-90 motion-reduce:transition-none" />
+		<AppIcon name="chevronRight" size={16} class="shrink-0 text-text-muted transition-transform duration-(--dur-quick) ease-(--ease-out-expo) group-open/product:rotate-90 motion-reduce:transition-none" />
 		<h2 class="min-w-0 truncate text-base font-bold tracking-[-0.01em] text-text">{title}</h2>
 		{subCategory && <span class="text-xs text-text-muted">{subCategory}</span>}
 		<span class="ml-auto flex items-center gap-3 text-xs text-text-muted">

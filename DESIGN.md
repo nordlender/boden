@@ -190,6 +190,15 @@ components:
   navbar:
     backgroundColor: "{colors.graphite-ground}"
     height: "64px"
+  catalogue-tab:
+    textColor: "{colors.frost-text-muted}"
+    typography: "{typography.label}"
+  catalogue-tab-current:
+    textColor: "{colors.frost-text}"
+  selection-bar:
+    backgroundColor: "{colors.graphite-surface}"
+    rounded: "{rounded.xl}"
+    padding: "12px 16px"
 ---
 
 # Design System: Boden
@@ -279,9 +288,11 @@ The direction contract named a mint accent; at the user's request the shipped sy
 
 ## Layout
 
-Pages sit in `ui/Page` with a responsive side gutter and the semantic rhythm described in docs/spacing.md (snug, controls, stack, card, region, section, gutter; card, region, section and gutter grow at 40rem). Page widths are narrow (36rem) for single forms and confirmations, medium (48rem) for reading flows, wide (64rem) for the product page and admin tools, and full (72rem) for the shop wall. The navbar is a 64px sticky bar on the ground colour with a hairline bottom border, its content capped at 72rem.
+Pages sit in `src/components/ui/Page.astro` with a responsive side gutter and the semantic rhythm described in docs/spacing.md (snug, controls, stack, card, region, section, gutter; card, region, section and gutter grow at 40rem). Page widths are narrow (36rem) for single forms and confirmations, medium (48rem) for reading flows, wide (64rem) for the product page and admin tools, and full (72rem) for the shop wall. The navbar is a 64px sticky bar on the ground colour with a hairline bottom border, its content capped at 72rem.
 
 The shop wall stacks category rows a section apart. Each rail is a horizontally snap-scrolling grid that shows a fractional tile count so the next tile peeks: 2.35 tiles on phones, 3.35 from 40rem, 4.35 from 48rem, 5.35 from 64rem, with 12/16/20px gaps. On phones the rail bleeds under the gutter; from 48rem it bleeds to the viewport edge while its first tile stays aligned with the page content. "See all" turns the same rail into a wrapping grid of 2/3/4/5 columns. The category chip bar sticks under the navbar.
+
+The admin Catalogue (`/admin/items`, `/admin/products`, `/admin/sets`, `/admin/units`) is one wide page with four tabs: the page title and the Add menu, a tab row on a hairline, then the search box with filter chips beside it, then the tab's content a region apart. On the Items tab one surface card holds a header strip and product groups stacked edge to edge; extra cards appear only when they have content (the "Needs a product" card above it, nothing at all when empty). The bottom of the page keeps 64px of room so the floating selection bar never covers the last row.
 
 The product page is a two-column grid from 48rem: a sticky square photo plate on the left (full-bleed 4:3 on phones), the title, meta line, description, variant picker and availability on the right, with the quantity stepper and the large primary button closing the form behind a hairline.
 
@@ -292,7 +303,7 @@ Flat by default, layered by tone: ground, surface and plate are close graphite s
 ### Shadow Vocabulary
 - **Tile lift** (`box-shadow: 0 14px 28px -12px var(--ui-shadow)`): a hovered or focused shop tile, together with `scale(1.04)`.
 - **Tile focus** (`box-shadow: 0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-focus-ring), 0 14px 28px -12px var(--ui-shadow)`): keyboard focus on a tile; a transparent 2px outline backs it up in forced-colours mode.
-- **Floating panel** (Tailwind `shadow-xl` tinted with `--ui-shadow`): dropdown menus, popovers, floating forms.
+- **Floating panel** (Tailwind `shadow-xl` tinted with `--ui-shadow`): dropdown menus, popovers, floating forms, and the admin Catalogue's selection bar.
 - **Sheet** (Tailwind `shadow-2xl` tinted with `--ui-shadow`): the cart sidebar.
 
 ### Named Rules
@@ -344,6 +355,13 @@ Pill, 1px border, 0.75rem/600 text, tone fill from the status `-subtle`/`-border
 
 ### Signature: Gear Wall Rows (rail and lift)
 Each category is a row: a heavy row title with its muted count, then a rail of square photo tiles with the title and a meta line (`N options · N in stock`) always visible below, so touch users never need hover. Focusing or hovering a tile scales its plate to 1.04 with the tile-lift shadow (plus the double focus ring on keyboard), and every other tile in that row fades to 45% opacity, both over 220ms on `cubic-bezier(0.16, 1, 0.3, 1)`. Hover lift only applies on devices with real hover; keyboard focus always lifts. "See all" (accent text pill, accent-subtle on hover) and 36px round prev/next arrows appear only when a rail actually overflows; arrows only for wide hover-capable screens. Reduced motion removes the scale and the fade transition.
+
+### Signature: Admin Catalogue (tabs, product groups, selection bar)
+The admin's catalogue reads the way the shop is organised: products as the spine, their items (or sets) beneath, units one link away.
+- **Tabs:** plain links on a hairline, label in muted 500 weight with a muted tabular count beside it; the current tab goes bold and full text colour with a 2px accent underline (azure, since admin sits in `.accent-alt`). The search query carries over when switching tabs.
+- **Product group:** a collapsible band on a 70% ground-subtle fill (full ground-subtle on hover), a 16px chevron that turns 90° on open over `--dur-quick` on `--ease-out-expo`, the product name in 700 weight, its sub-category muted, and its totals in muted tabular text, the unit total as an accent-text link. Item rows beneath sit on the surface colour on one shared grid (select, image, item, attributes, on shelf, units, details), so columns line up across groups.
+- **Needs a product:** the same card with a warning-border outline and a warning-subtle header strip plus a warning badge count. It renders only when such items exist.
+- **Selection bar:** a surface panel with a strong-border hairline, 12px radius and the floating-panel shadow, pinned to the bottom of the window. It appears only while rows are checked, sliding up 12px and fading in over `--dur-quick` on `--ease-out-expo` (instant under reduced motion), and carries the selected count, Clear, the bulk-action dropdowns opening upward, and an outlined danger Delete. Checked rows take a 60% selected-subtle fill.
 
 ### Order code header
 "Order" in muted 600 weight beside the code at Order Code size, then a status badge; below, pick-up and return dates in bold tabular `<time>` separated by a strong-border slash.

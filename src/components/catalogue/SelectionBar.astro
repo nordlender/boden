@@ -35,7 +35,7 @@ const upward = 'bottom-full mb-3';
 const productTitle = new Map(products.map((product) => [product.id, product.title]));
 ---
 <div
-	class="selection-bar pointer-events-none invisible fixed inset-x-0 bottom-0 z-30 translate-y-3 px-gutter pb-4 opacity-0 transition-[opacity,transform,visibility] duration-150 ease-out data-[open]:pointer-events-auto data-[open]:visible data-[open]:translate-y-0 data-[open]:opacity-100 motion-reduce:transition-none"
+	class="selection-bar pointer-events-none invisible fixed inset-x-0 bottom-0 z-30 translate-y-3 px-gutter pb-4 opacity-0 transition-[opacity,transform,visibility] duration-(--dur-quick) ease-(--ease-out-expo) data-[open]:pointer-events-auto data-[open]:visible data-[open]:translate-y-0 data-[open]:opacity-100 motion-reduce:transition-none"
 	data-selection-bar={formId}
 	role="region"
 	aria-label="Selected items"

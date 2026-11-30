@@ -176,6 +176,13 @@ function createCartView(root: HTMLElement): CartViewHandle {
 	// re-checks the submitted snapshot server-side.
 	async function proceed(go: () => void) {
 		if (leaving || busy) return;
+		// Unsaved quantity edits: save them and stay, as "Update cart" does.
+		// The next button is hidden meanwhile, but Enter in another field of
+		// the form still submits it, which would drop the edits.
+		if (isDirty()) {
+			await update();
+			return;
+		}
 		busy = true;
 		const current = await fetchCart();
 		busy = false;

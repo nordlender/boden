@@ -110,6 +110,25 @@ describe('cartView', () => {
 		expect($<HTMLInputElement>('[data-cart-quantity]').value).toBe('2');
 	});
 
+	it('saves unsaved quantity edits and stays when the form is submitted anyway (Enter in another field)', async () => {
+		const { $ } = mount();
+		const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {});
+		fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 })).mockResolvedValueOnce(cartResponse(ID, [{ itemId: 1, quantity: 5 }]));
+
+		const input = $<HTMLInputElement>('[data-cart-quantity]');
+		input.value = '5';
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+		$<HTMLFormElement>('#f').requestSubmit();
+		await flush();
+		await flush();
+
+		expect(submit).not.toHaveBeenCalled();
+		expect(fetchMock.mock.calls[0][0]).toBe('/api/cart/update-all');
+		expect((fetchMock.mock.calls[0][1].body as FormData).get('quantity_1')).toBe('5');
+		expect(JSON.parse($<HTMLInputElement>('[name="cartEntries"]').value)).toEqual([{ itemId: 1, quantity: 5 }]);
+		expect($('[data-cart-next]').hidden).toBe(false);
+	});
+
 	it('submits the form when the cart is unchanged — only once, however often it is clicked', async () => {
 		const { $ } = mount();
 		const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {});

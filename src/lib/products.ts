@@ -142,7 +142,6 @@ export async function updateProduct(id: number, input: ProductInput): Promise<vo
 				subcategoryId: input.subcategoryId ?? null,
 				status: input.status ?? 'hidden',
 				thumbnailImageUrl: input.thumbnailImageUrl?.trim() || null,
-				updatedAt: new Date(),
 			})
 			.where(eq(products.id, id))
 			.run();

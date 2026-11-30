@@ -148,8 +148,12 @@ function createCartView(root: HTMLElement): CartViewHandle {
 		} catch {
 			// Shown below, after the reload.
 		}
-		await reload();
-		busy = false;
+		try {
+			await reload();
+		} finally {
+			// Even if showing the cart failed, so the view doesn't stay stuck.
+			busy = false;
+		}
 		if (!ok) showNotice(UPDATE_FAILED_NOTICE);
 		document.dispatchEvent(new CustomEvent(CART_CHANGED, { detail: { source: root } }));
 	}
@@ -198,11 +202,13 @@ function createCartView(root: HTMLElement): CartViewHandle {
 	rows?.addEventListener('keydown', (event) => {
 		if (event.key === 'Enter' && event.target instanceof HTMLInputElement && event.target.matches('[data-cart-quantity]')) {
 			event.preventDefault();
-			if (isDirty()) update();
+			if (isDirty()) void update();
 		}
 	});
-	updateButtons.forEach((button) => button.addEventListener('click', update));
-	clearButtons.forEach((button) => button.addEventListener('click', () => mutate('/api/cart/clear')));
+	// The handlers below start async work and don't wait on it (`void`):
+	// mutate, proceed and reload handle their own failures.
+	updateButtons.forEach((button) => button.addEventListener('click', () => void update()));
+	clearButtons.forEach((button) => button.addEventListener('click', () => void mutate('/api/cart/clear')));
 
 	const forms = new Set<HTMLFormElement>();
 	nextControls.forEach((control) => {
@@ -211,7 +217,7 @@ function createCartView(root: HTMLElement): CartViewHandle {
 				// Let modified clicks (new tab/window) through untouched.
 				if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 				event.preventDefault();
-				proceed(() => window.location.assign(control.href));
+				void proceed(() => window.location.assign(control.href));
 			});
 		} else if (control instanceof HTMLButtonElement && control.form) {
 			forms.add(control.form);
@@ -222,7 +228,7 @@ function createCartView(root: HTMLElement): CartViewHandle {
 		// form.submit() afterwards (which skips validation) is safe.
 		form.addEventListener('submit', (event) => {
 			event.preventDefault();
-			proceed(() => form.submit());
+			void proceed(() => form.submit());
 		});
 	});
 
@@ -231,7 +237,7 @@ function createCartView(root: HTMLElement): CartViewHandle {
 		// A closed sidebar reloads when opened; unsaved edits aren't discarded.
 		if (source === root || !isOpen() || isDirty()) return;
 		if (editable) {
-			reload();
+			void reload();
 			return;
 		}
 		const current = await fetchCart();

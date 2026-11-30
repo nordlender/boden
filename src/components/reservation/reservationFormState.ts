@@ -129,11 +129,11 @@ export function initReservationForm(cartView: HTMLElement, maxRentalDays: number
 			return;
 		}
 		cartLines = toLineRefs(entries);
-		refreshAvailability(lastFrom, lastTo);
+		void refreshAvailability(lastFrom, lastTo);
 	});
 
 	document.addEventListener('reservation-range-change', (event) => {
 		const { from, to } = (event as CustomEvent<{ from?: string; to?: string }>).detail;
-		refreshAvailability(from, to);
+		void refreshAvailability(from, to);
 	});
 }

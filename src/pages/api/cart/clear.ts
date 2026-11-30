@@ -4,7 +4,7 @@
 import type { APIRoute } from 'astro';
 import { wipeCart } from '../../../lib/cart';
 
-export const POST: APIRoute = async ({ cookies }) => {
+export const POST: APIRoute = ({ cookies }) => {
 	wipeCart(cookies);
 	return new Response(null, { status: 204 });
 };

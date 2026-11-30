@@ -48,22 +48,28 @@ export function toCartEntries(value: unknown): CartEntry[] | null {
 	const entries: CartEntry[] = [];
 	const seen = new Set<string>();
 	for (const e of value) {
-		if (typeof e !== 'object' || e === null || Array.isArray(e)) return null;
-		// Own keys only, so nothing is picked up from the prototype chain.
-		if (Object.keys(e).length !== 2 || !Object.hasOwn(e, 'quantity')) return null;
-		const hasItem = Object.hasOwn(e, 'itemId');
-		const hasSet = Object.hasOwn(e, 'setId');
-		if (hasItem === hasSet) return null;
-		const { quantity } = e as { quantity: unknown };
-		const id = (e as Record<string, unknown>)[hasItem ? 'itemId' : 'setId'];
-		if (!isPositiveInt(quantity) || !isPositiveInt(id)) return null;
-		const entry: CartEntry = hasItem ? { itemId: id, quantity } : { setId: id, quantity };
+		const entry = toCartEntry(e);
+		if (entry === null) return null;
 		const key = entryKey(entry);
 		if (seen.has(key)) return null;
 		seen.add(key);
 		entries.push(entry);
 	}
 	return entries;
+}
+
+// One line of toCartEntries: exactly `{ itemId, quantity }` or
+// `{ setId, quantity }`, with positive safe integers, or null.
+function toCartEntry(e: unknown): CartEntry | null {
+	if (typeof e !== 'object' || e === null || Array.isArray(e)) return null;
+	// Own keys only, so nothing is picked up from the prototype chain.
+	if (Object.keys(e).length !== 2 || !Object.hasOwn(e, 'quantity')) return null;
+	const hasItem = Object.hasOwn(e, 'itemId');
+	if (hasItem === Object.hasOwn(e, 'setId')) return null;
+	const { quantity } = e as { quantity: unknown };
+	const id = (e as Record<string, unknown>)[hasItem ? 'itemId' : 'setId'];
+	if (!isPositiveInt(quantity) || !isPositiveInt(id)) return null;
+	return hasItem ? { itemId: id, quantity } : { setId: id, quantity };
 }
 
 // toCartEntries for a JSON string, e.g. a posted `cartEntries` form field.

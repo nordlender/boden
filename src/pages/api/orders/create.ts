@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 import { fetchOwnMemberFeeStatus } from '../../../lib/blocFeeStatus';
 import { getCart, loadCart, wipeCart } from '../../../lib/cart';
 import { isCartId, parseCartEntries, sameSnapshot } from '../../../lib/cartEntries';
-import { createOrder, findOrderCodeForCart } from '../../../lib/orders';
+import { createOrder, findOrderCodeForCart, type CreateOrderResult } from '../../../lib/orders';
 import { isValidDateRange } from '../../../lib/reservation';
 import { redirectWithError, requireUser } from '../../../lib/http';
 
@@ -99,24 +99,33 @@ export const POST: APIRoute = async ({ request, cookies, locals, redirect }) => 
       wipeIfOrdered();
       return redirect(`/checkout/success?order=${result.orderCode}`, 303);
     }
-    // 'unavailable': re-checked at insert time (see orders.ts's insertOrder)
-    // and found the member's cart/dates changed since the last availability
-    // preview — same query-param error pattern as 'invalid_dates' above.
-    if (result.error === 'unavailable') {
-      return redirect(redirectWithError('/reservation', 'unavailable'));
-    }
-    // 'user_not_found': defense-in-depth only — orders.userId's FK didn't
-    // resolve for locals.user.id, which upsertUser guarantees exists in
-    // normal operation. See orders.ts's createOrder.
-    if (result.error === 'user_not_found') {
-      return redirect(redirectWithError('/reservation', 'account_not_found'));
-    }
-    // 'empty_cart' from createOrder means every line was dropped as
-    // unrentable (archived item/set) — see orders.ts. Distinct from the
-    // 'cart_empty' check above, where the confirmed cart itself was empty.
-    return redirect(redirectWithError('/reservation', result.error === 'empty_cart' ? 'items_unrentable' : 'order_failed'));
+    return redirect(redirectWithError('/reservation', reservationErrorCode(result.error)));
   }
 
   wipeCart(cookies);
   return redirect(`/checkout/success?order=${result.orderCode}`, 303);
 };
+
+// The /reservation?error= code (see its errorMessages) for a failed order.
+function reservationErrorCode(error: Extract<CreateOrderResult, { ok: false }>['error']): string {
+  switch (error) {
+    // Re-checked at insert time (see orders.ts's insertOrder) and found the
+    // member's cart/dates changed since the last availability preview.
+    case 'unavailable':
+      return 'unavailable';
+    // Defense-in-depth only — orders.userId's FK didn't resolve for
+    // locals.user.id, which upsertUser guarantees exists in normal operation.
+    // See orders.ts's createOrder.
+    case 'user_not_found':
+      return 'account_not_found';
+    // Every line was dropped as unrentable (archived item/set) — see
+    // orders.ts. Distinct from the 'cart_empty' check above, where the
+    // confirmed cart itself was empty.
+    case 'empty_cart':
+      return 'items_unrentable';
+    // Another member's order already has this cart id (the same member's
+    // goes to that order above) — see #428.
+    default:
+      return 'order_failed';
+  }
+}

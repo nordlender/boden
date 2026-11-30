@@ -19,15 +19,11 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 	const updates: { kind: CartEntryKind; id: number; quantity: number }[] = [];
 
 	for (const [field, value] of form.entries()) {
-		const match = /^quantity_(set_)?(\d+)$/.exec(field);
-		if (!match) continue;
-		const kind: CartEntryKind = match[1] ? 'set' : 'item';
-		const id = Number(match[2]);
-		const quantity = Number(value);
-		if (!Number.isSafeInteger(id) || id <= 0 || !Number.isSafeInteger(quantity)) {
-			return new Response('Invalid item or quantity', { status: 400 });
-		}
-		if (current.get(entryKey(cartEntryRef(kind, id))) !== quantity) updates.push({ kind, id, quantity });
+		const update = parseQuantityField(field, value);
+		if (update === null) continue;
+		if (update === 'invalid') return new Response('Invalid item or quantity', { status: 400 });
+		const { kind, id, quantity } = update;
+		if (current.get(entryKey(cartEntryRef(kind, id))) !== quantity) updates.push(update);
 	}
 
 	for (const { kind, id, quantity } of updates) {
@@ -42,3 +38,14 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 	);
 	return new Response(null, { status: 204 });
 };
+
+// One `quantity_<itemId>` / `quantity_set_<setId>` field: the update it asks
+// for, 'invalid' for a bad id or quantity, or null for any other field.
+function parseQuantityField(field: string, value: FormDataEntryValue): { kind: CartEntryKind; id: number; quantity: number } | 'invalid' | null {
+	const match = /^quantity_(set_)?(\d+)$/.exec(field);
+	if (!match) return null;
+	const id = Number(match[2]);
+	const quantity = Number(value);
+	if (!Number.isSafeInteger(id) || id <= 0 || !Number.isSafeInteger(quantity)) return 'invalid';
+	return { kind: match[1] ? 'set' : 'item', id, quantity };
+}

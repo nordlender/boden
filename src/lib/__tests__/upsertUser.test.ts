@@ -105,6 +105,35 @@ describe('upsertSignedInUser', () => {
     expect(rowB?.email).not.toBe('taken@example.com');
   });
 
+  it('keeps the stale row and its order history when two ids collide on an email', async () => {
+    await upsertSignedInUser(db, { id: '111', email: 'shared2@example.com', name: 'First' });
+    db.insert(schema.orders)
+      .values({
+        orderCode: 'DEF456',
+        userId: '111',
+        note: null,
+        fromDate: '2026-01-01',
+        toDate: '2026-01-02',
+      })
+      .run();
+
+    await expect(
+      upsertSignedInUser(db, { id: '222', email: 'shared2@example.com', name: 'Second' }),
+    ).resolves.not.toThrow();
+
+    const rows = db.select().from(schema.users).all();
+    expect(rows).toHaveLength(2); // vacated, not merged
+
+    const order = db.select().from(schema.orders).where(eq(schema.orders.orderCode, 'DEF456')).get();
+    expect(order?.userId).toBe('111'); // stale row's history untouched
+
+    const newRow = rows.find((r) => r.id === '222');
+    expect(newRow).toMatchObject({ id: '222', email: 'shared2@example.com', name: 'Second' });
+    const oldRow = rows.find((r) => r.id === '111');
+    expect(oldRow?.email).not.toBe('shared2@example.com');
+  });
+
+
   it('treats a missing name as null', async () => {
     await upsertSignedInUser(db, { id: 'u2', email: 'b@example.com' });
     const row = db.select().from(schema.users).where(eq(schema.users.id, 'u2')).get();

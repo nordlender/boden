@@ -11,13 +11,13 @@ export const POST: APIRoute = async ({ request, redirect, locals }) => {
 
 	const form = await request.formData();
 	// The input allows an optional leading "#" (e.g. "#23ABM") as a nod to
-	// how order codes are displayed elsewhere — strip it (and any other stray
-	// "#") before normalizing, so "#23ABM" and "23ABM" both resolve.
+	// how order codes are displayed elsewhere — strip it, and any whitespace
+	// (a code read aloud is easily typed as "23 ABM"), so "#23ABM", "23 ABM"
+	// and "23ABM" all resolve.
 	const code = form
 		.get('code')
 		?.toString()
-		.replace(/#/g, '')
-		.trim()
+		.replace(/[#\s]/g, '')
 		.toUpperCase();
 
 	const orderId = code ? await getOrderIdByCode(code) : null;

@@ -8,7 +8,7 @@ import Button from '../../components/ui/Button.astro';
 import { ORDER_CODE_LENGTH } from '../../lib/orderCode';
 
 // Room for an optional leading "#" (e.g. "#23ABM") and a couple of stray
-// spaces on top of the code itself — both stripped server-side in
+// spaces on top of the code itself — all stripped server-side in
 // src/pages/api/moderator/retrieve.ts before the lookup.
 const CODE_INPUT_MAX_LENGTH = ORDER_CODE_LENGTH + 3;
 

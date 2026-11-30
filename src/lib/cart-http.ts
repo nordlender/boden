@@ -7,7 +7,7 @@ import { getValidSetIds } from './sets';
 export type CartEntryKind = 'item' | 'set';
 
 // A product's variant picker (or a route's own hidden inputs) submits
-// exactly one of itemId/setId — see cart.ts's entryKey for the same
+// exactly one of itemId/setId — see cartEntries.ts's entryKey for the same
 // item-or-set split on the read side. Returns null when neither is present.
 export function parseCartEntryKind(rawItemId: FormDataEntryValue | null, rawSetId: FormDataEntryValue | null): CartEntryKind | null {
 	if (rawItemId !== null) return 'item';

@@ -36,13 +36,16 @@ export interface CatalogueItemView {
 interface Props extends CatalogueItemView {
 	formId: string;
 	redirectTo: string;
+	// Attribute keys whose value every item of the product shares — the
+	// group header shows those once, so the row leaves them out.
+	hideAttributeKeys?: string[];
 }
 
-const { formId, redirectTo, itemId, name, image, productId, inStock, totalStock, attributes, missingAttributeTemplate, availability } = Astro.props;
+const { formId, redirectTo, hideAttributeKeys = [], itemId, name, image, productId, inStock, totalStock, attributes, missingAttributeTemplate, availability } = Astro.props;
 
 const assigned = productId !== null;
-const filled = attributes.filter((attribute) => attribute.value.trim() !== '');
-const missing = attributes.length - filled.length;
+const filled = attributes.filter((attribute) => attribute.value.trim() !== '' && !hideAttributeKeys.includes(attribute.key));
+const missing = attributes.filter((attribute) => attribute.value.trim() === '').length;
 const unitsHref = `/admin/items/${itemId}/units`;
 ---
 <div class="border-b border-border last:border-b-0" data-details-row data-item-row>
@@ -64,16 +67,23 @@ const unitsHref = `/admin/items/${itemId}/units`;
 				<span class="text-disabled-text" aria-label="None until it has a product">—</span>
 			) : missingAttributeTemplate ? (
 				<span class="text-xs">No attributes defined</span>
+			) : filled.length === 0 && missing === 0 ? (
+				<span class="text-xs">Same as the product</span>
 			) : (
-				<p class="truncate">
-					<span class="text-text">{filled.map((a) => a.value).join(' · ')}</span>
-					{missing > 0 && <span class="text-xs text-warning-text">{filled.length > 0 && ' · '}{missing} blank</span>}
+				<p class="flex min-w-0 items-baseline gap-1.5">
+					{/* The values truncate; the blank count never does, so the warning is always readable. */}
+					<span class="min-w-0 truncate text-text" title={filled.map((a) => `${a.key}: ${a.value}`).join(', ')}>{filled.map((a) => a.value).join(' · ')}</span>
+					{missing > 0 && <span class="shrink-0 text-xs text-warning-text">{missing} blank</span>}
 				</p>
 			)}
 		</div>
-		<StockIndicator inStock={inStock} total={totalStock} />
-		<a href={unitsHref} class:list={[SM_ONLY, 'justify-self-start rounded-sm text-accent-text tabular-nums underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring']}>
-			{totalStock} {totalStock === 1 ? 'unit' : 'units'}
+		{/* "on shelf / in use" doubles as the way to the units behind it. */}
+		<a
+			href={unitsHref}
+			class="justify-self-end rounded-md px-1.5 py-1 decoration-text-muted underline-offset-4 hover:bg-bg-subtle hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+			aria-label={`${inStock} of ${totalStock} ${totalStock === 1 ? 'unit' : 'units'} on the shelf — manage units`}
+		>
+			<StockIndicator inStock={inStock} total={totalStock} />
 		</a>
 		<DetailsToggle
 			label={`Details for ${name}`}

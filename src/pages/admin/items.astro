@@ -89,6 +89,26 @@ const groups = products
 	})
 	.filter((group) => group.items.length > 0 || group.sets.length > 0);
 
+// Attribute values every item of a product shares (e.g. "Sit harness" on
+// all five harnesses) say nothing about which row is which, so rows only
+// show the values that differ and the group header carries the shared ones
+// once. Only for groups of two or more — one item shares everything with
+// itself.
+const sharedAttributesByProduct = new Map<number, { key: string; value: string }[]>();
+for (const product of products) {
+	const productItems = assigned.filter((item) => item.productId === product.id);
+	if (productItems.length < 2) continue;
+	const [first, ...rest] = productItems;
+	const shared = first.attributes.filter(
+		(attribute) =>
+			attribute.value.trim() !== '' &&
+			rest.every((item) => item.attributes.some((other) => other.key === attribute.key && other.value === attribute.value)),
+	);
+	if (shared.length > 0) sharedAttributesByProduct.set(product.id, shared);
+}
+const sharedKeys = (productId: number | null) =>
+	productId === null ? [] : (sharedAttributesByProduct.get(productId) ?? []).map((attribute) => attribute.key);
+
 // Products with nothing listed under them yet — only worth a mention on the
 // unfiltered view, where it's a to-do rather than a search artefact.
 const productIdsInUse = new Set([...assigned.map((i) => i.productId), ...assignedSets.map((s) => s.productId)]);
@@ -143,7 +163,11 @@ const chipClass = (active: boolean) => [
 		</Callout>
 	)}
 
-	<AddItemPanel redirectTo={Astro.url.pathname} />
+	{/* Takes no room until Add → Item asks for it (lib/open-from-hash.ts);
+	    saving comes back here with the panel open again, ready for the next item. */}
+	<div data-reveal-panel="add-item-panel" hidden>
+		<AddItemPanel redirectTo={`${Astro.url.pathname}#add-item-panel`} />
+	</div>
 
 	<form id={formId} method="post" action="/api/wizard/items/archive" hidden>
 		<input type="hidden" name="redirectTo" value={redirectTo} />
@@ -174,8 +198,7 @@ const chipClass = (active: boolean) => [
 						<span></span>
 						<span>Item</span>
 						<span class={SM_ONLY}>Attributes</span>
-						<span class="text-right" title="On the shelf right now / units in use">On shelf</span>
-						<span class={SM_ONLY}>Units</span>
+						<span class="text-right" title="On the shelf right now / units in use — opens the item's units">On shelf</span>
 						<span></span>
 					</div>
 					{groups.map((group) => (
@@ -183,11 +206,12 @@ const chipClass = (active: boolean) => [
 							productId={group.product.id}
 							title={group.product.title}
 							subCategory={group.subCategory}
+							sharedAttributes={sharedAttributesByProduct.get(group.product.id)}
 							itemCount={group.itemCount}
 							setCount={group.setCount}
 							unitCount={group.unitCount}
 						>
-							{group.items.map((item) => <ItemRow formId={formId} redirectTo={redirectTo} {...toView(item)} />)}
+							{group.items.map((item) => <ItemRow formId={formId} redirectTo={redirectTo} hideAttributeKeys={sharedKeys(item.productId)} {...toView(item)} />)}
 							{group.sets.map((set) => (
 								<SetLine
 									setId={set.id}

@@ -40,7 +40,7 @@ const productTitle = new Map(products.map((product) => [product.id, product.titl
 	role="region"
 	aria-label="Selected items"
 >
-	<div class="mx-auto flex max-w-5xl flex-wrap items-center gap-controls rounded-xl border border-border-strong bg-surface px-4 py-3 shadow-xl shadow-shadow">
+	<div class="mx-auto flex max-w-[calc(var(--container-5xl)-2*var(--ui-space-gutter))] flex-wrap items-center gap-controls rounded-xl border border-border-strong bg-surface px-4 py-3 shadow-xl shadow-shadow">
 		<p class="text-sm text-text" aria-live="polite">
 			<span class="font-bold tabular-nums" data-selected-count>0</span> selected
 		</p>
@@ -62,11 +62,11 @@ const productTitle = new Map(products.map((product) => [product.id, product.titl
 			</div>
 		</Dropdown>
 
-		<Dropdown triggerLabel="Image" align="right" panel="floating" panelClass={`${upward} w-[min(28rem,calc(100vw-2rem))]`} class="max-sm:static">
+		<Dropdown triggerLabel="Set image" align="right" panel="floating" panelClass={`${upward} w-[min(28rem,calc(100vw-2rem))]`} class="max-sm:static">
 			<ImageMenu formId={formId} />
 		</Dropdown>
 
-		<Dropdown triggerLabel="Attributes" align="right" panel="floating" panelClass={`${upward} w-[min(24rem,calc(100vw-2rem))]`} class="max-sm:static">
+		<Dropdown triggerLabel="Set attributes" align="right" panel="floating" panelClass={`${upward} w-[min(24rem,calc(100vw-2rem))]`} class="max-sm:static">
 			<div class="flex flex-col gap-snug">
 				<p class:list={[eyebrowClasses, 'flex items-center gap-1.5']}><AppIcon name="attribute" size={14} /> Set attributes</p>
 				<p class:list={[hintClasses]} data-attr-mixed hidden>

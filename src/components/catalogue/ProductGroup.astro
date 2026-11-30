@@ -10,13 +10,16 @@ interface Props {
 	productId: number;
 	title: string;
 	subCategory?: string;
+	// Attribute values every item shares, shown once here instead of on
+	// each row (items.astro works them out).
+	sharedAttributes?: { key: string; value: string }[];
 	itemCount: number;
 	setCount: number;
 	unitCount: number;
 	open?: boolean;
 }
 
-const { productId, title, subCategory, itemCount, setCount, unitCount, open = true } = Astro.props;
+const { productId, title, subCategory, sharedAttributes = [], itemCount, setCount, unitCount, open = true } = Astro.props;
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 ---
 <details open={open} class="product-group group/product border-b border-border last:border-b-0">
@@ -24,6 +27,11 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 		<AppIcon name="chevronRight" size={16} class="shrink-0 text-text-muted transition-transform duration-(--dur-quick) ease-(--ease-out-expo) group-open/product:rotate-90 motion-reduce:transition-none" />
 		<h2 class="min-w-0 truncate text-base font-bold tracking-[-0.01em] text-text">{title}</h2>
 		{subCategory && <span class="text-xs text-text-muted">{subCategory}</span>}
+		{sharedAttributes.length > 0 && (
+			<span class="min-w-0 truncate text-xs text-text-muted" title={sharedAttributes.map((a) => `${a.key}: ${a.value}`).join(', ')}>
+				<span aria-hidden="true">· </span>All {sharedAttributes.map((a) => a.value).join(' · ')}
+			</span>
+		)}
 		<span class="ml-auto flex items-center gap-3 text-xs text-text-muted">
 			<span class="tabular-nums">
 				{setCount > 0 ? plural(setCount, 'set', 'sets') : plural(itemCount, 'item', 'items')}

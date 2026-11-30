@@ -8,6 +8,7 @@ import StockIndicator from '../wizard/StockIndicator.astro';
 import AppIcon from '../icons/AppIcon.astro';
 import { gridColumnsClasses, gridTableRowClasses } from '../../lib/table-styles';
 import { ITEM_GRID_STYLE, SM_ONLY } from './itemGrid';
+import { triggerBoxClasses } from '../../lib/icon-sizes';
 
 interface Props {
 	setId: number;
@@ -30,7 +31,14 @@ const { setId, name, image, inStock, totalStock, includes } = Astro.props;
 		<p class="truncate text-xs text-text-muted"><span class="tabular-nums">Set #{setId}</span><span class="sm:hidden"> · {includes}</span></p>
 	</div>
 	<p class:list={[SM_ONLY, 'min-w-0 truncate text-text-muted']} title={includes}>{includes}</p>
-	<StockIndicator inStock={inStock} total={totalStock} />
-	<a href={`/admin/sets?q=${encodeURIComponent(name)}`} class:list={[SM_ONLY, 'justify-self-start rounded-sm text-accent-text underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring']}>Edit set</a>
-	<span></span>
+	{/* Same inset as ItemRow's shelf link, so the figures line up. */}
+	<span class="justify-self-end px-1.5"><StockIndicator inStock={inStock} total={totalStock} /></span>
+	<a
+		href={`/admin/sets?q=${encodeURIComponent(name)}`}
+		class:list={['grid place-items-center justify-self-center rounded-md text-text-muted hover:bg-bg-subtle hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring', triggerBoxClasses.sm]}
+		aria-label={`Edit ${name} on the Sets tab`}
+		title="Edit on the Sets tab"
+	>
+		<AppIcon name="edit" size={16} />
+	</a>
 </div>

@@ -74,3 +74,20 @@ const labelClass = `${fieldClasses} ${labelClasses}`;
 	</Callout>
 	<CartNextButton view="reservation" cart={cart} label="Review order" size="lg" class="mt-2 self-start" />
 </form>
+
+<style>
+	/* While a cart quantity has unsaved changes, cartView.ts swaps "Review
+	   order" for "Update cart" (and hides it again once saved). The cart rows
+	   are far above this form, so the button floats at the bottom of the
+	   screen while shown, in view right after the edit. Below the navbar (z-30)
+	   and the cart sidebar (z-40/50), like the shop's sticky chips. */
+	.checkout-form :global([data-cart-update]) {
+		position: fixed;
+		z-index: 20;
+		bottom: calc(var(--ui-space-gutter) + env(safe-area-inset-bottom));
+		left: 50%;
+		translate: -50% 0;
+		margin: 0;
+		box-shadow: 0 10px 25px -5px var(--color-shadow);
+	}
+</style>

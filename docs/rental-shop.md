@@ -308,7 +308,7 @@ Every page that shows the cart uses the same pieces (`src/components/cart/`):
 
 - **`CartLineRow`** — one line, `compact` (sidebar) or `detailed` (reservation pages), editable (quantity field; 0 removes the line) or read-only.
 - **`CartView`** — the lines, an empty state and a notice area. Its client script (`cartView.ts`) gives every cart page the same behaviour: while an editable quantity has unsaved changes, the page's next button turns into **Update cart** (`POST /api/cart/update-all`), so the cart is saved before moving on; before moving on, the cart is fetched again (`GET /api/cart`) and, if it changed meanwhile, the page doesn't continue — an editable view shows the new cart with a notice, a read-only one (the confirm step) keeps what was reviewed and asks the member to go back; a started submit can't be repeated by a double-click.
-- **`CartNextButton`** — the next-step link/submit button, its "Update cart" twin, and (in a form) the hidden `cartId`/`cartEntries` snapshot fields.
+- **`CartNextButton`** — the next-step link/submit button, its "Update cart" twin, and (in a form) the hidden `cartId`/`cartEntries` snapshot fields. On `/reservation` (`CheckoutForm`), "Update cart" floats at the bottom of the screen while shown, since the cart rows are far above the form's button.
 
 ---
 

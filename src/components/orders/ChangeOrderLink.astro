@@ -2,9 +2,8 @@
 import Modal from '../ui/Modal.astro';
 import Button from '../ui/Button.astro';
 import ReservationCalendar from '../reservation/ReservationCalendar.astro';
-import TimeRangesPicker from '../reservation/TimeRangesPicker.astro';
+import TimeSlotPicker from '../reservation/TimeSlotPicker.astro';
 import type { PickupWindowDisplay } from '../../lib/pickupWindowFormat';
-import type { OrderTimeRanges } from '../../lib/orderTimeRanges';
 import { actionRowClasses, sectionTitleClasses } from '../../lib/layout-styles';
 import { inlineErrorClasses } from '../../lib/form-styles';
 
@@ -13,33 +12,41 @@ interface Props {
 	status: string;
 	fromDate: string;
 	toDate: string;
+	// The order's current times, preselected while its dates are unchanged.
+	pickupTime: string;
+	returnTime: string;
 	maxRentalDays: number;
 	// Pick-up windows that haven't ended yet, keyed by date: the keys colour
-	// the calendar (return days must be one, #336) and the windows are the
-	// time-range presets (#368).
+	// the calendar (both dates must be pick-up days, #336) and the windows
+	// give the time slots.
 	pickupWindows: Record<string, PickupWindowDisplay[]>;
-	// The order's current ranges, prefilled while its dates are unchanged.
-	timeRanges: OrderTimeRanges;
 }
 
-const { orderCode, status, acceptedAt, fromDate, toDate, maxRentalDays, pickupWindows, timeRanges } = Astro.props;
+const { orderCode, status, fromDate, toDate, pickupTime, returnTime, maxRentalDays, pickupWindows } = Astro.props;
 const modalId = `change-order-${orderCode}`;
 const titleId = `${modalId}-title`;
 ---
 
 {
-	status === 'requested' && !acceptedAt && (
-		<div data-change-order={orderCode} data-time-ranges-scope data-initial-from={fromDate} data-initial-to={toDate} data-initial-ranges={JSON.stringify(timeRanges)}>
+	status === 'requested' && (
+		<div
+			data-change-order={orderCode}
+			data-time-slots-scope
+			data-initial-from={fromDate}
+			data-initial-to={toDate}
+			data-initial-pickup={pickupTime}
+			data-initial-return={returnTime}
+		>
 			<Button type="button" data-modal-open data-modal-target={modalId}>
 				Change order
 			</Button>
 
 			<Modal id={modalId} labelledBy={titleId}>
 				<h2 id={titleId} class={sectionTitleClasses}>
-					Change pick-up &amp; return dates
+					Change pick-up &amp; return
 				</h2>
 				<ReservationCalendar value={`${fromDate}/${toDate}`} maxRangeDays={maxRentalDays} pickupWindows={pickupWindows} />
-				<TimeRangesPicker windows={pickupWindows} initial={{ fromDate, toDate, pickup: timeRanges.pickup, return: timeRanges.return }} />
+				<TimeSlotPicker windows={pickupWindows} initial={{ fromDate, toDate, pickup: pickupTime, return: returnTime }} />
 				<p data-change-order-error hidden class={inlineErrorClasses} />
 				<div class={actionRowClasses}>
 					<Button type="button" data-modal-close>Cancel</Button>
@@ -53,35 +60,22 @@ const titleId = `${modalId}-title`;
 }
 
 <script>
-	import { mergeTimeRanges, orderTimeRangeErrorMessage, type TimeRange } from '../../lib/timeRanges';
-	import type { TimeRangesChangeDetail } from '../reservation/timeRangesPicker';
+	import { orderSlotErrorMessage } from '../../lib/timeSlots';
+	import type { TimeSlotsChangeDetail } from '../reservation/timeSlotPicker';
 
 	document.querySelectorAll<HTMLElement>('[data-change-order]').forEach((container) => {
 		const orderCode = container.dataset.changeOrder;
 		const confirmButton = container.querySelector<HTMLButtonElement>('[data-change-order-confirm]');
 		const errorEl = container.querySelector<HTMLElement>('[data-change-order-error]');
 
-		// Starts on the order's current dates, so only the times can change too.
-		const { initialFrom, initialTo } = container.dataset;
+		// Starts on the order's current dates and times.
+		const { initialFrom, initialTo, initialPickup, initialReturn } = container.dataset;
 		let pending: { from: string; to: string } | null = initialFrom && initialTo ? { from: initialFrom, to: initialTo } : null;
-		// Filled by TimeRangesPicker (#368); null until its ranges are valid.
-		let times: TimeRangesChangeDetail | null = null;
-		// What the order has now, merged the same way the picker emits its
-		// ranges, so an untouched modal compares equal.
-		let initialRanges: { pickup: TimeRange[]; return: TimeRange[] } = { pickup: [], return: [] };
-		try {
-			const parsed = JSON.parse(container.dataset.initialRanges ?? '{}');
-			initialRanges = { pickup: mergeTimeRanges(parsed.pickup ?? []), return: mergeTimeRanges(parsed.return ?? []) };
-		} catch {
-			// No initial ranges: any valid choice counts as a change.
-		}
-		const sameRanges = (a: TimeRange[], b: TimeRange[]) => JSON.stringify(a) === JSON.stringify(b);
+		// Filled by TimeSlotPicker; null until both times are valid.
+		let times: TimeSlotsChangeDetail | null = null;
 		// Confirm stays disabled until something differs from the order as it is.
-		const isUnchanged = (p: { from: string; to: string }, t: TimeRangesChangeDetail) =>
-			p.from === initialFrom &&
-			p.to === initialTo &&
-			sameRanges(t.pickup, initialRanges.pickup) &&
-			sameRanges(t.return, initialRanges.return);
+		const isUnchanged = (p: { from: string; to: string }, t: TimeSlotsChangeDetail) =>
+			p.from === initialFrom && p.to === initialTo && t.pickup === initialPickup && t.return === initialReturn;
 		const refreshConfirm = () => {
 			if (confirmButton) confirmButton.disabled = !pending || !times || isUnchanged(pending, times);
 		};
@@ -93,11 +87,26 @@ const titleId = `${modalId}-title`;
 			errorEl?.setAttribute('hidden', '');
 		});
 
-		container.addEventListener('time-ranges-change', (event) => {
-			const detail = (event as CustomEvent<TimeRangesChangeDetail>).detail;
+		container.addEventListener('time-slots-change', (event) => {
+			const detail = (event as CustomEvent<TimeSlotsChangeDetail>).detail;
 			times = detail.valid ? detail : null;
 			refreshConfirm();
 		});
+
+		function errorText(body: { error?: string; status?: string; detail?: Parameters<typeof orderSlotErrorMessage>[0] }): string {
+			switch (body.error) {
+				case 'unavailable':
+					return 'One or more items are not available for those dates.';
+				case 'not_modifiable':
+					return `This order can no longer be rescheduled (status: ${body.status}).`;
+				case 'invalid_dates':
+					return 'Please pick a valid date range (within the maximum rental duration).';
+				case 'invalid_time_slots':
+					return body.detail ? orderSlotErrorMessage(body.detail) : 'Please choose a pick-up and a return time.';
+				default:
+					return 'This order could not be rescheduled.';
+			}
+		}
 
 		confirmButton?.addEventListener('click', async () => {
 			if (!orderCode || !pending || !times) return;
@@ -109,7 +118,7 @@ const titleId = `${modalId}-title`;
 				const res = await fetch(`/api/orders/${orderCode}/reschedule`, {
 					method: 'PATCH',
 					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify({ fromDate: pending.from, toDate: pending.to, pickupRanges: times.pickup, returnRanges: times.return }),
+					body: JSON.stringify({ fromDate: pending.from, toDate: pending.to, pickupTime: times.pickup, returnTime: times.return }),
 				});
 				if (res.ok) {
 					window.location.reload();
@@ -117,18 +126,7 @@ const titleId = `${modalId}-title`;
 				}
 				const body = await res.json().catch(() => ({}));
 				if (errorEl) {
-					errorEl.textContent =
-						body.error === 'unavailable'
-							? 'One or more items are not available for those dates.'
-							: body.error === 'not_modifiable'
-								? `This order can no longer be rescheduled (status: ${body.status}).`
-								: body.error === 'invalid_dates'
-									? 'Please pick a valid date range (within the maximum rental duration).'
-									: body.error === 'return_not_pickup_day'
-										? 'Returns can only be made on a pick-up day — please pick another return date.'
-										: body.error === 'invalid_time_ranges' && body.detail
-											? orderTimeRangeErrorMessage(body.detail)
-											: 'This order could not be rescheduled.';
+					errorEl.textContent = errorText(body);
 					errorEl.removeAttribute('hidden');
 				}
 			} catch {

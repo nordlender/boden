@@ -8,9 +8,10 @@ import { actionRowClasses, sectionTitleClasses } from '../../lib/layout-styles';
 import { loadCart } from '../../lib/cart';
 import { isCartId, parseCartEntries, sameSnapshot } from '../../lib/cartEntries';
 import { isValidDateRange } from '../../lib/reservation';
-import { getPickupDatesAmong, getPickupWindowsForDate } from '../../lib/pickupDays';
-import { formatPickupWindow } from '../../lib/pickupWindowFormat';
-import { formatDateDisplay } from '../../lib/dates';
+import { getPickupWindowsForDate } from '../../lib/pickupDays';
+import type { PickupWindowDisplay } from '../../lib/pickupWindowFormat';
+import { formatDateDisplay, timeNowOslo } from '../../lib/dates';
+import { parseSlot, validateOrderSlots, windowOffersSlot } from '../../lib/timeSlots';
 
 // Gated by src/middleware/prefixes.ts (/reservation) — member-only. Only
 // reachable via the reservation form's POST: this page is a read-only
@@ -42,27 +43,31 @@ const toDate = form.get('toDate')?.toString() ?? '';
 if (!isValidDateRange({ from: fromDate, to: toDate })) {
 	return Astro.redirect('/reservation?error=invalid_dates');
 }
-// Returns only happen on pick-up days (#336); the calendar enforces it too.
-if (!getPickupDatesAmong([toDate]).has(toDate)) {
-	return Astro.redirect('/reservation?error=return_not_pickup_day');
-}
 if (form.get('disclaimerAccepted') !== 'on') {
 	return Astro.redirect('/reservation?error=disclaimer_required');
 }
-// The member's requested time ranges (#368); /api/orders/create re-checks them.
-const times = validateOrderTimeRanges(
-	{ pickup: parseTimeRanges(form.get('pickupRanges')?.toString() ?? '') ?? [], return: parseTimeRanges(form.get('returnRanges')?.toString() ?? '') ?? [] },
+// The member's chosen times: slots of each day's pick-up windows, so both
+// dates are pick-up days (#336). /api/orders/create re-checks them.
+const [pickupWindows, returnWindows] = await Promise.all([getPickupWindowsForDate(fromDate), getPickupWindowsForDate(toDate)]);
+const times = validateOrderSlots(
+	{ pickup: parseSlot(form.get('pickupTime')?.toString()), return: parseSlot(form.get('returnTime')?.toString()) },
 	{ fromDate, toDate },
+	{ pickup: pickupWindows, return: returnWindows },
 	timeNowOslo(),
 );
 if (!times.ok) {
-	return Astro.redirect('/reservation?error=invalid_time_ranges');
+	return Astro.redirect('/reservation?error=invalid_time_slots');
 }
+// Where to meet: the place of the window offering each time.
+const placeFor = (windows: PickupWindowDisplay[], time: string) => windows.find((w) => windowOffersSlot(w, time))?.where ?? null;
+const legs = [
+	{ label: 'Pick-up', date: fromDate, time: times.slots.pickup, where: placeFor(pickupWindows, times.slots.pickup) },
+	{ label: 'Return', date: toDate, time: times.slots.return, where: placeFor(returnWindows, times.slots.return) },
+];
 
 const text = (name: string) => form.get(name)?.toString().trim() ?? '';
 const contact = { name: text('name'), email: text('email'), mobile: text('mobile') };
 const note = text('note');
-const pickupWindows = await getPickupWindowsForDate(fromDate);
 
 // Everything the API route needs, passed through unchanged. Fee/membership
 // status is deliberately absent: /api/orders/create fetches it from bloc itself.
@@ -73,8 +78,8 @@ const hiddenFields: Record<string, string> = {
 	email: contact.email,
 	mobile: contact.mobile,
 	note,
-	pickupRanges: JSON.stringify(times.ranges.pickup),
-	returnRanges: JSON.stringify(times.ranges.return),
+	pickupTime: times.slots.pickup,
+	returnTime: times.slots.return,
 	disclaimerAccepted: 'on',
 };
 
@@ -93,30 +98,21 @@ const details = [
 			{Object.entries(hiddenFields).map(([name, value]) => <input type="hidden" name={name} value={value} />)}
 
 			<section class="flex flex-col gap-stack">
-				<h2 class={sectionTitleClasses}>1. Pick-up &amp; return dates</h2>
+				<h2 class={sectionTitleClasses}>1. Pick-up &amp; return times</h2>
 				<dl class="flex flex-col gap-snug text-sm text-text">
-					<div>
-						<dt class="text-text-muted">Pick-up</dt>
-						<dd>
-							{formatDateDisplay(fromDate, { weekday: true })}
-							{
-								pickupWindows.length === 0 ? (
-									<span class="text-text-muted">· time to be announced</span>
-								) : (
-									<ul class="mt-1 flex flex-col gap-1">
-										{pickupWindows.map((w) => (
-											<li>{formatPickupWindow(w)}</li>
-										))}
-									</ul>
-								)
-							}
-						</dd>
-					</div>
-					<div>
-						<dt class="text-text-muted">Return</dt>
-						<dd>{formatDateDisplay(toDate, { weekday: true })}</dd>
-					</div>
+					{
+						legs.map((leg) => (
+							<div>
+								<dt class="text-text-muted">{leg.label}</dt>
+								<dd class="tabular">
+									{formatDateDisplay(leg.date, { weekday: true })} · {leg.time}
+									{leg.where && <span class="text-text-muted"> · {leg.where}</span>}
+								</dd>
+							</div>
+						))
+					}
 				</dl>
+				<p class="text-xs text-text-muted">A moderator reviews your request and confirms it.</p>
 			</section>
 
 			<section class="flex flex-col gap-stack">

@@ -45,10 +45,10 @@ describe('deriveReservationStatus', () => {
 		expect(view.warning).toMatch(/Some items/);
 	});
 
-	it('asks for time ranges once every line is available but the ranges are not valid yet (#368)', () => {
+	it('asks for the times once every line is available but no valid pick-up and return time is chosen yet', () => {
 		const view = deriveReservationStatus({ hasDates: true, availabilities: [yes, yes], timesValid: false });
 		expect(view).toMatchObject({ status: 'needs-times', submitEnabled: false, warning: null, error: null });
-		expect(view.hint).toMatch(/valid pick-up and one valid return time range/);
+		expect(view.hint).toMatch(/Choose a pick-up time and a return time/);
 		// Unavailable lines are the bigger problem, so they still win.
 		expect(deriveReservationStatus({ hasDates: true, availabilities: [yes, no], timesValid: false }).status).toBe('some-unavailable');
 		expect(deriveReservationStatus({ hasDates: true, availabilities: [yes], timesValid: true })).toMatchObject({ status: 'all-available', submitEnabled: true });

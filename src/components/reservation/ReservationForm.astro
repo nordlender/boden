@@ -1,7 +1,7 @@
 ---
 import ReservationCalendar from './ReservationCalendar.astro';
 import CartView from '../cart/CartView.astro';
-import TimeRangesPicker from './TimeRangesPicker.astro';
+import TimeSlotPicker from './TimeSlotPicker.astro';
 import CheckoutForm from '../cart/CheckoutForm.astro';
 import type { ShownCart } from '../../lib/cart';
 import type { PickupWindowDisplay } from '../../lib/pickupWindowFormat';
@@ -22,10 +22,11 @@ interface Props {
 const { cart, pickupWindows, maxRentalDays, name, email, mobile, hasUnpaidFees, userIsMember } = Astro.props;
 ---
 
-<div data-reservation-form data-max-rental-days={maxRentalDays} class="flex flex-col gap-region">
+<div data-reservation-form data-time-slots-scope data-max-rental-days={maxRentalDays} class="flex flex-col gap-region">
 	<section class="flex flex-col gap-stack">
-		<h2 class:list={[sectionTitleClasses, 'flex items-center gap-3']}><span aria-hidden="true" class="tabular grid size-7 shrink-0 place-items-center rounded-full bg-accent text-sm font-bold text-on-accent">1</span><span><span class="sr-only">Step 1: </span>Pick-up &amp; return dates</span></h2>
-		<ReservationCalendar pickupWindows={pickupWindows} />
+		<h2 class:list={[sectionTitleClasses, 'flex items-center gap-3']}><span aria-hidden="true" class="tabular grid size-7 shrink-0 place-items-center rounded-full bg-accent text-sm font-bold text-on-accent">1</span><span><span class="sr-only">Step 1: </span>Pick-up &amp; return</span></h2>
+		<ReservationCalendar pickupWindows={pickupWindows} maxRangeDays={maxRentalDays} />
+		<TimeSlotPicker windows={pickupWindows} />
 	</section>
 
 	<section class="flex flex-col gap-stack">

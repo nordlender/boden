@@ -17,8 +17,8 @@ export interface ReservationStatusInput {
 	maxRentalDays?: number;
 	// null while the check is in flight; 'error' when it failed.
 	availabilities: Array<{ available: boolean }> | 'error' | null;
-	// Whether the time-range picker holds valid pick-up and return ranges
-	// (#368). Only false blocks; omit it to skip the check.
+	// Whether the time-slot picker holds valid pick-up and return times.
+	// Only false blocks; omit it to skip the check.
 	timesValid?: boolean;
 }
 
@@ -78,7 +78,7 @@ export function deriveReservationStatus({ hasDates, availabilities, rentalDays, 
 		};
 	}
 	if (availabilities.length > 0 && timesValid === false) {
-		return { ...base, status: 'needs-times', hint: 'Add at least one valid pick-up and one valid return time range above to continue.' };
+		return { ...base, status: 'needs-times', hint: 'Choose a pick-up time and a return time above to continue.' };
 	}
 	return { ...base, status: 'all-available', submitEnabled: availabilities.length > 0, hint: '' };
 }

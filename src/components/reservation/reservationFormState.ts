@@ -13,7 +13,7 @@
 // enable/disable). Pure DOM painting lives in reservationFormRender.ts — this
 // module decides *what* to render and calls those functions with the result.
 import { hideRow, renderRow, setSubmitEnabled, setSubmitHint, type LineAvailability } from './reservationFormRender';
-import type { TimeRangesChangeDetail } from './timeRangesPicker';
+import type { TimeSlotsChangeDetail } from './timeSlotPicker';
 import { daysInclusive } from '../../lib/dates';
 import { deriveReservationStatus, type ReservationStatusInput } from '../../lib/reservationStatus';
 import { entryKey, type CartEntry, type CartSnapshot } from '../../lib/cartEntries';
@@ -45,13 +45,13 @@ export function initReservationForm(cartView: HTMLElement, maxRentalDays: number
 	const fromDateInput = checkoutForm?.querySelector('[data-checkout-from-date]');
 	const toDateInput = checkoutForm?.querySelector('[data-checkout-to-date]');
 
-	// Whether TimeRangesPicker holds valid pick-up and return ranges (#368),
-	// and the last availability input, so a time-range change can repaint
-	// the status without refetching availability.
+	// Whether TimeSlotPicker holds valid pick-up and return times, and the
+	// last availability input, so a time change can repaint the status
+	// without refetching availability.
 	let timesValid = false;
 	let lastStatus: ReservationStatusInput = { hasDates: false, availabilities: null };
-	const pickupRangesInput = checkoutForm?.querySelector('[data-checkout-pickup-ranges]');
-	const returnRangesInput = checkoutForm?.querySelector('[data-checkout-return-ranges]');
+	const pickupTimeInput = checkoutForm?.querySelector('[data-checkout-pickup-time]');
+	const returnTimeInput = checkoutForm?.querySelector('[data-checkout-return-time]');
 	// Guards against an in-flight request landing after a later one (rapid
 	// date changes while typing/dragging the calendar selection).
 	let requestToken = 0;
@@ -141,11 +141,11 @@ export function initReservationForm(cartView: HTMLElement, maxRentalDays: number
 		void refreshAvailability(lastFrom, lastTo);
 	});
 
-	document.addEventListener('time-ranges-change', (event) => {
-		const detail = (event as CustomEvent<TimeRangesChangeDetail>).detail;
+	document.addEventListener('time-slots-change', (event) => {
+		const detail = (event as CustomEvent<TimeSlotsChangeDetail>).detail;
 		timesValid = detail.valid;
-		if (pickupRangesInput instanceof HTMLInputElement) pickupRangesInput.value = detail.valid ? JSON.stringify(detail.pickup) : '';
-		if (returnRangesInput instanceof HTMLInputElement) returnRangesInput.value = detail.valid ? JSON.stringify(detail.return) : '';
+		if (pickupTimeInput instanceof HTMLInputElement) pickupTimeInput.value = detail.valid ? (detail.pickup ?? '') : '';
+		if (returnTimeInput instanceof HTMLInputElement) returnTimeInput.value = detail.valid ? (detail.return ?? '') : '';
 		applyStatus(lastStatus);
 	});
 

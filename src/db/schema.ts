@@ -360,16 +360,24 @@ export const orders = sqliteTable('orders', {
   // plain boolean) so there's a record of *when*, same pattern as acceptedAt
   // above. Nullable only for orders created before the disclaimer existed.
   disclaimerAcceptedAt: integer('disclaimer_accepted_at', { mode: 'timestamp' }),
-  // The pick-up window (on fromDate) and return window (on toDate) a
-  // moderator confirmed for this order, chosen from the windows that overlap
-  // the member's requested time ranges (`orderTimeRanges` below, matched by
-  // findOverlappingWindows in src/lib/pickupDays.ts). Null until the order is
-  // accepted: the member only gives time ranges at request time, never a
-  // window. No onDelete: deleteSingleDay / deleteRecurringRule
-  // (src/lib/pickupDays.ts) refuse while an order still needs the window —
-  // a scheduled order both, an active one its return window (#369; see
-  // PICKUP/RETURN_WINDOW_HOLDING_STATUSES in src/lib/orderStatus.ts) — and
-  // clear the reference of orders past needing it.
+  // The member's chosen pick-up time (on fromDate) and return time (on
+  // toDate): one HH:MM slot each, picked from the 15-minute slots of that
+  // day's pick-up windows (src/lib/timeSlots.ts; a 19:00-20:00 window offers
+  // 19:00, 19:15, 19:30 and 19:45). createOrder / rescheduleOrder check the
+  // slot is offered inside their transaction. Plain HH:MM strings compare
+  // correctly, which the CHECKs below rely on.
+  pickupTime: text('pickup_time').notNull(),
+  returnTime: text('return_time').notNull(),
+  // The pick-up window (on fromDate) and return window (on toDate) holding
+  // the member's slots, set when a moderator accepts the order (acceptOrder
+  // in src/lib/moderatorOrders.ts picks the window that offers each slot).
+  // Null until then: a requested order only has times, so a window deleted
+  // before review just blocks accepting. No onDelete: deleteSingleDay /
+  // deleteRecurringRule (src/lib/pickupDays.ts) refuse while an order still
+  // needs the window — a scheduled order both, an active one its return
+  // window (#369; see PICKUP/RETURN_WINDOW_HOLDING_STATUSES in
+  // src/lib/orderStatus.ts) — and clear the reference of orders past
+  // needing it.
   pickupDayId: integer('pickup_day_id').references(() => pickupDays.id),
   returnDayId: integer('return_day_id').references(() => pickupDays.id),
   // The id of the cart cookie this order was placed from (src/lib/cart.ts's
@@ -387,6 +395,9 @@ export const orders = sqliteTable('orders', {
   index('orders_date_range_idx').on(table.fromDate, table.toDate),
   uniqueIndex('orders_cart_id_unique').on(table.cartId),
   check('order_date_range_valid', sql`${table.toDate} >= ${table.fromDate}`),
+  check('orders_time_format', sql`${table.pickupTime} GLOB '[0-2][0-9]:[0-5][0-9]' AND ${table.returnTime} GLOB '[0-2][0-9]:[0-5][0-9]'`),
+  // Same-day rental: the return slot comes after the pick-up slot.
+  check('orders_return_after_pickup', sql`${table.toDate} > ${table.fromDate} OR ${table.returnTime} > ${table.pickupTime}`),
 ]);
 
 // Line items: one row per item in an order
@@ -402,35 +413,6 @@ export const orderItems = sqliteTable('order_items', {
   index('order_items_order_id_idx').on(table.orderId),
   check('requested_quantity_positive', sql`${table.requestedQuantity} > 0`),
   check('retrieved_quantity_non_negative', sql`${table.retrievedQuantity} IS NULL OR ${table.retrievedQuantity} >= 0`),
-]);
-
-export const ORDER_TIME_RANGE_KINDS = ['pickup', 'return'] as const;
-export type OrderTimeRangeKind = (typeof ORDER_TIME_RANGE_KINDS)[number];
-
-// The times a member says they can pick up (kind 'pickup', on the order's
-// fromDate) or return (kind 'return', on its toDate) — one or more ranges per
-// kind, e.g. 12:00-14:00 and 16:00-20:00. The date isn't stored: it's implied
-// by the order's dates. A child table rather than columns on `orders` so a
-// range could later get its own date (#366). Ranges are validated and merged
-// (overlapping or touching ranges become one, at most 5 per kind) before
-// they're written — see src/lib/orderTimeRanges.ts. A moderator then assigns
-// an overlapping pick-up window at accept time (orders.pickupDayId /
-// returnDayId).
-export const orderTimeRanges = sqliteTable('order_time_ranges', {
-  id: integer('id').primaryKey({ autoIncrement: true }),
-  orderId: integer('order_id').notNull().references(() => orders.id, { onDelete: 'cascade' }),
-  kind: text('kind', { enum: ORDER_TIME_RANGE_KINDS }).notNull(),
-  // HH:MM, 24h. from < to: a range never runs past midnight. Zero-padded
-  // HH:MM strings compare correctly as plain strings, which the CHECK relies on.
-  from: text('from_time').notNull(),
-  to: text('to_time').notNull(),
-}, (table) => [
-  // Covers the orderId FK too (leftmost column).
-  index('order_time_ranges_order_id_kind_idx').on(table.orderId, table.kind),
-  // Drizzle's text enum is TypeScript-only; this makes SQLite enforce it too.
-  check('order_time_ranges_kind_valid', sql`${table.kind} IN ('pickup', 'return')`),
-  check('order_time_ranges_time_format', sql`${table.from} GLOB '[0-2][0-9]:[0-5][0-9]' AND ${table.to} GLOB '[0-2][0-9]:[0-5][0-9]'`),
-  check('order_time_ranges_from_before_to', sql`${table.from} < ${table.to}`),
 ]);
 
 // A recurring rule an admin sets up (see /admin/pickup-days): "every
@@ -661,7 +643,6 @@ export const ordersRelations = relations(orders, ({ one, many }) => ({
     references: [users.id],
   }),
   orderItems: many(orderItems),
-  timeRanges: many(orderTimeRanges),
   // Two FKs from orders to pickup_days, so each needs a relationName to pair
   // it with its `many` side in pickupDaysRelations.
   pickupDay: one(pickupDays, {
@@ -673,13 +654,6 @@ export const ordersRelations = relations(orders, ({ one, many }) => ({
     fields: [orders.returnDayId],
     references: [pickupDays.id],
     relationName: 'orderReturnDay',
-  }),
-}));
-
-export const orderTimeRangesRelations = relations(orderTimeRanges, ({ one }) => ({
-  order: one(orders, {
-    fields: [orderTimeRanges.orderId],
-    references: [orders.id],
   }),
 }));
 

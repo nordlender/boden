@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro';
 import { acceptOrder, getOrderCodeById } from '../../../../../lib/moderatorOrders';
 import { parseIdParam, requireModerator } from '../../../../../lib/http';
 
-export const POST: APIRoute = async ({ params, request, locals, redirect }) => {
+export const POST: APIRoute = async ({ params, locals, redirect }) => {
 	const forbidden = requireModerator(locals);
 	if (forbidden) return forbidden;
 
@@ -11,11 +11,9 @@ export const POST: APIRoute = async ({ params, request, locals, redirect }) => {
 		return new Response('Invalid order id', { status: 400 });
 	}
 
-	// The confirmed pick-up and return windows (#343), chosen on the review
-	// page. acceptOrder checks them against the order inside its transaction.
-	const form = await request.formData();
-	const dayId = (name: string) => parseIdParam(form.get(name)?.toString());
-	const result = await acceptOrder(orderId, { pickupDayId: dayId('pickupDayId'), returnDayId: dayId('returnDayId') });
+	// acceptOrder assigns the windows offering the member's chosen times and
+	// re-checks them inside its transaction.
+	const result = await acceptOrder(orderId);
 	if (!result.ok) {
 		if (result.error === 'not_pending_review') {
 			// Only reachable via a stale/tampered POST — the review page already
@@ -25,9 +23,7 @@ export const POST: APIRoute = async ({ params, request, locals, redirect }) => {
 		// The review page disables Accept in these cases too, so this means
 		// something changed in between (a window deleted, the date passed).
 		const orderCode = await getOrderCodeById(orderId);
-		let error: string = result.error;
-		if (result.error === 'invalid_window') error = `invalid_${result.kind}_window`;
-		else if (result.error === 'window_ended') error = `${result.kind}_window_ended`;
+		const error = result.error === 'start_date_passed' ? result.error : `${result.kind}_${result.error}`;
 		return redirect(orderCode ? `/moderator/review/${orderCode}?error=${error}` : '/moderator/requests', 303);
 	}
 

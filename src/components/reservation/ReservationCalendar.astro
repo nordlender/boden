@@ -15,12 +15,11 @@
 // which is where the registration needs to happen.
 interface Props {
 	// Time + place windows per pick-up date (see src/lib/pickupDays.ts). Every
-	// date that has one is a pick-up day (first day of the range — see
-	// src/db/schema.ts's orders.fromDate) and is colored green; everything
-	// else keeps the default "request pick up" styling. The selected pick-up
-	// day's windows are listed under the range summary. Pass windows that
-	// haven't ended yet (getUpcomingPickupWindows), so a day whose windows
-	// are all over isn't offered. Unset colors and shows none.
+	// date that has one is a pick-up day, colored green; only pick-up days can
+	// be chosen, for both ends of the range, since the member then picks a
+	// time slot of that day's windows (TimeSlotPicker.astro). Pass windows
+	// that haven't ended yet (getUpcomingPickupWindows), so a day whose
+	// windows are all over isn't offered.
 	pickupWindows?: Record<string, PickupWindowDisplay[]>;
 	// Preselects an existing range — "YYYY-MM-DD/YYYY-MM-DD", same shape as
 	// this component's own `change` event value. Used by the reschedule flow
@@ -49,8 +48,7 @@ const todayIso = todayIsoInOslo();
 <div class="reservation-calendar cally-theme rounded-xl border border-border bg-surface p-card">
 	<CallyLegend
 		items={[
-			{ label: 'Pick up available', swatch: 'bg-success-subtle ring-1 ring-inset ring-success-border' },
-			{ label: 'Request pick up', swatch: 'border border-border-strong' },
+			{ label: 'Pick-up day', swatch: 'bg-success-subtle ring-1 ring-inset ring-success-border' },
 		]}
 	/>
 
@@ -71,8 +69,7 @@ const todayIso = todayIsoInOslo();
 	<p class="mt-stack text-sm text-text-muted">
 		<span data-range-summary>Select a pick-up and return date.</span>
 	</p>
-	<ul data-pickup-windows-list hidden class="mt-1 list-inside list-disc text-sm text-text-muted"></ul>
-	<p class="mt-snug text-xs text-text-muted">Returns can only be made on a pick-up day.</p>
+	<p class="mt-snug text-xs text-text-muted">Pick-up and return are both on a pick-up day.</p>
 </div>
 
 <style>
@@ -140,8 +137,8 @@ const todayIso = todayIsoInOslo();
 <script>
 	import 'cally';
 	import { formatDateDisplay, dateToIsoInOslo, addDaysIso } from '../../lib/dates';
-	import { isSecondClickAllowed, hasValidReturnDay } from '../../lib/returnDays';
-	import { formatPickupWindow, type PickupWindowDisplay } from '../../lib/pickupWindowFormat';
+	import { isSecondClickAllowed } from '../../lib/returnDays';
+	import type { PickupWindowDisplay } from '../../lib/pickupWindowFormat';
 
 	type RangeCalendar = HTMLElement & {
 		value?: string;
@@ -153,7 +150,6 @@ const todayIso = todayIsoInOslo();
 
 	const calendar = document.querySelector<RangeCalendar>('[data-reservation-calendar]');
 	const summary = document.querySelector<HTMLElement>('[data-range-summary]');
-	const windowsList = document.querySelector<HTMLElement>('[data-pickup-windows-list]');
 	const maxRangeDays = calendar ? Number(calendar.dataset.maxRangeDays || '') || undefined : undefined;
 
 	let pickupWindows: Record<string, PickupWindowDisplay[]> = {};
@@ -177,47 +173,23 @@ const todayIso = todayIsoInOslo();
 		calendar.getDayParts = (date) => (availableDates.has(dateToIsoInOslo(date)) ? 'pickup-available' : '');
 	}
 
-	// Returns only happen on pick-up days (#336). Cally fires `rangestart` on
-	// the first click (the tentative pick-up day) and `rangeend` on the
-	// second: in between, only days that would make a valid range stay
-	// clickable — a later green day within maxRangeDays as the return day, or
-	// an earlier day when the first click itself is a green day (cally then
-	// swaps them). The pick-up day itself can be any day ("Request pick up").
-	// The server enforces the same rule in isValidDateRange.
+	// Both ends of the range must be pick-up days (#336), since the member
+	// picks a time slot of that day's windows. Cally fires `rangestart` on the
+	// first click and `rangeend` on the second: before the first click only
+	// green days are clickable, in between only green days that make a range
+	// within maxRangeDays (cally orders the two clicks). The server enforces
+	// the same rule through the time-slot check in src/lib/orders.ts.
+	const notPickupDay = (date: Date) => !availableDates.has(dateToIsoInOslo(date));
+	if (calendar) calendar.isDateDisallowed = notPickupDay;
 	calendar?.addEventListener('rangestart', (event) => {
 		// Cally's event Dates are UTC midnight, so the ISO date is exact.
 		const tentative = (event as CustomEvent<Date>).detail.toISOString().slice(0, 10);
-		if (!hasValidReturnDay(tentative, availableDates, maxRangeDays)) {
-			// Every other day would be disallowed, leaving the member stuck —
-			// drop the first click instead and say why.
-			calendar.tentative = '';
-			calendar.isDateDisallowed = () => false;
-			if (summary) {
-				summary.textContent = `No pick-up day ${maxRangeDays ? `within ${maxRangeDays} days of` : 'after'} ${formatDateDisplay(tentative)} to return on — returns can only be made on a pick-up day. Choose another pick-up date.`;
-			}
-			return;
-		}
 		calendar.isDateDisallowed = (date) => !isSecondClickAllowed(dateToIsoInOslo(date), tentative, availableDates, maxRangeDays);
-		if (summary) summary.textContent = `Pick-up ${formatDateDisplay(tentative)} · now choose a return date (a green pick-up day).`;
+		if (summary) summary.textContent = `${formatDateDisplay(tentative)} · now choose the other date (a green pick-up day).`;
 	});
 	calendar?.addEventListener('rangeend', () => {
-		calendar.isDateDisallowed = () => false;
+		calendar.isDateDisallowed = notPickupDay;
 	});
-
-	// Lists the time + place of the selected pick-up day's windows under the
-	// summary; hidden when no day is selected or it has none on record.
-	function renderPickupWindows(from: string | undefined) {
-		if (!windowsList) return;
-		const windows = from ? (pickupWindows[from] ?? []) : [];
-		windowsList.replaceChildren(
-			...windows.map((window) => {
-				const li = document.createElement('li');
-				li.textContent = formatPickupWindow(window);
-				return li;
-			}),
-		);
-		windowsList.hidden = windows.length === 0;
-	}
 
 	// Fires once the calendar first upgrades even with a preselected `value`
 	// and no user interaction yet — show that preselection in the summary.
@@ -226,8 +198,6 @@ const todayIso = todayIsoInOslo();
 		if (summary && initialFrom && initialTo) {
 			summary.textContent = `Pick-up ${formatDateDisplay(initialFrom)} · Return ${formatDateDisplay(initialTo)}`;
 		}
-		// Back-navigation from /reservation/confirm can restore the range.
-		renderPickupWindows(initialFrom && initialTo ? initialFrom : undefined);
 	}
 
 	calendar?.addEventListener('change', () => {
@@ -258,7 +228,6 @@ const todayIso = todayIsoInOslo();
 			summary.textContent = from && to ? `Pick-up ${formatDateDisplay(from)} · Return ${formatDateDisplay(to)}` : 'Select a pick-up and return date.';
 		}
 
-		renderPickupWindows(from && to ? from : undefined);
 
 		calendar.dispatchEvent(new CustomEvent('reservation-range-change', { bubbles: true, detail: { from, to } }));
 	});

@@ -13,14 +13,15 @@ const {
 	isValidTimeString,
 	getUpcomingPickupWindows,
 	getPickupWindowsForDate,
-	getOrderPickupWindows,
+	getOrderTimes,
 	listUpcomingPickupDays,
 	createSingleDays,
 	deleteSingleDay,
 	listRecurringRules,
 	createRecurringRule,
 	deleteRecurringRule,
-	findOverlappingWindows,
+	getWindowsOnDate,
+	findWindowForSlot,
 } = await import('../pickupDays');
 
 // Dates that have at least one not-yet-ended window — what colours the calendar.
@@ -129,12 +130,6 @@ describe('single pickup days', () => {
 		// Exact-date lookup (for order pages) isn't floored to upcoming.
 		expect(await getPickupWindowsForDate('2026-09-01')).toEqual([{ startTime: '09:00', endTime: '10:00', where: null }]);
 		expect(await getPickupWindowsForDate('2026-09-02')).toEqual([]);
-		// Order pages: the order's pick-up date windows until #367 adds pickupDayId.
-		expect(await getOrderPickupWindows({ fromDate: '2026-09-01', status: 'scheduled' })).toEqual([{ startTime: '09:00', endTime: '10:00', where: null }]);
-		// Not shown once the pick-up is no longer ahead.
-		for (const status of ['active', 'returned', 'rejected']) {
-			expect(await getOrderPickupWindows({ fromDate: '2026-09-01', status })).toBeUndefined();
-		}
 	});
 
 	it('upcoming pickup windows drop today\'s windows that have already ended', async () => {
@@ -230,77 +225,72 @@ describe('single and recurring days union for the reservation calendar', () => {
 	});
 });
 
-describe('findOverlappingWindows', () => {
+describe('getWindowsOnDate / findWindowForSlot', () => {
 	const DATE = '2026-09-10';
 
-	async function offer(windows: [string, string][], date = DATE, moderator = MODERATOR_A) {
+	async function offer(windows: [string, string, string?][], date = DATE, moderator = MODERATOR_A) {
 		await createSingleDays(
 			moderator,
-			windows.map(([startTime, endTime]) => ({ date, startTime, endTime, where: null })),
+			windows.map(([startTime, endTime, where]) => ({ date, startTime, endTime, where: where ?? null })),
 		);
 	}
 
-	const summary = (rows: { startTime: string; endTime: string; overlapMinutes: number }[]) =>
-		rows.map((r) => `${r.startTime}-${r.endTime}:${r.overlapMinutes}`);
-
-	it('returns windows on the date that overlap a range, with the overlap in minutes', async () => {
-		await offer([['18:00', '20:00']]);
-		const rows = findOverlappingWindows(DATE, [{ from: '17:00', to: '19:00' }]);
-		expect(summary(rows)).toEqual(['18:00-20:00:60']);
-		expect(rows[0]).toMatchObject({ date: DATE, userId: MODERATOR_A, kind: 'single' });
+	it('lists the windows on one date, earliest first', async () => {
+		await offer([['18:00', '20:00'], ['12:00', '13:00']]);
+		await offer([['09:00', '10:00']], '2026-09-11');
+		expect(getWindowsOnDate(DATE).map((w) => `${w.startTime}-${w.endTime}`)).toEqual(['12:00-13:00', '18:00-20:00']);
 	});
 
-	it('ignores windows that only touch a range at either edge', async () => {
-		await offer([['16:00', '18:00'], ['20:00', '22:00']]);
-		expect(findOverlappingWindows(DATE, [{ from: '18:00', to: '20:00' }])).toEqual([]);
+	it('finds the window offering a slot: its start and every 15 minutes before its end', async () => {
+		await offer([['19:00', '20:00', 'Vulkan']]);
+		for (const time of ['19:00', '19:15', '19:30', '19:45']) {
+			expect(findWindowForSlot(DATE, time)).toMatchObject({ startTime: '19:00', where: 'Vulkan' });
+		}
+		// The end itself, an off-grid time and a time outside are no slot.
+		for (const time of ['20:00', '19:10', '18:45']) {
+			expect(findWindowForSlot(DATE, time)).toBeUndefined();
+		}
+		expect(findWindowForSlot('2026-09-11', '19:00')).toBeUndefined();
 	});
 
-	it('counts a window inside a range, and a range inside a window', async () => {
-		await offer([['12:00', '13:00'], ['15:00', '21:00']]);
-		const rows = findOverlappingWindows(DATE, [{ from: '11:00', to: '14:00' }, { from: '18:00', to: '19:00' }]);
-		expect(summary(rows)).toEqual(['12:00-13:00:60', '15:00-21:00:60']);
+	it('counts slots from an off-quarter window start', async () => {
+		await offer([['18:10', '18:40']]);
+		expect(findWindowForSlot(DATE, '18:25')).toBeDefined();
+		expect(findWindowForSlot(DATE, '18:15')).toBeUndefined();
 	});
 
-	it('ignores windows on other dates', async () => {
-		await offer([['18:00', '20:00']], '2026-09-11');
-		expect(findOverlappingWindows(DATE, [{ from: '18:00', to: '20:00' }])).toEqual([]);
+	it('picks the earliest-starting window when overlapping windows offer the same slot', async () => {
+		await offer([['18:30', '20:00', 'Later']], DATE, MODERATOR_B);
+		await offer([['18:00', '19:00', 'Earlier']]);
+		expect(findWindowForSlot(DATE, '18:30')?.where).toBe('Earlier');
+	});
+});
+
+describe('getOrderTimes', () => {
+	const order = { fromDate: '2026-09-10', toDate: '2026-09-12', pickupTime: '19:15', returnTime: '18:00' };
+
+	it('takes the place from the window offering each time while the order is requested', async () => {
+		await createSingleDays(MODERATOR_A, [
+			{ date: '2026-09-10', startTime: '19:00', endTime: '20:00', where: 'Vulkan' },
+			{ date: '2026-09-12', startTime: '18:00', endTime: '19:00', where: null },
+		]);
+		expect(getOrderTimes({ ...order, status: 'requested' })).toEqual({
+			pickup: { date: '2026-09-10', time: '19:15', where: 'Vulkan' },
+			return: { date: '2026-09-12', time: '18:00', where: null },
+		});
 	});
 
-	it('sorts the best match (largest overlap) first', async () => {
-		await offer([['10:00', '11:00'], ['14:00', '18:00'], ['19:00', '20:00']]);
-		const rows = findOverlappingWindows(DATE, [{ from: '10:30', to: '20:00' }]);
-		expect(summary(rows)).toEqual(['14:00-18:00:240', '19:00-20:00:60', '10:00-11:00:30']);
+	it('takes the place from the confirmed windows once accepted', () => {
+		const times = getOrderTimes({ ...order, status: 'scheduled', pickupDay: { where: 'Hall A' }, returnDay: { where: 'Hall B' } });
+		expect(times.pickup?.where).toBe('Hall A');
+		expect(times.return?.where).toBe('Hall B');
 	});
 
-	it('breaks ties by earliest start', async () => {
-		await offer([['18:00', '19:00'], ['12:00', '13:00']]);
-		const rows = findOverlappingWindows(DATE, [{ from: '08:00', to: '22:00' }]);
-		expect(summary(rows)).toEqual(['12:00-13:00:60', '18:00-19:00:60']);
-	});
-
-	it('sums the overlap of several ranges with one window', async () => {
-		await offer([['12:00', '20:00']]);
-		const rows = findOverlappingWindows(DATE, [{ from: '12:00', to: '13:00' }, { from: '18:00', to: '19:30' }]);
-		expect(summary(rows)).toEqual(['12:00-20:00:150']);
-	});
-
-	it('merges overlapping ranges first, so their shared part is not counted twice', async () => {
-		await offer([['12:00', '20:00']]);
-		const rows = findOverlappingWindows(DATE, [{ from: '12:00', to: '15:00' }, { from: '14:00', to: '16:00' }]);
-		expect(summary(rows)).toEqual(['12:00-20:00:240']);
-	});
-
-	it('includes recurring windows and several moderators\' windows', async () => {
-		await offer([['18:00', '20:00']], DATE, MODERATOR_B);
-		await createRecurringRule({ createdByUserId: ADMIN, weekday: 4, startTime: '17:00', endTime: '19:00', startDate: DATE, endDate: DATE });
-		const rows = findOverlappingWindows(DATE, [{ from: '18:00', to: '19:00' }]);
-		expect(rows.map((r) => r.kind).sort()).toEqual(['recurring', 'single']);
-	});
-
-	it('returns nothing for no ranges or only invalid ranges', async () => {
-		await offer([['18:00', '20:00']]);
-		expect(findOverlappingWindows(DATE, [])).toEqual([]);
-		expect(findOverlappingWindows(DATE, [{ from: '19:00', to: '18:00' }, { from: 'x', to: '19:00' }])).toEqual([]);
+	it('drops the pick-up once handed out, and both legs once done', () => {
+		expect(getOrderTimes({ ...order, status: 'active', returnDay: null })).toMatchObject({ pickup: null, return: { time: '18:00' } });
+		for (const status of ['returned', 'rejected', 'cancelled']) {
+			expect(getOrderTimes({ ...order, status })).toEqual({ pickup: null, return: null });
+		}
 	});
 });
 
@@ -310,7 +300,7 @@ describe('deleting windows assigned to orders (#369)', () => {
 		orderSeq += 1;
 		const [order] = await db
 			.insert(orders)
-			.values({ orderCode: `${10 + orderSeq}AAM`, userId: MODERATOR_A, status, fromDate: '2026-09-07', toDate: '2026-09-14', ...days })
+			.values({ pickupTime: '18:00', returnTime: '19:00', orderCode: `${10 + orderSeq}AAM`, userId: MODERATOR_A, status, fromDate: '2026-09-07', toDate: '2026-09-14', ...days })
 			.returning();
 		return order;
 	}

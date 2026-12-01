@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { rescheduleOrder } from '../../../../lib/orders';
 import { json, jsonError, readJson, requireUser } from '../../../../lib/http';
-import { parseTimeRanges } from '../../../../lib/timeRanges';
+import { parseSlot } from '../../../../lib/timeSlots';
 
 export const PATCH: APIRoute = async ({ params, request, locals }) => {
   const authError = requireUser(locals);
@@ -19,11 +19,11 @@ export const PATCH: APIRoute = async ({ params, request, locals }) => {
   if (typeof fromDate !== 'string' || !fromDate || typeof toDate !== 'string' || !toDate) {
     return jsonError('invalid_dates', 400);
   }
-  // New dates need new time ranges (#368); values are validated by rescheduleOrder.
-  const pickupRanges = parseTimeRanges(body.pickupRanges);
-  const returnRanges = parseTimeRanges(body.returnRanges);
-  if (!pickupRanges || !returnRanges) {
-    return jsonError('invalid_time_ranges', 400);
+  // New dates need new times; rescheduleOrder checks they are offered.
+  const pickupTime = parseSlot(body.pickupTime);
+  const returnTime = parseSlot(body.returnTime);
+  if (!pickupTime || !returnTime) {
+    return jsonError('invalid_time_slots', 400);
   }
 
   const result = await rescheduleOrder({
@@ -31,7 +31,7 @@ export const PATCH: APIRoute = async ({ params, request, locals }) => {
     userId: locals.user!.id,
     fromDate,
     toDate,
-    timeRanges: { pickup: pickupRanges, return: returnRanges },
+    times: { pickup: pickupTime, return: returnTime },
   });
 
   if (!result.ok) {
@@ -39,7 +39,7 @@ export const PATCH: APIRoute = async ({ params, request, locals }) => {
     // another member's order by distinguishing the two.
     let status = 409;
     if (result.error === 'not_found') status = 404;
-    else if (result.error === 'invalid_dates' || result.error === 'return_not_pickup_day' || result.error === 'invalid_time_ranges') status = 400;
+    else if (result.error === 'invalid_dates' || result.error === 'invalid_time_slots') status = 400;
     return json(result, status);
   }
 

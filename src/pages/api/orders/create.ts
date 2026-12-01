@@ -5,7 +5,7 @@ import { isCartId, parseCartEntries, sameSnapshot } from '../../../lib/cartEntri
 import { createOrder, findOrderCodeForCart, type CreateOrderResult } from '../../../lib/orders';
 import { isValidDateRange } from '../../../lib/reservation';
 import { redirectWithError, requireUser } from '../../../lib/http';
-import { parseTimeRanges } from '../../../lib/timeRanges';
+import { parseSlot } from '../../../lib/timeSlots';
 
 export const POST: APIRoute = async ({ request, cookies, locals, redirect }) => {
   const authError = requireUser(locals);
@@ -54,12 +54,12 @@ export const POST: APIRoute = async ({ request, cookies, locals, redirect }) => 
   if (!isValidDateRange({ from: fromDate, to: toDate })) {
     return redirect(redirectWithError('/reservation', 'invalid_dates'));
   }
-  // The member's requested pick-up/return time ranges (#368), JSON-encoded
-  // by the reservation form. Their values are validated by createOrder.
-  const pickupRanges = parseTimeRanges(form.get('pickupRanges')?.toString() ?? '');
-  const returnRanges = parseTimeRanges(form.get('returnRanges')?.toString() ?? '');
-  if (!pickupRanges || !returnRanges) {
-    return redirect(redirectWithError('/reservation', 'invalid_time_ranges'));
+  // The member's chosen pick-up/return times (HH:MM). createOrder checks
+  // they are slots of that day's pick-up windows.
+  const pickupTime = parseSlot(form.get('pickupTime')?.toString());
+  const returnTime = parseSlot(form.get('returnTime')?.toString());
+  if (!pickupTime || !returnTime) {
+    return redirect(redirectWithError('/reservation', 'invalid_time_slots'));
   }
 
   // Snapshot of the checkout form's contact fields, persisted on the order
@@ -93,7 +93,7 @@ export const POST: APIRoute = async ({ request, cookies, locals, redirect }) => 
     cartId,
     fromDate,
     toDate,
-    timeRanges: { pickup: pickupRanges, return: returnRanges },
+    times: { pickup: pickupTime, return: returnTime },
     contactName,
     contactEmail,
     contactMobile,
@@ -132,11 +132,10 @@ function reservationErrorCode(error: Extract<CreateOrderResult, { ok: false }>['
     // confirmed cart itself was empty.
     case 'empty_cart':
       return 'items_unrentable';
-    // 'return_not_pickup_day': the return day's last pick-up window was
-    // removed since the member chose it (#336).
+    // 'invalid_time_slots': a chosen time isn't offered any more (its window
+    // was removed or changed since the member chose it) or has passed.
     case 'invalid_dates':
-    case 'return_not_pickup_day':
-    case 'invalid_time_ranges':
+    case 'invalid_time_slots':
       return error;
     // Another member's order already has this cart id (the same member's
     // goes to that order above) — see #428.

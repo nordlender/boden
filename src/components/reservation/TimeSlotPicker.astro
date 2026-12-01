@@ -1,0 +1,47 @@
+---
+// The member's pick-up and return times, shown once both dates are picked:
+// one time each, chosen from the 15-minute slots of that day's pick-up
+// windows (a 19:00-20:00 window offers 19:00, 19:15, 19:30 and 19:45 — see
+// src/lib/timeSlots.ts). Hidden until the calendar inside the same
+// [data-time-slots-scope] reports a full date range. See timeSlotPicker.ts
+// for the behaviour and the `time-slots-change` event.
+import { hintClasses, inlineErrorClasses, labelClasses } from '../../lib/form-styles';
+import type { PickupWindowDisplay } from '../../lib/pickupWindowFormat';
+
+interface Props {
+	// Pick-up windows that haven't ended yet, keyed by date and already
+	// de-duplicated (getUpcomingPickupWindows).
+	windows: Record<string, PickupWindowDisplay[]>;
+	// Preselects the times while the chosen dates still match (the reschedule
+	// modal opens on the order's current dates and times).
+	initial?: { fromDate: string; toDate: string; pickup: string; return: string };
+}
+
+const { windows, initial } = Astro.props;
+
+const sections = [
+	{ kind: 'pickup', title: 'Pick-up time' },
+	{ kind: 'return', title: 'Return time' },
+] as const;
+---
+
+<div data-time-slots data-windows={JSON.stringify(windows)} data-initial={initial ? JSON.stringify(initial) : undefined} hidden class="flex flex-col gap-stack">
+	{
+		sections.map((section) => (
+			<fieldset data-time-slots-section={section.kind} class="flex flex-col gap-snug">
+				<legend class:list={['mb-snug', labelClasses]}>
+					{section.title} <span data-time-slots-date class="font-normal text-text-muted" />
+				</legend>
+				<div data-time-slots-windows class="flex flex-col gap-stack" />
+				<p data-time-slots-empty hidden class={hintClasses} />
+			</fieldset>
+		))
+	}
+	<p data-time-slots-message hidden class={inlineErrorClasses} aria-live="polite"></p>
+</div>
+
+<script>
+	import { initTimeSlotPicker } from './timeSlotPicker';
+
+	document.querySelectorAll<HTMLElement>('[data-time-slots]').forEach((root) => initTimeSlotPicker(root));
+</script>

@@ -3,11 +3,11 @@ import { db, type Tx } from '../db/client';
 import { addDaysIso, isIsoDate } from './dates';
 import { orders, pickupDays, pickupRecurringRules } from '../db/schema';
 import type { QueryExecutor } from './availability';
-import { PICKUP_WINDOW_HOLDING_STATUSES, RETURN_WINDOW_HOLDING_STATUSES, isPickupPending } from './orderStatus';
+import { PICKUP_WINDOW_HOLDING_STATUSES, RESERVING_STATUSES, RETURN_WINDOW_HOLDING_STATUSES, isPickupPending } from './orderStatus';
 import type { PickupWindowDisplay } from './pickupWindowFormat';
-import { isValidTimeString, mergeTimeRanges, overlapMinutes, type TimeRange } from './timeRanges';
+import { isValidTimeString, windowOffersSlot } from './timeSlots';
 
-// Lives in timeRanges.ts (db-free) now; re-exported for existing callers.
+// Lives in timeSlots.ts (db-free) now; re-exported for existing callers.
 export { isValidTimeString };
 
 export function isValidDateString(value: string): boolean {
@@ -85,25 +85,38 @@ export async function getPickupWindowsForDate(date: string): Promise<PickupWindo
 	return groupWindowsByDate(rows).get(date) ?? [];
 }
 
-// The pick-up window(s) to show a member for their order (/orders/[code],
-// /checkout/success), or undefined when the pick-up is no longer ahead (see
-// isPickupPending) so the block is left out. For now every window on
-// orders.fromDate; once #367/#343 add orders.pickupDayId, this returns just
-// that confirmed row (falling back to the date's windows while unconfirmed),
-// and a returnDayId counterpart joins it — callers and PickupInfo.astro stay
-// unchanged.
-export async function getOrderPickupWindows(order: { fromDate: string; status: string }): Promise<PickupWindowDisplay[] | undefined> {
-	if (!isPickupPending(order.status)) return undefined;
-	return getPickupWindowsForDate(order.fromDate);
+export interface OrderTimeLeg {
+	date: string;
+	time: string;
+	where: string | null;
 }
 
-// Which of `dates` have at least one pick-up window. Synchronous with an
-// optional executor so order creation and reschedule can check the return
-// day (#336, see isValidDateRange) inside their transaction.
-export function getPickupDatesAmong(dates: string[], executor: QueryExecutor = db): Set<string> {
-	if (dates.length === 0) return new Set();
-	const rows = executor.select({ date: pickupDays.date }).from(pickupDays).where(inArray(pickupDays.date, dates)).all();
-	return new Set(rows.map((row) => row.date));
+type WindowPlace = { where: string | null } | null | undefined;
+
+// The member's pick-up and return times to show on their order
+// (/orders/[code], /checkout/success): pick-up while it's still ahead (see
+// isPickupPending), return until the gear is back (RESERVING_STATUSES).
+// Null for a leg that's done or never happens (rejected, cancelled). The
+// place is that of the confirmed window (pickupDay / returnDay) once a
+// moderator accepted, and before that of the window offering the time.
+export function getOrderTimes(order: {
+	status: string;
+	fromDate: string;
+	toDate: string;
+	pickupTime: string;
+	returnTime: string;
+	pickupDay?: WindowPlace;
+	returnDay?: WindowPlace;
+}): { pickup: OrderTimeLeg | null; return: OrderTimeLeg | null } {
+	const leg = (date: string, time: string, confirmed: WindowPlace): OrderTimeLeg => ({
+		date,
+		time,
+		where: confirmed ? confirmed.where : (findWindowForSlot(date, time)?.where ?? null),
+	});
+	return {
+		pickup: isPickupPending(order.status) ? leg(order.fromDate, order.pickupTime, order.pickupDay) : null,
+		return: (RESERVING_STATUSES as readonly string[]).includes(order.status) ? leg(order.toDate, order.returnTime, order.returnDay) : null,
+	};
 }
 
 // Full rows (both kinds, every submitter) for the moderator/admin pages'
@@ -117,34 +130,19 @@ export async function listUpcomingPickupDays(fromDate: string): Promise<PickupDa
 		.orderBy(asc(pickupDays.date), asc(pickupDays.startTime));
 }
 
-export type OverlappingWindow = PickupDayRow & {
-	/** Minutes of this window covered by the given ranges, always > 0. */
-	overlapMinutes: number;
-};
+// Every pick-up window on `date`, earliest first (then lowest id).
+// Synchronous with an optional executor so order creation, reschedule and
+// acceptOrder can check a member's time slots inside their transaction.
+export function getWindowsOnDate(date: string, executor: QueryExecutor = db): PickupDayRow[] {
+	return executor.select().from(pickupDays).where(eq(pickupDays.date, date)).orderBy(asc(pickupDays.startTime), asc(pickupDays.id)).all();
+}
 
-// The pick-up windows on `date` that overlap any of `ranges` (a member's
-// requested pick-up or return times, see src/lib/orderTimeRanges.ts), each
-// with how many of its minutes the ranges cover, best match first (most
-// minutes, then earliest start, then lowest id). Overlap means max(start) <
-// min(end): a window that only touches a range (16:00-18:00 vs 18:00-20:00)
-// doesn't count. Ranges are merged first, so overlapping input ranges aren't
-// counted twice; invalid ranges are ignored. Synchronous with an optional
-// executor so acceptOrder can re-check inside its transaction (#343).
-export function findOverlappingWindows(
-	date: string,
-	ranges: readonly TimeRange[],
-	executor: QueryExecutor = db,
-): OverlappingWindow[] {
-	const merged = mergeTimeRanges(ranges.filter((r) => isValidTimeString(r.from) && isValidTimeString(r.to) && r.from < r.to));
-	if (merged.length === 0) return [];
-	const windows = executor.select().from(pickupDays).where(eq(pickupDays.date, date)).all();
-	return windows
-		.map((window) => ({
-			...window,
-			overlapMinutes: merged.reduce((sum, range) => sum + overlapMinutes(range, { from: window.startTime, to: window.endTime }), 0),
-		}))
-		.filter((window) => window.overlapMinutes > 0)
-		.sort((a, b) => b.overlapMinutes - a.overlapMinutes || a.startTime.localeCompare(b.startTime) || a.id - b.id);
+// The pick-up window on `date` that offers the `time` slot (see
+// src/lib/timeSlots.ts), or undefined. When windows overlap, the
+// earliest-starting one (then lowest id) wins, so the choice is stable.
+// acceptOrder assigns it as the order's pickupDayId / returnDayId.
+export function findWindowForSlot(date: string, time: string, executor: QueryExecutor = db): PickupDayRow | undefined {
+	return getWindowsOnDate(date, executor).find((window) => windowOffersSlot(window, time));
 }
 
 export interface NewSingleDay {

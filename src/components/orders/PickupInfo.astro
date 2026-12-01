@@ -1,10 +1,10 @@
 ---
 import { formatPickupWindow, type PickupWindowDisplay } from '../../lib/pickupWindowFormat';
 
-// Time + place for one leg of an order (pick-up today; return too once
-// #343 lands). Takes plain window rows so the caller decides which ones:
-// every window on the date for now, or the single moderator-confirmed one
-// (orders.pickupDayId / returnDayId) later — see getOrderPickupWindows.
+// Time + place windows for one leg of an order. Takes plain window rows so
+// the caller decides which ones. The order pages now show the member's
+// chosen times with OrderTimes.astro instead, so nothing passes
+// UserOrderSummary's `pickupWindows` at the moment.
 interface Props {
 	windows: PickupWindowDisplay[];
 	heading?: string;

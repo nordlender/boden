@@ -3,6 +3,7 @@ import { fetchOwnMemberFeeStatus } from '../../../lib/blocFeeStatus';
 import { getCart, loadCart, wipeCart } from '../../../lib/cart';
 import { isCartId, parseCartEntries, sameSnapshot } from '../../../lib/cartEntries';
 import { createOrder, findOrderCodeForCart, type CreateOrderResult } from '../../../lib/orders';
+import { parseMobile } from '../../../lib/phone';
 import { isValidDateRange } from '../../../lib/reservation';
 import { redirectWithError, requireUser } from '../../../lib/http';
 
@@ -59,7 +60,13 @@ export const POST: APIRoute = async ({ request, cookies, locals, redirect }) => 
   // member's live profile, which can change later.
   const contactName = form.get('name')?.toString().trim() ?? '';
   const contactEmail = form.get('email')?.toString().trim() ?? '';
-  const contactMobile = form.get('mobile')?.toString().trim() || null;
+  // E.164 from /reservation/confirm; re-checked since the form can be forged
+  // (a valid E.164 number parses the same whatever the country).
+  const mobile = parseMobile(form.get('mobile')?.toString(), form.get('mobileCountry')?.toString());
+  if (!mobile.ok) {
+    return redirect(redirectWithError('/reservation', 'invalid_mobile'));
+  }
+  const contactMobile = mobile.e164;
 
   // Every submitter must accept the liability disclaimer (see #134). Enforced
   // here rather than trusting the form's `required` attribute; the acceptance

@@ -1,0 +1,178 @@
+---
+// A phone field with a country-code picker (#421): intl-tel-input
+// (https://intl-tel-input.com, vanilla JS — no framework runtime) on a plain
+// <input type="tel">. The input keeps `name` and posts what was typed; the
+// picked country is posted alongside as `${name}Country` (ISO2, e.g. "no"),
+// and the server normalises the pair to E.164 with src/lib/phone.ts's
+// parseMobile. Without JS the bare input still works: the server reads it as
+// a Norwegian number unless it starts with +.
+//
+// The browser also checks the number (intl-tel-input's utils, Google's
+// libphonenumber, lazy-loaded) and blocks submit with an inline message while
+// it's invalid; the server re-checks either way.
+//
+// Uses a sibling <label for>, not a wrapping <label>: the library inserts the
+// country button inside the field, and a wrapping label would also label —
+// and, on click, open — that button.
+import 'intl-tel-input/styles';
+import { fieldClasses, inlineErrorClasses, inputClasses, labelClasses } from '../../lib/form-styles';
+
+interface Props {
+	label: string;
+	name: string;
+	value?: string | null;
+	required?: boolean;
+	id?: string;
+	class?: string;
+}
+
+const { label, name, value, required = false, id = `phone-${name}`, class: className } = Astro.props;
+const errorId = `${id}-error`;
+---
+
+<div class:list={['phone-input', fieldClasses, className]} data-phone-input>
+	<label for={id} class={labelClasses}>{label}</label>
+	<input
+		type="tel"
+		id={id}
+		name={name}
+		value={value ?? ''}
+		required={required}
+		autocomplete="tel"
+		aria-describedby={errorId}
+		class:list={['w-full', inputClasses]}
+		data-phone-input-field
+	/>
+	<p id={errorId} class:list={[inlineErrorClasses, 'hidden']} aria-live="polite" data-phone-input-error></p>
+</div>
+
+<style>
+	/* intl-tel-input's palette, mapped onto the semantic theme tokens so the
+	   picker follows light/dark mode (docs/styling.md). Set on the wrapper,
+	   and on the fullscreen popup the library mounts on <body> on phones. */
+	.phone-input,
+	:global(.iti--fullscreen-popup) {
+		--iti-border-color: var(--color-border);
+		--iti-country-selector-bg: var(--color-surface);
+		--iti-hover-color: var(--color-bg-subtle);
+		--iti-icon-color: var(--color-text-muted);
+		--iti-strict-reject-flash-color: var(--color-error-subtle);
+	}
+
+	.phone-input :global(.iti) {
+		width: 100%;
+	}
+
+	/* The country button sits inside the input's rounded box; keep its hover
+	   tint inside the same corners. */
+	.phone-input :global(.iti__selected-country-primary) {
+		border-radius: 0.5rem 0 0 0.5rem;
+	}
+
+	.phone-input :global(.iti__selected-dial-code) {
+		color: var(--color-text);
+	}
+
+	.phone-input :global(.iti__country-selector),
+	:global(.iti--fullscreen-popup .iti__country-selector) {
+		color: var(--color-text);
+		border-radius: 0.5rem;
+		border-color: var(--color-border);
+		box-shadow: 0 10px 25px -5px var(--color-shadow);
+		overflow: hidden;
+	}
+
+	.phone-input :global(.iti__search-input),
+	:global(.iti--fullscreen-popup .iti__search-input) {
+		background-color: transparent;
+		color: var(--color-text);
+	}
+
+	.phone-input :global(.iti__search-input::placeholder),
+	:global(.iti--fullscreen-popup .iti__search-input::placeholder) {
+		color: var(--color-text-muted);
+	}
+
+	.phone-input :global(.iti__search-input:focus),
+	:global(.iti--fullscreen-popup .iti__search-input:focus) {
+		outline: none;
+	}
+
+	.phone-input :global(.iti__dial-code),
+	:global(.iti--fullscreen-popup .iti__dial-code) {
+		color: var(--color-text-muted);
+	}
+
+	.phone-input :global(.iti__country[aria-selected='true']),
+	:global(.iti--fullscreen-popup .iti__country[aria-selected='true']) {
+		color: var(--color-selected-text);
+	}
+
+	.phone-input :global(.iti__flag) {
+		box-shadow: 0 0 0 1px var(--color-border);
+	}
+
+	:global(.iti--fullscreen-popup.iti--detached-country-selector) {
+		background-color: var(--color-overlay);
+	}
+
+	:global(.iti--fullscreen-popup .iti__close-button) {
+		color: var(--color-text-inverted);
+	}
+</style>
+
+<script>
+	import intlTelInput from 'intl-tel-input';
+
+	const INVALID_MESSAGE = 'Enter a valid phone number for the selected country.';
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-phone-input]')) {
+		const input = root.querySelector<HTMLInputElement>('[data-phone-input-field]');
+		const error = root.querySelector<HTMLElement>('[data-phone-input-error]');
+		if (!input || !error) continue;
+
+		const iti = intlTelInput(input, {
+			initialCountry: 'no',
+			// Nordics first — nearly every member is on one of these.
+			countryOrder: ['no', 'se', 'dk', 'fi'],
+			// Posted next to the typed number; see this component's header.
+			hiddenInputs: (telInputName) => ({ phone: '', country: `${telInputName}Country` }),
+			loadUtils: () => import('intl-tel-input/utils'),
+			uiTranslations: { searchPlaceholder: 'Search country or code' },
+		});
+
+		// isValidNumber() is null until the utils load: let it through then
+		// and leave the call to the server.
+		const check = () => {
+			const invalid = input.value.trim() !== '' && iti.isValidNumber() === false;
+			input.setCustomValidity(invalid ? INVALID_MESSAGE : '');
+			return invalid;
+		};
+
+		// Show the message only once the member has left the field (or tried
+		// to submit) — not on every keystroke while they're still typing.
+		let touched = false;
+		const render = () => {
+			const invalid = check();
+			const shown = invalid && touched;
+			error.textContent = shown ? INVALID_MESSAGE : '';
+			error.classList.toggle('hidden', !shown);
+			input.toggleAttribute('aria-invalid', shown);
+		};
+
+		input.addEventListener('input', render);
+		input.addEventListener('countrychange', render);
+		input.addEventListener('blur', () => {
+			touched = true;
+			render();
+		});
+		// Fired by the browser when submit is blocked by setCustomValidity.
+		input.addEventListener('invalid', () => {
+			touched = true;
+			render();
+		});
+		// Re-check once the utils arrive, so a prefilled number (from the
+		// member's bloc profile) is validated before the first submit too.
+		iti.promise.then(render, () => {});
+	}
+</script>

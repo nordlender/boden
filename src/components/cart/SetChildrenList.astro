@@ -1,13 +1,17 @@
 ---
-// Read-only breakdown of what a set cart line resolves into — indented and
-// smaller than the set's own row, never independently addable/removable (see
+// Read-only breakdown of what a set cart line resolves into — indented under
+// the set's row, with smaller thumbnails than the set's own so the hierarchy
+// reads at a glance (#425), never independently addable/removable (see
 // lib/cart.ts's CartSetChild). Shared by the cart sidebar and
 // the reservation row so the two can't drift apart.
 //
 // Hosts render it in ui/ItemLine.astro's "below" slot, which indents it
-// to line up under the set's name.
+// to line up under the set's name. The order-side equivalent is
+// ui/SetLine.astro.
+import ItemLine from '../ui/ItemLine.astro';
+
 interface Props {
-	components: { productTitle: string; quantityPerSet: number }[];
+	components: { productTitle: string; imageUrl: string | null; quantityPerSet: number }[];
 	// How many of the set are in the cart — each component's shown count is
 	// its per-set quantity times this.
 	quantity: number;
@@ -19,16 +23,19 @@ const { components, quantity, class: className } = Astro.props;
 
 {
 	components.length > 0 && (
-		<ul class:list={['mt-3 flex flex-col gap-1 border-l border-border pl-3 text-xs text-text-muted', className]}>
-			{components.map((component) => {
-				const totalQuantity = component.quantityPerSet * quantity;
-				return (
-					<li>
-						{totalQuantity > 1 ? `${totalQuantity}× ` : ''}
-						{component.productTitle}
-					</li>
-				);
-			})}
+		<ul class:list={['mt-3 flex flex-col gap-2 border-l border-border pl-3 text-text-muted', className]}>
+			{components.map((component) => (
+				<li>
+					<ItemLine
+						imageUrl={component.imageUrl}
+						name={component.productTitle}
+						quantity={component.quantityPerSet * quantity}
+						quantityStyle="inline"
+						thumbnailSize={28}
+						gap="sm"
+					/>
+				</li>
+			))}
 		</ul>
 	)
 }

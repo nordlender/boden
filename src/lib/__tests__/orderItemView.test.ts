@@ -27,6 +27,7 @@ describe('toOrderItemView', () => {
 				{ key: 'Size', value: 'M' },
 			],
 			href: '/products/edelrid-harness',
+			orderSetId: null,
 		});
 	});
 

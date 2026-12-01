@@ -1,10 +1,12 @@
 ---
 import OrdersTableRow from './OrdersTableRow.astro';
 import ItemQtyLine from '../ui/ItemQtyLine.astro';
+import { groupOrderLines, orderSetTitle, type OrderSetHeader } from '../../lib/orderLineGroups';
 
 interface OrderRowItem {
 	itemName: string;
 	requestedQuantity: number;
+	orderSetId: number | null;
 }
 
 interface Props {
@@ -14,14 +16,29 @@ interface Props {
 	toDate: string;
 	customerName?: string;
 	items: OrderRowItem[];
+	// A set's items are listed nested under it (see lib/orderLineGroups.ts).
+	sets: OrderSetHeader[];
 	viewHref: string;
 }
 
-const { items, ...rowProps } = Astro.props;
+const { items, sets, ...rowProps } = Astro.props;
+const groups = groupOrderLines(items, sets);
 ---
 
 <OrdersTableRow {...rowProps}>
 	<ul class="flex flex-col gap-1.5 pl-1 text-text-muted">
-		{items.map((item) => <ItemQtyLine name={item.itemName} quantity={item.requestedQuantity} />)}
+		{
+			groups.map((group) =>
+				group.kind === 'set' ? (
+					<ItemQtyLine name={`${orderSetTitle(group.set)} (set)`} quantity={group.set.quantity}>
+						{group.lines.map((item) => (
+							<ItemQtyLine name={item.itemName} quantity={item.requestedQuantity} />
+						))}
+					</ItemQtyLine>
+				) : (
+					<ItemQtyLine name={group.line.itemName} quantity={group.line.requestedQuantity} />
+				),
+			)
+		}
 	</ul>
 </OrdersTableRow>

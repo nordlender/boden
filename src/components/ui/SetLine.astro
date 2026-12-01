@@ -1,0 +1,56 @@
+---
+// A set as the parent row of the items it contains (#425): the set's own
+// thumbnail, name, label and quantity, a "Set" badge, and the caller's
+// child rows nested under it — indented to the name and joined by a left
+// rule. Children go in the default slot as <li>s, rendered by whatever row
+// component the host list already uses for an item (with a smaller
+// thumbnail than this row's, so the hierarchy reads at a glance).
+//
+// The cart's set row (cart/CartLineRow + SetChildrenList) is the same
+// shape; this is the order-side version, fed by lib/orderLineGroups.ts.
+import ItemLine from './ItemLine.astro';
+import Badge from './Badge.astro';
+import { orderSetTitle, type OrderSetHeader } from '../../lib/orderLineGroups';
+
+interface Props {
+	set: OrderSetHeader;
+	// Passed straight to ItemLine — match the host list's item rows.
+	thumbnailSize?: number;
+	gap?: 'sm' | 'md' | 'lg';
+	quantityStyle?: 'line' | 'inline';
+	// Link the set's name to its product page (member views only).
+	link?: boolean;
+	newTab?: boolean;
+	// Off for the moderator's blind counts, which must not hint at targets.
+	showQuantity?: boolean;
+}
+
+const {
+	set,
+	thumbnailSize = 40,
+	gap = 'md',
+	quantityStyle = 'line',
+	link = false,
+	newTab = false,
+	showQuantity = true,
+} = Astro.props;
+// The inline style has no subtitle line, so the label goes in the name.
+const name = quantityStyle === 'inline' ? orderSetTitle(set) : set.name;
+---
+
+<ItemLine
+	imageUrl={set.imageUrl}
+	name={name}
+	href={link ? set.href : null}
+	newTab={newTab}
+	subtitle={quantityStyle === 'line' ? set.label : null}
+	quantity={showQuantity ? set.quantity : null}
+	quantityStyle={quantityStyle}
+	thumbnailSize={thumbnailSize}
+	gap={gap}
+>
+	<Badge class="self-start">Set</Badge>
+	<ul slot="below" class="mt-2 flex flex-col border-l border-border pl-3" aria-label={`Items in ${set.name}`}>
+		<slot />
+	</ul>
+</ItemLine>

@@ -88,7 +88,7 @@ const actionsHtml = Astro.slots.has('actions') ? (await Astro.slots.render('acti
 		</Callout>
 	)}
 
-	<OrderItemsList items={order.items} showAvailability={showAvailability} adjustableTargets={adjustableTargets} formId={formId} />
+	<OrderItemsList items={order.items} sets={order.sets} showAvailability={showAvailability} adjustableTargets={adjustableTargets} formId={formId} />
 
 	{
 		actionsHtml && (

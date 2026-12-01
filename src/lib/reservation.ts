@@ -42,7 +42,7 @@ export function isValidDateRange(range: Partial<ReservationDateRange>): range is
 	return daysInclusive(range.from, range.to) <= getMaxRentalDays();
 }
 
-// For each requested item: is `quantity` free on every day of [from, to]?
+// For each requested item: is its (summed) `quantity` free on every day of [from, to]?
 // Delegates to src/lib/availability.ts (the one availability model — see
 // there for what an order occupies, including the overdue rule).
 // `peakReserved` is the most units occupied by other orders on any single
@@ -58,11 +58,16 @@ export function getReservationAvailability(
 	executor: QueryExecutor = db,
 ): ReservationAvailability[] {
 	if (requestedItems.length === 0) return [];
-	const itemIds = requestedItems.map((entry) => entry.itemId);
+	// Entries for the same item are summed into one — an order holds one
+	// orderItems row per item *per set line* (see schema.ts), and what has
+	// to fit is the item's combined demand. One result per distinct item.
+	const totals = new Map<number, number>();
+	for (const { itemId, quantity } of requestedItems) totals.set(itemId, (totals.get(itemId) ?? 0) + quantity);
+	const itemIds = [...totals.keys()];
 	const stock = getStockCounts(itemIds, executor);
 	const availableByItem = getAvailableForRange(itemIds, range.from, range.to, { excludeOrderId, executor, stock });
 
-	return requestedItems.map(({ itemId, quantity }) => {
+	return Array.from(totals, ([itemId, quantity]) => {
 		const stockCount = stock.get(itemId) ?? 0;
 		const availableQuantity = availableByItem.get(itemId) ?? 0;
 		return {
@@ -79,7 +84,7 @@ export function getReservationAvailability(
 // page actually renders — a plain item line's itemRequirements is just
 // itself; a set line's is its components, already expanded (quantity
 // multiplied by however many of the set are requested) by whoever built
-// this — see sets.ts's resolveEntriesToItemQuantities/getSetChildrenBulk.
+// this — see sets.ts's getSetChildrenBulk.
 export interface ReservationLine {
 	key: string; // cartEntries.ts's entryKey — 'item:<id>' or 'set:<id>'
 	itemRequirements: { itemId: number; quantity: number }[];

@@ -1,6 +1,9 @@
 ---
 // Trivial "{name} × {quantity}" list line, factored out of orders/OrderContents
 // and orders/OrdersTableRowDetailed where it was copy-pasted verbatim.
+//
+// Default slot: nested ItemQtyLines, indented under this one — a set's
+// items under the set (#425).
 interface Props {
 	name: string;
 	quantity: number;
@@ -11,4 +14,11 @@ const { name, quantity } = Astro.props;
 
 <li>
 	{name} &times; {quantity}
+	{
+		Astro.slots.has('default') && (
+			<ul class="mt-1 flex flex-col gap-1 border-l border-border pl-3 text-text-muted">
+				<slot />
+			</ul>
+		)
+	}
 </li>

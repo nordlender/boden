@@ -5,12 +5,17 @@
 // The moderator's count must always be blind, so `target` is only used
 // here to compute the correction message — it's never echoed into the
 // form as a hidden/pre-filled value.
-import ItemLine from '../ui/ItemLine.astro';
+//
+// A set's lines are nested under a ui/SetLine (lib/orderLineGroups.ts) —
+// without the set's quantity, which would hint at the targets.
+import BlindCountLine from './BlindCountLine.astro';
+import SetLine from '../ui/SetLine.astro';
 import Button from '../ui/Button.astro';
 import Callout from '../ui/Callout.astro';
 import Card from '../ui/Card.astro';
 import { cardTitleClasses } from '../../lib/layout-styles';
-import { formClasses, inputSmClasses } from '../../lib/form-styles';
+import { formClasses } from '../../lib/form-styles';
+import { groupOrderLines, type OrderSetHeader } from '../../lib/orderLineGroups';
 
 interface Line {
 	orderItemId: number;
@@ -19,6 +24,7 @@ interface Line {
 	target: number;
 	enteredValue: number | null;
 	correction: string | null;
+	orderSetId: number | null;
 }
 
 interface Props {
@@ -27,10 +33,12 @@ interface Props {
 	action: string;
 	mismatch?: boolean;
 	lines: Line[];
+	sets: OrderSetHeader[];
 	submitLabel?: string;
 }
 
-const { title, description, action, mismatch = false, lines, submitLabel = 'Complete' } = Astro.props;
+const { title, description, action, mismatch = false, lines, sets, submitLabel = 'Complete' } = Astro.props;
+const groups = groupOrderLines(lines, sets);
 ---
 
 <Card as="div">
@@ -50,25 +58,19 @@ const { title, description, action, mismatch = false, lines, submitLabel = 'Comp
 	<form method="post" action={action} class={formClasses}>
 		<ul class="flex flex-col divide-y divide-border">
 			{
-				lines.map((line) => (
-					<li class="py-3">
-						<ItemLine imageUrl={line.itemImageUrl} name={line.itemName}>
-							{line.correction && <span class="text-xs font-medium text-warning-text">{line.correction}</span>}
-							<Fragment slot="action">
-								<input
-									type="number"
-									inputmode="numeric"
-									aria-label={`Counted quantity for ${line.itemName}`}
-									name={`qty_${line.orderItemId}`}
-									min="0"
-									value={line.enteredValue ?? undefined}
-									required
-									class:list={['w-20', inputSmClasses]}
-								/>
-							</Fragment>
-						</ItemLine>
-					</li>
-				))
+				groups.map((group) =>
+					group.kind === 'set' ? (
+						<li class="py-3">
+							<SetLine set={group.set} showQuantity={false}>
+								{group.lines.map((line) => (
+									<BlindCountLine {...line} nested />
+								))}
+							</SetLine>
+						</li>
+					) : (
+						<BlindCountLine {...group.line} />
+					),
+				)
 			}
 		</ul>
 

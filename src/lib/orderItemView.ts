@@ -7,6 +7,7 @@ import { sortAttributes } from './shop';
 
 export interface OrderItemViewSource {
 	requestedQuantity: number;
+	orderSetId?: number | null;
 	item: {
 		name: string;
 		imageUrl: string | null;
@@ -21,14 +22,17 @@ export interface OrderItemView {
 	itemImageUrl: string | null;
 	attributes: Attribute[];
 	href: string | null;
+	// The set line this item is part of, if any (see orderLineGroups.ts).
+	orderSetId: number | null;
 }
 
-export function toOrderItemView({ requestedQuantity, item }: OrderItemViewSource): OrderItemView {
+export function toOrderItemView({ requestedQuantity, orderSetId = null, item }: OrderItemViewSource): OrderItemView {
 	return {
 		itemName: item.product?.title ?? item.name,
 		requestedQuantity,
 		itemImageUrl: item.imageUrl ?? item.product?.thumbnailImageUrl ?? null,
 		attributes: sortAttributes(item.attributeValues),
 		href: item.product ? `/products/${item.product.slug}` : null,
+		orderSetId,
 	};
 }

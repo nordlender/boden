@@ -6,6 +6,7 @@ import Card from '../../components/ui/Card.astro';
 import { getMemberOrder } from '../../lib/orders';
 import { getOrderPickupWindows } from '../../lib/pickupDays';
 import { toOrderItemView } from '../../lib/orderItemView';
+import { toOrderSetHeader } from '../../lib/orderLineGroups';
 
 // Gated by src/middleware/prefixes.ts (ROUTE_RULES via /checkout) —
 // reached only when logged in, so Astro.locals.user is non-null here.
@@ -38,6 +39,7 @@ const pickupWindows = await getOrderPickupWindows(order);
 			toDate={order.toDate}
 			note={order.note}
 			items={order.orderItems.map(toOrderItemView)}
+			sets={order.orderSets.map(toOrderSetHeader)}
 			showImages
 			pickupWindows={pickupWindows}
 			headingLevel="h2"

@@ -1,0 +1,36 @@
+---
+// One line of BlindCountList: the item and its blind qty_<orderItemId>
+// input, plus the correction note after a mismatch. `nested` is a set's
+// item under its SetLine — smaller thumbnail, tighter padding.
+import ItemLine from '../ui/ItemLine.astro';
+import { inputSmClasses } from '../../lib/form-styles';
+
+interface Props {
+	orderItemId: number;
+	itemName: string;
+	itemImageUrl?: string | null;
+	enteredValue: number | null;
+	correction: string | null;
+	nested?: boolean;
+}
+
+const { orderItemId, itemName, itemImageUrl, enteredValue, correction, nested = false } = Astro.props;
+---
+
+<li class={nested ? 'py-1.5' : 'py-3'}>
+	<ItemLine imageUrl={itemImageUrl} name={itemName} thumbnailSize={nested ? 32 : 40} gap={nested ? 'sm' : 'md'}>
+		{correction && <span class="text-xs font-medium text-warning-text">{correction}</span>}
+		<Fragment slot="action">
+			<input
+				type="number"
+				inputmode="numeric"
+				aria-label={`Counted quantity for ${itemName}`}
+				name={`qty_${orderItemId}`}
+				min="0"
+				value={enteredValue ?? undefined}
+				required
+				class:list={['w-20', inputSmClasses]}
+			/>
+		</Fragment>
+	</ItemLine>
+</li>

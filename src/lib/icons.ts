@@ -28,7 +28,6 @@ export const icons = {
 	selectNone: 'tabler:circle-dashed',
 	selectAll: 'tabler:circle-asterisk',
 	selectInvert: 'tabler:percentage-50',
-	trash: 'tabler:trash',
 	// {edit_icon} — sits next to an attribute's value in the details box;
 	// clicking it reveals the inline edit form for that field.
 	edit: 'tabler:pencil',
@@ -46,10 +45,9 @@ export const icons = {
 	user: 'tabler:user',
 	// User menu's dev-mode "Change user" submenu (UserMenuLinks.astro).
 	chevronRight: 'tabler:chevron-right',
-	// Orders table (OrdersTable.astro): the compact row's view-order action
-	// is icon-only, and the layout toggle switches between the compact and
-	// detailed row components.
-	view: 'tabler:eye',
+	// Orders table (OrdersTable.astro): the layout toggle switches between
+	// the compact and detailed row components. (The compact row's view
+	// action renders through MorphButton — see icon-nodes.ts.)
 	layoutCompact: 'tabler:list',
 	layoutDetailed: 'tabler:layout-list',
 	// Product page quantity stepper (VariantPicker.astro).

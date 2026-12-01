@@ -43,4 +43,10 @@ describe('POST /api/moderator/retrieve', () => {
 		expect(response.headers.get('Location')).toBe('/moderator/retrieve/42');
 		expect(getOrderIdByCode).toHaveBeenCalledWith('AB12CD');
 	});
+
+	it('strips a leading "#" and any whitespace before the lookup', async () => {
+		getOrderIdByCode.mockResolvedValueOnce(42);
+		await POST(makeContext({ code: ' #23 abm ' }));
+		expect(getOrderIdByCode).toHaveBeenCalledWith('23ABM');
+	});
 });

@@ -55,7 +55,12 @@ export const products = sqliteTable('products', {
   status: text('status', { enum: ['hidden', 'published'] }).notNull().default('hidden'),
   thumbnailImageUrl: text('thumbnail_image_url'),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
-  updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
+  // Set by Drizzle on every update that goes through it ($onUpdate is
+  // app-side, not a DB trigger — raw SQL updates won't touch it).
+  updatedAt: integer('updated_at', { mode: 'timestamp' })
+    .notNull()
+    .default(sql`(unixepoch())`)
+    .$onUpdate(() => new Date()),
 }, (table) => [
   index('products_category_id_idx').on(table.categoryId),
   index('products_subcategory_id_idx').on(table.subcategoryId),
@@ -298,12 +303,12 @@ export const orders = sqliteTable('orders', {
   // `NNAAX` format — two digits, two free letters, then a letter flagging
   // the creating member's role: A=admin, B=board member, I=instructor
   // (moderator), M=member — always one of these four — see
-  // src/lib/orders.ts's generateOrderCode. This is what members read aloud
+  // src/lib/orderCode.ts's generateOrderCode. This is what members read aloud
   // to moderators and what appears in the retrieve-order URL.
   orderCode: text('order_code').notNull().unique(),
   userId: text('user_id').notNull().references(() => users.id),
   status: text('status', {
-    enum: ['requested', 'scheduled', 'active', 'returned', 'rejected'],
+    enum: ['requested', 'scheduled', 'active', 'returned', 'rejected', 'cancelled'],
   }).notNull().default('requested'),
   // Reservation date range (YYYY-MM-DD, inclusive on both ends) chosen on the
   // /reservation page — the whole order (all its orderItems) shares one
@@ -344,6 +349,11 @@ export const orders = sqliteTable('orders', {
   returnedAt: integer('returned_at', { mode: 'timestamp' }), // set when moderator marks returned
   rejectedAt: integer('rejected_at', { mode: 'timestamp' }), // set when moderator rejects
   rejectedReason: text('rejected_reason'), // set when moderator rejects
+  // Set when the member soft-cancels a 'scheduled' order (status moves to
+  // 'cancelled' — see src/lib/orders.ts's cancelOrder). Soft rather than a
+  // delete because a moderator has already committed a pick-up window, so
+  // the order stays visible to moderators (#371).
+  cancelledAt: integer('cancelled_at', { mode: 'timestamp' }),
   // Set when the checkout submitter (the renting user) accepted the liability
   // disclaimer (OSI is not liable for injury, etc — see #134). Required at
   // checkout, shown to moderators on the order detail. A timestamp (not a
@@ -362,6 +372,12 @@ export const orders = sqliteTable('orders', {
   // clear the reference of orders past needing it.
   pickupDayId: integer('pickup_day_id').references(() => pickupDays.id),
   returnDayId: integer('return_day_id').references(() => pickupDays.id),
+  // The id of the cart cookie this order was placed from (src/lib/cart.ts's
+  // Cart). Unique, so the same cart can't become two orders: a double-click
+  // or resubmitted checkout finds this order instead (see
+  // src/lib/orders.ts's createOrder). Null for orders placed before cart ids
+  // existed, and for seeded orders.
+  cartId: text('cart_id'),
   // TODO: dueAt (rental due date) — not yet confirmed, see docs/schema-legacy-fixes.md #9
 }, (table) => [
   index('orders_user_id_idx').on(table.userId),
@@ -369,6 +385,7 @@ export const orders = sqliteTable('orders', {
   index('orders_pickup_day_id_idx').on(table.pickupDayId),
   index('orders_return_day_id_idx').on(table.returnDayId),
   index('orders_date_range_idx').on(table.fromDate, table.toDate),
+  uniqueIndex('orders_cart_id_unique').on(table.cartId),
   check('order_date_range_valid', sql`${table.toDate} >= ${table.fromDate}`),
 ]);
 

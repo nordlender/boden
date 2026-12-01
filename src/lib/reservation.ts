@@ -88,7 +88,7 @@ export function getReservationAvailability(
 // multiplied by however many of the set are requested) by whoever built
 // this — see sets.ts's resolveEntriesToItemQuantities/getSetChildrenBulk.
 export interface ReservationLine {
-	key: string; // cart.ts's entryKey — 'item:<id>' or 'set:<id>'
+	key: string; // cartEntries.ts's entryKey — 'item:<id>' or 'set:<id>'
 	itemRequirements: { itemId: number; quantity: number }[];
 }
 

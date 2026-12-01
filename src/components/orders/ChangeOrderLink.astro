@@ -11,8 +11,6 @@ import { inlineErrorClasses } from '../../lib/form-styles';
 interface Props {
 	orderCode: string;
 	status: string;
-	// Set once a moderator accepts the order ("scheduled") — no more date changes.
-	acceptedAt?: Date | null;
 	fromDate: string;
 	toDate: string;
 	maxRentalDays: number;

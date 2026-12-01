@@ -51,6 +51,20 @@ describe('products', () => {
 		});
 	});
 
+	describe('updatedAt', () => {
+		it('is refreshed on update and leaves createdAt alone', async () => {
+			const id = await createProduct({ title: 'Rope', links: [], attributeKeys: [] });
+			const stale = new Date('2020-01-01T00:00:00Z');
+			testDb.update(schema.products).set({ createdAt: stale, updatedAt: stale }).where(eq(schema.products.id, id)).run();
+
+			await updateProduct(id, { title: 'Dynamic rope', links: [], attributeKeys: [] });
+
+			const row = testDb.select().from(schema.products).where(eq(schema.products.id, id)).get()!;
+			expect(row.updatedAt.getTime()).toBeGreaterThan(stale.getTime());
+			expect(row.createdAt.getTime()).toBe(stale.getTime());
+		});
+	});
+
 	describe('createProduct', () => {
 		it('creates the product with a slug derived from the title', async () => {
 			const id = await createProduct({

@@ -42,7 +42,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 					</>
 				)}
 			</span>
-			<a href={`/admin/products/${productId}/edit`} class="inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium text-text-muted hover:bg-surface hover:text-text">
+			<a href={`/admin/products/${productId}`} class="inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium text-text-muted hover:bg-surface hover:text-text">
 				<AppIcon name="edit" size={14} />
 				Edit<span class="sr-only"> {title}</span>
 			</a>

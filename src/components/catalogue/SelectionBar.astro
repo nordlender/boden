@@ -78,7 +78,7 @@ const productTitle = new Map(products.map((product) => [product.id, product.titl
 						{keys.length === 0 ? (
 							<p class={hintClasses}>
 								{productTitle.get(productId)} has no attribute fields yet.
-								<a href={`/admin/products/${productId}/edit`} class="text-accent-text underline-offset-4 hover:underline">Add them on the product</a>.
+								<a href={`/admin/products/${productId}`} class="text-accent-text underline-offset-4 hover:underline">Add them on the product</a>.
 							</p>
 						) : (
 							<>

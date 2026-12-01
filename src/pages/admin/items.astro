@@ -232,7 +232,7 @@ const chipClass = (active: boolean) => [
 			Nothing listed yet under {emptyProducts.map((product, index) => (
 				<>
 					{index > 0 && (index === emptyProducts.length - 1 ? ' and ' : ', ')}
-					<a href={`/admin/products/${product.id}/edit`} class="text-text underline-offset-4 hover:underline">{product.title}</a>
+					<a href={`/admin/products/${product.id}`} class="text-text underline-offset-4 hover:underline">{product.title}</a>
 				</>
 			))}. Give them items with <strong class="font-semibold text-text">Set product</strong>, or a set on the Sets tab.
 		</p>

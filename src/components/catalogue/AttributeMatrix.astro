@@ -1,0 +1,202 @@
+---
+// A product's attribute template as one editable grid, on the admin product
+// page: its items down the side, its keys (Size, Color…) across the top.
+// Every value is a field, so blank cells show at once and a whole column
+// can be filled in one go; Save sends only the cells that changed.
+//
+// The variant (the key members choose by on the shop page) is picked on
+// the column head and saves on its own (POST /api/products/[id]/variant);
+// its column is tinted with the selection colour. New keys are added from
+// the footer (POST /api/products/[id]/attribute-keys) — additive only, like
+// the product form; renaming or removing a key is out of scope.
+//
+// Three forms, none nested: the grid's cells point at #<id>-cells with
+// form=, the column heads submit #<id>-variant, and the add-key form sits
+// in the footer. Without JavaScript every cell is sent, which saves the
+// same values again; the script only trims the request to what changed.
+import Thumbnail from '../ui/Thumbnail.astro';
+import Button from '../ui/Button.astro';
+import TextMorphButton from '../ui/TextMorphButton.astro';
+import { attributeValue, type ReadinessKey } from '../../lib/productReadiness';
+import type { WizardItem } from '../../lib/wizard';
+import { cardClasses, sectionTitleClasses } from '../../lib/layout-styles';
+import { hintClasses, inputSmClasses } from '../../lib/form-styles';
+
+interface Props {
+	productId: number;
+	keys: ReadinessKey[];
+	items: WizardItem[];
+	redirectTo: string;
+}
+
+const { productId, keys, items, redirectTo } = Astro.props;
+const id = 'attribute-matrix';
+const cellsForm = `${id}-cells`;
+const variantForm = `${id}-variant`;
+const variant = keys.find((key) => key.isVariant);
+---
+<section id="attributes" class:list={[cardClasses, 'scroll-mt-6 overflow-hidden']} aria-labelledby={`${id}-title`} data-attribute-matrix>
+	<header class="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border px-card py-4">
+		<h3 id={`${id}-title`} class={sectionTitleClasses}>Attributes</h3>
+		<p class:list={[hintClasses, 'sm:ml-auto']}>
+			{variant ? <>Members choose by <strong class="font-semibold text-selected-text">{variant.name}</strong>.</> : 'Pick the column members choose by: Make variant.'}
+		</p>
+	</header>
+
+	<form id={cellsForm} method="post" action={`/api/products/${productId}/attributes`} hidden>
+		<input type="hidden" name="redirectTo" value={`${redirectTo}#attributes`} />
+	</form>
+	<form id={variantForm} method="post" action={`/api/products/${productId}/variant`} hidden>
+		<input type="hidden" name="redirectTo" value={`${redirectTo}#attributes`} />
+	</form>
+
+	<div class="overflow-x-auto">
+		<table class="w-full border-collapse text-sm">
+			<thead>
+				<tr class="border-b border-border bg-bg-subtle text-left">
+					<th scope="col" class="sticky left-0 z-10 min-w-52 bg-bg-subtle px-card py-3 text-xs font-medium text-text-muted">
+						Item
+					</th>
+					{keys.map((key) => (
+						<th scope="col" class:list={['min-w-36 px-3 py-3 align-bottom', key.isVariant && 'bg-selected-subtle']}>
+							<span class="flex flex-col items-start gap-1.5">
+								<span class="text-sm font-semibold text-text">{key.name}</span>
+								<button
+									type="submit"
+									form={variantForm}
+									name="variantAttributeKey"
+									value={key.isVariant ? '' : key.name}
+									aria-pressed={key.isVariant ? 'true' : 'false'}
+									aria-label={key.isVariant ? `${key.name} is the variant. Unset it` : `Make ${key.name} the variant`}
+									class:list={[
+										// A smaller pill than chipBaseClasses, to sit under a column name.
+										'inline-flex min-h-6 items-center rounded-full border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring',
+										key.isVariant
+											? 'border-selected-border bg-selected text-on-selected hover:bg-accent-hover'
+											: 'border-border-strong text-text-muted hover:bg-surface hover:text-text',
+									]}
+								>
+									{key.isVariant ? 'Variant' : 'Make variant'}
+								</button>
+							</span>
+						</th>
+					))}
+				</tr>
+			</thead>
+			<tbody>
+				{items.map((item) => (
+					<tr class="border-b border-border last:border-0">
+						<th scope="row" class="sticky left-0 z-10 bg-surface px-card py-2.5 text-left font-normal">
+							<span class="flex items-center gap-3">
+								<Thumbnail src={item.imageUrl} alt="" size={32} />
+								<span class="flex min-w-0 flex-col">
+									<span class="truncate font-medium text-text">{item.name}</span>
+									<span class="text-xs tabular-nums text-text-muted">
+										#{item.id}
+										<span aria-hidden="true"> · </span>
+										<a href={`/admin/items/${item.id}/units`} class="text-accent-text underline-offset-4 hover:underline">
+											{item.inStock}/{item.totalStock} on shelf
+										</a>
+									</span>
+								</span>
+							</span>
+						</th>
+						{keys.map((key) => {
+							const value = attributeValue(item, key.name);
+							return (
+								<td class:list={['px-3 py-2.5', key.isVariant && 'bg-selected-subtle']}>
+									<input type="hidden" name="itemId[]" value={item.id} form={cellsForm} />
+									<input type="hidden" name="key[]" value={key.name} form={cellsForm} />
+									<input
+										type="text"
+										name="value[]"
+										value={value}
+										form={cellsForm}
+										placeholder="Blank"
+										aria-label={`${key.name} for ${item.name}`}
+										data-original={value}
+										data-cell
+										class:list={['w-full', inputSmClasses, 'placeholder:text-warning-text', !value && 'border-warning-border']}
+									/>
+								</td>
+							);
+						})}
+					</tr>
+				))}
+			</tbody>
+		</table>
+		{keys.length === 0 && (
+			<p class="px-card py-6 text-sm text-text-muted">
+				No attribute keys yet. Add the ones that tell its items apart, like Size or Color.
+			</p>
+		)}
+	</div>
+
+	<footer class="flex flex-wrap items-center gap-controls border-t border-border bg-bg-subtle px-card py-3">
+		<form method="post" action={`/api/products/${productId}/attribute-keys`} class="flex min-w-0 items-center gap-2">
+			<input type="hidden" name="redirectTo" value={`${redirectTo}#attributes`} />
+			<input type="text" name="attributeKey[]" required placeholder="New key, e.g. Weight" aria-label="New attribute key" class:list={['w-48 min-w-0', inputSmClasses]} />
+			<TextMorphButton type="submit" action="add" size="sm">Add key</TextMorphButton>
+		</form>
+		{keys.length > 0 && items.length > 0 && (
+			<div class="ml-auto flex items-center gap-controls">
+				<p class={hintClasses} aria-live="polite" data-dirty-status></p>
+				<Button type="submit" variant="primary" size="sm" form={cellsForm} data-cells-save>Save values</Button>
+			</div>
+		)}
+	</footer>
+</section>
+
+<script>
+	document.querySelectorAll<HTMLElement>('[data-attribute-matrix]').forEach((matrix) => {
+		const cells = [...matrix.querySelectorAll<HTMLInputElement>('[data-cell]')];
+		const save = matrix.querySelector<HTMLButtonElement>('[data-cells-save]');
+		const status = matrix.querySelector<HTMLElement>('[data-dirty-status]');
+		const form = save?.form;
+		if (!save || !form) return;
+
+		const changed = () => cells.filter((cell) => cell.value.trim() !== (cell.dataset.original ?? ''));
+		let submitting = false;
+
+		function sync() {
+			const count = changed().length;
+			save!.disabled = count === 0;
+			if (status) status.textContent = count === 0 ? '' : `${count} unsaved ${count === 1 ? 'change' : 'changes'}`;
+			cells.forEach((cell) => cell.classList.toggle('border-warning-border', cell.value.trim() === ''));
+		}
+
+		matrix.addEventListener('input', (event) => {
+			if ((event.target as Element).matches('[data-cell]')) sync();
+		});
+
+		// Send only changed cells: disable each unchanged value and the two
+		// hidden fields (item, key) rendered just before it.
+		form.addEventListener('submit', () => {
+			submitting = true;
+			const edited = new Set(changed());
+			cells.forEach((cell) => {
+				if (edited.has(cell)) return;
+				cell.disabled = true;
+				const key = cell.previousElementSibling as HTMLInputElement | null;
+				const item = key?.previousElementSibling as HTMLInputElement | null;
+				if (key) key.disabled = true;
+				if (item) item.disabled = true;
+			});
+		});
+
+		// Leaving with unsaved cells (another product, Make variant, Add key)
+		// asks first.
+		window.addEventListener('beforeunload', (event) => {
+			if (!submitting && changed().length > 0) event.preventDefault();
+		});
+		// Back/forward cache can restore the page with the fields still
+		// disabled from the submit above.
+		window.addEventListener('pageshow', () => {
+			submitting = false;
+			matrix.querySelectorAll<HTMLInputElement>('input:disabled').forEach((input) => (input.disabled = false));
+			sync();
+		});
+
+		sync();
+	});
+</script>

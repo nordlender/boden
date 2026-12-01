@@ -54,6 +54,9 @@ describe('parseProductForm', () => {
 
 		const none = parseProductForm(formWith([['title', 'Cams'], ['variantAttributeKey', '']]));
 		expect(none.ok && none.input.variantAttributeKeys).toEqual([]);
+
+		const absent = parseProductForm(formWith([['title', 'Cams']]));
+		expect(absent.ok && absent.input.variantAttributeKeys).toBeUndefined();
 	});
 
 	it('defaults status to hidden for anything other than "published"', () => {

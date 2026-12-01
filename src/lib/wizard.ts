@@ -214,6 +214,49 @@ export async function setItemAttributeValue(itemId: number, key: string, value: 
 	});
 }
 
+export interface AttributeGridCell {
+	itemId: number;
+	key: string;
+	value: string;
+}
+
+export type AttributeGridResult = { ok: true } | { ok: false; error: 'not_on_product' | 'unknown_key' };
+
+// The product page's attributes matrix (items × the product's keys): saves
+// the cells that changed, in one transaction. Every item must belong to the
+// product and every key must already be on its template — the matrix adds
+// keys through the product (products.ts's addProductAttributeKeys), never
+// by typing a new name into a cell.
+export async function setAttributeGrid(productId: number, cells: AttributeGridCell[]): Promise<AttributeGridResult> {
+	if (cells.length === 0) return { ok: true };
+
+	const itemIds = [...new Set(cells.map((cell) => cell.itemId))];
+	const owned = await db.select({ id: items.id }).from(items).where(and(inArray(items.id, itemIds), eq(items.productId, productId)));
+	if (owned.length !== itemIds.length) return { ok: false, error: 'not_on_product' };
+
+	const keys = await db
+		.select({ id: productAttributeKeys.id, name: productAttributeKeys.name })
+		.from(productAttributeKeys)
+		.where(eq(productAttributeKeys.productId, productId));
+	const keyIds = new Map(keys.map((key) => [key.name, key.id]));
+	if (cells.some((cell) => !keyIds.has(cell.key.trim()))) return { ok: false, error: 'unknown_key' };
+
+	db.transaction((tx) => {
+		for (const cell of cells) {
+			const attributeId = keyIds.get(cell.key.trim())!;
+			const value = cell.value.trim();
+			tx.insert(itemAttributeValues)
+				.values({ itemId: cell.itemId, attributeId, value })
+				.onConflictDoUpdate({
+					target: [itemAttributeValues.itemId, itemAttributeValues.attributeId],
+					set: { value },
+				})
+				.run();
+		}
+	});
+	return { ok: true };
+}
+
 // null return means "no single shared product" — either the items span more
 // than one product, or none of them are assigned to a product at all. Both
 // are treated the same by the bulk-attributes caller: nothing to attach the

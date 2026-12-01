@@ -31,5 +31,5 @@ export const POST: APIRoute = async ({ request, redirect, locals, url, params })
 
 	const failed = await saveOr400(() => updateProduct(id, parsed.input));
 	if (failed instanceof Response) return failed;
-	return redirect(safeRedirectTarget(form, url.origin, `/admin/products/${id}/edit`));
+	return redirect(safeRedirectTarget(form, url.origin, `/admin/products/${id}`));
 };

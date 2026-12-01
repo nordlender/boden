@@ -21,5 +21,5 @@ export const POST: APIRoute = async ({ request, redirect, locals, url }) => {
 
 	const id = await saveOr400(() => createProduct(parsed.input));
 	if (id instanceof Response) return id;
-	return redirect(safeRedirectTarget(form, url.origin, `/admin/products/${id}/edit`));
+	return redirect(safeRedirectTarget(form, url.origin, `/admin/products/${id}`));
 };

@@ -51,6 +51,7 @@ const lines = order.items.map((item) => {
 			action={`/api/moderator/orders/${order.id}/confirm`}
 			mismatch={mismatch}
 			lines={lines}
+			sets={order.sets}
 		/>
 	</Page>
 </ModeratorLayout>

@@ -4,6 +4,7 @@ import OrderContents from './OrderContents.astro';
 import PickupInfo from './PickupInfo.astro';
 import type { Attribute } from '../../lib/attributes';
 import type { PickupWindowDisplay } from '../../lib/pickupWindowFormat';
+import type { OrderSetHeader } from '../../lib/orderLineGroups';
 
 interface OrderItemView {
 	itemName: string;
@@ -11,6 +12,7 @@ interface OrderItemView {
 	itemImageUrl?: string | null;
 	attributes?: Attribute[];
 	href?: string | null;
+	orderSetId: number | null;
 }
 
 interface Props {
@@ -20,6 +22,7 @@ interface Props {
 	toDate: string;
 	note: string | null;
 	items: OrderItemView[];
+	sets: OrderSetHeader[];
 	showImages?: boolean;
 	// Pick-up time & place, shown between the header and the items. Leave
 	// undefined to omit the block (an order whose pick-up is no longer ahead
@@ -30,7 +33,7 @@ interface Props {
 	headingLevel?: 'h1' | 'h2';
 }
 
-const { orderCode, status, fromDate, toDate, note, items, showImages = false, pickupWindows, headingLevel = 'h1' } = Astro.props;
+const { orderCode, status, fromDate, toDate, note, items, sets, showImages = false, pickupWindows, headingLevel = 'h1' } = Astro.props;
 ---
 
 <section class="order-summary flex flex-col gap-region">
@@ -42,5 +45,5 @@ const { orderCode, status, fromDate, toDate, note, items, showImages = false, pi
 			<PickupInfo windows={pickupWindows} emptyText={status === 'requested' ? 'A moderator will confirm the time and place.' : undefined} />
 		)
 	}
-	<OrderContents items={items} note={note} showImages={showImages} />
+	<OrderContents items={items} sets={sets} note={note} showImages={showImages} />
 </section>

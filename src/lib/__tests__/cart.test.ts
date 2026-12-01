@@ -311,8 +311,8 @@ describe('getCartLines', () => {
         quantity: 1,
         label: 'M',
         children: [
-          { itemId: 1, productTitle: 'Test Rope', quantityPerSet: 1 },
-          { itemId: 2, productTitle: 'Test Rope', quantityPerSet: 2 },
+          { itemId: 1, productTitle: 'Test Rope', imageUrl: '/rope-60.jpg', quantityPerSet: 1 },
+          { itemId: 2, productTitle: 'Test Rope', imageUrl: '/rope-thumb.jpg', quantityPerSet: 2 }, // falls back to the product thumbnail
         ],
       },
     ]);

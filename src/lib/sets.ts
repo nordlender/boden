@@ -1,9 +1,10 @@
 // Set composition — the schema-level primitives for src/db/schema.ts's
-// sets/setItems tables. A set never appears in an order (orderItems always
-// references items — see schema.ts), so every consumer here (cart.ts's set
-// cart lines, orders.ts's order creation, reservation.ts's cart-line
+// sets/setItems tables. A set is never rented as such (orderItems always
+// references items; an order only remembers the set as a display grouping,
+// see schema.ts's orderSets), so every consumer here (cart.ts's set cart
+// lines, orders.ts's order creation, reservation.ts's cart-line
 // availability, shop.ts's catalogue) needs the same thing: a set's
-// composition, expanded/merged down to real item quantities.
+// composition, expanded down to real item quantities.
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../db/client';
 import { sets } from '../db/schema';
@@ -63,7 +64,8 @@ export async function getSetChildrenDetailedBulk(setIds: number[]): Promise<Map<
 			itemId: row.itemId,
 			quantity: row.quantity,
 			productTitle: row.item.product?.title ?? row.item.name,
-			imageUrl: row.item.imageUrl,
+			// Same fallback as a plain item's cart line (cart.ts's buildItemLines).
+			imageUrl: row.item.imageUrl ?? row.item.product?.thumbnailImageUrl ?? null,
 			archived: row.item.archived,
 			stockCount: row.item.stockCount,
 		});
@@ -102,33 +104,39 @@ export async function getValidSetIds(setIds: number[]): Promise<Set<number>> {
 
 export type ResolvableEntry = { itemId: number; quantity: number } | { setId: number; quantity: number };
 
-// Shared by src/lib/cart.ts (computing a cart's total demand per item, e.g.
-// for the reservation-availability check) and src/lib/orders.ts (what
-// actually gets inserted as orderItems at checkout — see schema.ts's note
-// that orders/rentals always reference items, never sets). Expands every
-// set entry into its components (quantity multiplied by how many sets were
-// requested) and merges everything down to one summed quantity per itemId —
-// merging, not just concatenating, is what makes a component shared by two
-// different cart lines (e.g. the same chalk bag sold loose *and* inside a
-// set) correctly counted once against real stock, rather than checked twice
-// against the same stock independently.
-export async function resolveEntriesToItemQuantities(
-	entries: ResolvableEntry[],
-): Promise<{ itemId: number; quantity: number }[]> {
-	const setIds = entries.filter((entry): entry is { setId: number; quantity: number } => 'setId' in entry).map((entry) => entry.setId);
-	const childrenBySet = await getSetChildrenBulk(setIds);
+export interface OrderSetLineInput {
+	setId: number;
+	quantity: number;
+	// Already multiplied out: setItems.quantity × quantity.
+	children: { itemId: number; quantity: number }[];
+}
 
-	const totals = new Map<number, number>();
+// What createOrder (src/lib/orders.ts) writes at checkout: loose item lines
+// (merged per item) plus one line per set with its components expanded
+// (quantity multiplied by how many sets were requested), so the order keeps
+// which items came from which set (orderSets/orderItems.orderSetId in
+// schema.ts). The same item can then appear both loose and in a set;
+// availability is still checked on its combined demand, since
+// reservation.ts's getReservationAvailability sums duplicate item entries.
+export async function expandEntriesToOrderLines(
+	entries: ResolvableEntry[],
+): Promise<{ items: { itemId: number; quantity: number }[]; sets: OrderSetLineInput[] }> {
+	const looseTotals = new Map<number, number>();
+	const setTotals = new Map<number, number>();
 	for (const entry of entries) {
-		if ('itemId' in entry) {
-			totals.set(entry.itemId, (totals.get(entry.itemId) ?? 0) + entry.quantity);
-		} else {
-			for (const child of childrenBySet.get(entry.setId) ?? []) {
-				totals.set(child.itemId, (totals.get(child.itemId) ?? 0) + child.quantity * entry.quantity);
-			}
-		}
+		if ('itemId' in entry) looseTotals.set(entry.itemId, (looseTotals.get(entry.itemId) ?? 0) + entry.quantity);
+		else setTotals.set(entry.setId, (setTotals.get(entry.setId) ?? 0) + entry.quantity);
 	}
-	return Array.from(totals, ([itemId, quantity]) => ({ itemId, quantity }));
+
+	const childrenBySet = await getSetChildrenBulk([...setTotals.keys()]);
+	return {
+		items: Array.from(looseTotals, ([itemId, quantity]) => ({ itemId, quantity })),
+		sets: Array.from(setTotals, ([setId, quantity]) => ({
+			setId,
+			quantity,
+			children: (childrenBySet.get(setId) ?? []).map((child) => ({ itemId: child.itemId, quantity: child.quantity * quantity })),
+		})).filter((line) => line.children.length > 0),
+	};
 }
 
 /**

@@ -1,8 +1,10 @@
 ---
 import ItemQtyLine from '../ui/ItemQtyLine.astro';
 import ItemLine from '../ui/ItemLine.astro';
+import SetLine from '../ui/SetLine.astro';
 import type { Attribute } from '../../lib/attributes';
 import { eyebrowClasses } from '../../lib/layout-styles';
+import { groupOrderLines, orderSetTitle, type OrderSetHeader } from '../../lib/orderLineGroups';
 
 interface OrderItemView {
 	itemName: string;
@@ -11,10 +13,14 @@ interface OrderItemView {
 	// Only used by the showImages layout (see src/lib/orderItemView.ts).
 	attributes?: Attribute[];
 	href?: string | null;
+	orderSetId: number | null;
 }
 
 interface Props {
 	items: OrderItemView[];
+	// Sets the items were ordered in — each is shown as a parent line with
+	// its items nested under it (see src/lib/orderLineGroups.ts).
+	sets: OrderSetHeader[];
 	note: string | null;
 	// Renders each line as a full ItemLine (image or placeholder, linked
 	// product name, variant values such as size/colour, "Qty: N") instead
@@ -25,15 +31,44 @@ interface Props {
 	showImages?: boolean;
 }
 
-const { items, note, showImages = false } = Astro.props;
+const { items, sets, note, showImages = false } = Astro.props;
+const groups = groupOrderLines(items, sets);
 ---
 
 <section class="flex flex-col gap-3">
 	<h2 class={eyebrowClasses}>Items</h2>
 	<ul class:list={['flex flex-col text-sm text-text', showImages ? 'gap-3' : 'gap-2']}>
 		{
-			items.map((item) =>
-				showImages ? (
+			groups.map((group) => {
+				if (group.kind === 'set') {
+					return showImages ? (
+						<li>
+							<SetLine set={group.set} thumbnailSize={56} link>
+								{group.lines.map((item) => (
+									<li class="py-1.5">
+										<ItemLine
+											imageUrl={item.itemImageUrl}
+											name={item.itemName}
+											href={item.href}
+											attributes={item.attributes}
+											quantity={item.requestedQuantity}
+											thumbnailSize={36}
+											gap="sm"
+										/>
+									</li>
+								))}
+							</SetLine>
+						</li>
+					) : (
+						<ItemQtyLine name={`${orderSetTitle(group.set)} (set)`} quantity={group.set.quantity}>
+							{group.lines.map((item) => (
+								<ItemQtyLine name={item.itemName} quantity={item.requestedQuantity} />
+							))}
+						</ItemQtyLine>
+					);
+				}
+				const item = group.line;
+				return showImages ? (
 					<li>
 						<ItemLine
 							imageUrl={item.itemImageUrl}
@@ -46,8 +81,8 @@ const { items, note, showImages = false } = Astro.props;
 					</li>
 				) : (
 					<ItemQtyLine name={item.itemName} quantity={item.requestedQuantity} />
-				),
-			)
+				);
+			})
 		}
 	</ul>
 	{note && <p class="text-sm text-text-muted">Note: {note}</p>}

@@ -116,6 +116,16 @@ describe('getReservationAvailability', () => {
 		expect(availability.peakReserved).toBe(1);
 	});
 
+	it('sums entries for the same item (loose and in-set order rows) into one check', async () => {
+		// 1 + 1 alone would each fit the 1 free unit; together they don't.
+		const result = getReservationAvailability({ from: '2026-01-06', to: '2026-01-08' }, [
+			{ itemId: ITEM_A_ID, quantity: 1 },
+			{ itemId: ITEM_A_ID, quantity: 1 },
+		]);
+		expect(result).toHaveLength(1);
+		expect(result[0]).toMatchObject({ itemId: ITEM_A_ID, requestedQuantity: 2, available: false });
+	});
+
 	it('reports available for the same item/range at a lower requested quantity', async () => {
 		const [availability] = getReservationAvailability({ from: '2026-01-06', to: '2026-01-08' }, [
 			{ itemId: ITEM_A_ID, quantity: 1 },

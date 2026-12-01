@@ -1,13 +1,14 @@
 import { db, type Tx } from '../db/client';
-import { items, orders, orderItems } from '../db/schema';
+import { items, orders, orderItems, orderSets } from '../db/schema';
 import { and, eq, inArray } from 'drizzle-orm';
 import type { CartEntry } from './cartEntries';
 import type { Role } from './auth';
-import { getValidSetIds, resolveEntriesToItemQuantities } from './sets';
+import { expandEntriesToOrderLines, getValidSetIds, type OrderSetLineInput } from './sets';
 import { isForeignKeyViolation, isUniqueConstraintViolation } from './db-errors';
 import { getReservationAvailability, isValidDateRange } from './reservation';
 import { MEMBER_CANCELLABLE_STATUS, MEMBER_DELETABLE_STATUS, type OrderStatus } from './orderStatus';
 import { generateOrderCode } from './orderCode';
+import { orderSetsWith, toOrderSetHeader, type OrderSetHeader, type OrderSetHeaderSource } from './orderLineGroups';
 
 const MAX_ORDER_CODE_ATTEMPTS = 5;
 
@@ -76,10 +77,12 @@ function insertOrder(
     note: string | null;
     fromDate: string;
     toDate: string;
-    // Always already resolved down to real items (see
-    // resolveEntriesToItemQuantities) — a set never reaches this far; orders
-    // always reference items, never sets (see schema.ts's `sets` comment).
-    entries: { itemId: number; quantity: number }[];
+    // Items ordered on their own, plus set lines already expanded into their
+    // component items (see sets.ts's expandEntriesToOrderLines). Every row
+    // inserted is still an item — the set line only groups its children for
+    // display (schema.ts's orderSets).
+    items: { itemId: number; quantity: number }[];
+    sets: OrderSetLineInput[];
     contactName: string;
     contactEmail: string;
     contactMobile: string | null;
@@ -110,7 +113,9 @@ function insertOrder(
   // point. Doing it here rather than before the transaction closes the race
   // between two members submitting overlapping requests concurrently: the
   // check and the insert commit atomically together.
-  const availabilities = getReservationAvailability({ from: input.fromDate, to: input.toDate }, input.entries, undefined, tx);
+  // getReservationAvailability sums an item's loose and in-set quantities.
+  const allRows = [...input.items, ...input.sets.flatMap((line) => line.children)];
+  const availabilities = getReservationAvailability({ from: input.fromDate, to: input.toDate }, allRows, undefined, tx);
   const unavailableItemIds = availabilities.filter((a) => !a.available).map((a) => a.itemId);
   if (unavailableItemIds.length > 0) {
     throw new UnavailableItemsError(unavailableItemIds);
@@ -138,15 +143,28 @@ function insertOrder(
         .returning({ id: orders.id, orderCode: orders.orderCode })
         .get();
 
-      tx.insert(orderItems)
-        .values(
-          input.entries.map((e) => ({
-            orderId: order.id,
-            itemId: e.itemId,
-            requestedQuantity: e.quantity,
-          })),
-        )
-        .run();
+      if (input.items.length > 0) {
+        tx.insert(orderItems)
+          .values(input.items.map((e) => ({ orderId: order.id, itemId: e.itemId, requestedQuantity: e.quantity })))
+          .run();
+      }
+      for (const line of input.sets) {
+        const orderSet = tx
+          .insert(orderSets)
+          .values({ orderId: order.id, setId: line.setId, quantity: line.quantity })
+          .returning({ id: orderSets.id })
+          .get();
+        tx.insert(orderItems)
+          .values(
+            line.children.map((child) => ({
+              orderId: order.id,
+              orderSetId: orderSet.id,
+              itemId: child.itemId,
+              requestedQuantity: child.quantity,
+            })),
+          )
+          .run();
+      }
 
       return order;
     } catch (err) {
@@ -195,13 +213,13 @@ export async function createOrder(input: CreateOrderInput): Promise<CreateOrderR
   if (entriesToOrder.length === 0) {
     return { ok: false, error: 'empty_cart' };
   }
-  // Expand any set entries into their component items and merge everything
-  // down to one summed quantity per itemId — see sets.ts's
-  // resolveEntriesToItemQuantities. orderItems always references items,
-  // never sets (schema.ts's `sets` comment) — this is the one place that
-  // resolution happens for a real checkout.
-  const resolvedEntries = await resolveEntriesToItemQuantities(entriesToOrder);
-  if (resolvedEntries.length === 0) {
+  // Expand any set entries into their component items, keeping each set's
+  // items grouped under it — see sets.ts's expandEntriesToOrderLines.
+  // orderItems always references items, never sets (schema.ts's `sets`
+  // comment) — this is the one place that expansion happens for a real
+  // checkout.
+  const lines = await expandEntriesToOrderLines(entriesToOrder);
+  if (lines.items.length === 0 && lines.sets.length === 0) {
     return { ok: false, error: 'empty_cart' };
   }
 
@@ -213,7 +231,8 @@ export async function createOrder(input: CreateOrderInput): Promise<CreateOrderR
         note: input.note,
         fromDate: input.fromDate,
         toDate: input.toDate,
-        entries: resolvedEntries,
+        items: lines.items,
+        sets: lines.sets,
         contactName: input.contactName,
         contactEmail: input.contactEmail,
         contactMobile: input.contactMobile,
@@ -273,13 +292,16 @@ export interface OrderRow {
   // Left out on the member's own list (/orders), where it would only repeat
   // their own name — OrdersTable then drops the customer column.
   customerName?: string;
-  items: { itemName: string; requestedQuantity: number }[];
+  items: { itemName: string; requestedQuantity: number; orderSetId: number | null }[];
+  // The sets `items` were grouped under (see orderLineGroups.ts).
+  sets: OrderSetHeader[];
 }
 
 type OrderRowSource = Pick<OrderRow, 'orderCode' | 'status' | 'fromDate' | 'toDate'> & {
   contactName: string;
   user?: { name: string | null } | null;
-  orderItems: { requestedQuantity: number; item: { name: string } }[];
+  orderItems: { requestedQuantity: number; orderSetId: number | null; item: { name: string } }[];
+  orderSets: OrderSetHeaderSource[];
 };
 
 // `withCustomer: false` leaves customerName out — for the member's own list,
@@ -296,7 +318,9 @@ export function toOrderRow(order: OrderRowSource, { withCustomer = true }: { wit
     items: order.orderItems.map((oi) => ({
       itemName: oi.item.name,
       requestedQuantity: oi.requestedQuantity,
+      orderSetId: oi.orderSetId,
     })),
+    sets: order.orderSets.map(toOrderSetHeader),
   };
 }
 
@@ -304,7 +328,7 @@ export async function getMemberOrderRows(userId: string): Promise<OrderRow[]> {
   const memberOrders = await db.query.orders.findMany({
     where: (t, { eq: eqCol }) => eqCol(t.userId, userId),
     orderBy: (t, { desc }) => [desc(t.createdAt)],
-    with: { orderItems: { with: { item: true } } },
+    with: { orderItems: { with: { item: true } }, ...orderSetsWith },
   });
   return memberOrders.map((order) => toOrderRow(order, { withCustomer: false }));
 }
@@ -319,7 +343,7 @@ export async function getAllOrderRows(status: OrderStatus | null = null): Promis
 	const allOrders = await db.query.orders.findMany({
 		where: status ? (t, { eq: eqCol }) => eqCol(t.status, status) : undefined,
 		orderBy: (t, { desc }) => [desc(t.createdAt)],
-		with: { user: true, orderItems: { with: { item: true } } },
+		with: { user: true, orderItems: { with: { item: true } }, ...orderSetsWith },
 	});
 	return allOrders.map((order) => toOrderRow(order));
 }
@@ -334,7 +358,7 @@ export async function getPendingRequestRows(): Promise<PendingRequestRow[]> {
 		// Earliest submitted first (first come, first served); id breaks
 		// ties since createdAt only has one-second resolution.
 		orderBy: (t, { asc: ascCol }) => [ascCol(t.createdAt), ascCol(t.id)],
-		with: { user: true, orderItems: { with: { item: true } } },
+		with: { user: true, orderItems: { with: { item: true } }, ...orderSetsWith },
 	});
 
 	return pendingOrders.map((order) => ({ id: order.id, ...toOrderRow(order) }));
@@ -346,11 +370,13 @@ export async function getMemberOrder(orderCode: string, userId: string) {
   if (!orderCode || !userId) return undefined;
   return db.query.orders.findFirst({
     where: (t, { eq: eqCol }) => and(eqCol(t.orderCode, orderCode), eqCol(t.userId, userId)),
-    // product + attributeValues feed toOrderItemView (src/lib/orderItemView.ts).
+    // product + attributeValues feed toOrderItemView (src/lib/orderItemView.ts),
+    // orderSets toOrderSetHeader (src/lib/orderLineGroups.ts).
     with: {
       orderItems: {
         with: { item: { with: { product: true, attributeValues: { with: { attribute: true } } } } },
       },
+      ...orderSetsWith,
     },
   });
 }

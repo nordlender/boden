@@ -100,6 +100,12 @@ async function orderItemRows(orderId: number) {
 	return db.select().from(schema.orderItems).where(eq(schema.orderItems.orderId, orderId));
 }
 
+async function orderSetRows(orderId: number) {
+	const { db } = await import('../../db/client');
+	const schema = await import('../../db/schema');
+	return db.select().from(schema.orderSets).where(eq(schema.orderSets.orderId, orderId));
+}
+
 async function findOrderByCode(orderCode: string) {
 	const { db } = await import('../../db/client');
 	return db.query.orders.findFirst({ where: (t, { eq: eqCol }) => eqCol(t.orderCode, orderCode) });
@@ -181,9 +187,13 @@ describe('createOrder', () => {
 			[ITEM_B_ID, 2],
 			[ITEM_C_ID, 2],
 		]);
+		// ...grouped under one set line that remembers the set and how many.
+		const orderSets = await orderSetRows(result.orderId);
+		expect(orderSets).toEqual([expect.objectContaining({ setId: SET_X_ID, quantity: 2 })]);
+		expect(rows.every((row) => row.orderSetId === orderSets[0].id)).toBe(true);
 	});
 
-	it('merges a direct item entry with the same item pulled in via a set into one summed orderItems row', async () => {
+	it('keeps an item ordered loose apart from the same item inside a set', async () => {
 		const result = await placeOrder(
 			[
 				{ itemId: ITEM_B_ID, quantity: 1 },
@@ -196,10 +206,29 @@ describe('createOrder', () => {
 		expect(result.ok).toBe(true);
 		if (!result.ok) return;
 
+		const [orderSet] = await orderSetRows(result.orderId);
 		const rows = await orderItemRows(result.orderId);
-		expect(rows).toHaveLength(2); // one row per distinct item, not per cart entry
-		expect(rows.find((row) => row.itemId === ITEM_B_ID)?.requestedQuantity).toBe(2);
-		expect(rows.find((row) => row.itemId === ITEM_C_ID)?.requestedQuantity).toBe(1);
+		expect(rows.map((row) => [row.itemId, row.orderSetId, row.requestedQuantity]).sort()).toEqual(
+			[
+				[ITEM_B_ID, null, 1],
+				[ITEM_B_ID, orderSet.id, 1],
+				[ITEM_C_ID, orderSet.id, 1],
+			].sort(),
+		);
+	});
+
+	it("checks an item's loose and in-set quantities together against its stock", async () => {
+		// Item B has 5 units: 3 loose + 3 via sets is 6.
+		const result = await placeOrder(
+			[
+				{ itemId: ITEM_B_ID, quantity: 3 },
+				{ setId: SET_X_ID, quantity: 3 },
+			],
+			'2026-02-17',
+			'2026-02-18',
+		);
+
+		expect(result).toEqual({ ok: false, error: 'unavailable', unavailableItemIds: [ITEM_B_ID] });
 	});
 
 	it('drops a set entry whole when one of its components is archived, rather than partially resolving it', async () => {

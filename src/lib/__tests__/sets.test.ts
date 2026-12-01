@@ -5,10 +5,10 @@ import {
 	getSetComponentDisplay,
 	getSetComponentDisplayBulk,
 	getValidSetIds,
-	resolveEntriesToItemQuantities,
+	expandEntriesToOrderLines,
 } from '../sets';
 
-// getSetChildren/getValidSetIds/resolveEntriesToItemQuantities/
+// getSetChildren/getValidSetIds/expandEntriesToOrderLines/
 // getSetComponentDisplayBulk all join against the db (src/lib/sets.ts
 // imports ../db/client) — swap it here for a seeded in-memory sqlite db,
 // same pattern as cart.test.ts/orders.test.ts. Deterministic ids:
@@ -151,36 +151,38 @@ describe('getValidSetIds', () => {
 	});
 });
 
-describe('resolveEntriesToItemQuantities', () => {
-	it('passes plain item entries through unchanged', async () => {
-		const result = await resolveEntriesToItemQuantities([{ itemId: 3, quantity: 4 }]);
-		expect(result).toEqual([{ itemId: 3, quantity: 4 }]);
+describe('expandEntriesToOrderLines', () => {
+	it('passes plain item entries through as loose lines', async () => {
+		expect(await expandEntriesToOrderLines([{ itemId: 3, quantity: 4 }])).toEqual({ items: [{ itemId: 3, quantity: 4 }], sets: [] });
 	});
 
 	it('expands a set entry into its components, multiplying by the set quantity', async () => {
-		const result = await resolveEntriesToItemQuantities([{ setId: 1, quantity: 3 }]);
-		expect(result.sort((a, b) => a.itemId - b.itemId)).toEqual([
+		const { items, sets } = await expandEntriesToOrderLines([{ setId: 1, quantity: 3 }]);
+		expect(items).toEqual([]);
+		expect(sets).toHaveLength(1);
+		expect(sets[0].setId).toBe(1);
+		expect(sets[0].quantity).toBe(3);
+		expect(sets[0].children.sort((a, b) => a.itemId - b.itemId)).toEqual([
 			{ itemId: 1, quantity: 3 }, // 1 per set × 3 sets
 			{ itemId: 2, quantity: 6 }, // 2 per set × 3 sets
 		]);
 	});
 
-	it('merges a direct item entry with the same item pulled in via a set into one summed quantity', async () => {
-		const result = await resolveEntriesToItemQuantities([
+	it('keeps a loose item apart from the same item inside a set', async () => {
+		const { items, sets } = await expandEntriesToOrderLines([
 			{ itemId: 1, quantity: 5 },
 			{ setId: 1, quantity: 2 }, // also resolves to 2× item 1
 		]);
-		const item1 = result.find((r) => r.itemId === 1);
-		expect(item1?.quantity).toBe(7);
+		expect(items).toEqual([{ itemId: 1, quantity: 5 }]);
+		expect(sets[0].children.find((child) => child.itemId === 1)?.quantity).toBe(2);
 	});
 
-	it('returns [] for an empty input', async () => {
-		expect(await resolveEntriesToItemQuantities([])).toEqual([]);
+	it('returns nothing for an empty input', async () => {
+		expect(await expandEntriesToOrderLines([])).toEqual({ items: [], sets: [] });
 	});
 
-	it('contributes nothing for a set that no longer has any components', async () => {
-		const result = await resolveEntriesToItemQuantities([{ setId: 2, quantity: 5 }]);
-		expect(result).toEqual([]);
+	it('drops a set that no longer has any components', async () => {
+		expect(await expandEntriesToOrderLines([{ setId: 2, quantity: 5 }])).toEqual({ items: [], sets: [] });
 	});
 });
 

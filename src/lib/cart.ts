@@ -133,6 +133,7 @@ export interface CartItemLine {
 export interface CartSetChild {
 	itemId: number;
 	productTitle: string;
+	imageUrl: string | null;
 	quantityPerSet: number;
 }
 
@@ -221,6 +222,7 @@ async function buildSetLines(entries: { setId: number; quantity: number }[]): Pr
 				children: (childrenBySet.get(row.id) ?? []).map((child) => ({
 					itemId: child.itemId,
 					productTitle: child.productTitle,
+					imageUrl: child.imageUrl,
 					quantityPerSet: child.quantity,
 				})),
 			},

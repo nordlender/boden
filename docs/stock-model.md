@@ -21,7 +21,7 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    Cart["Cart line<br/>(item or set)"] -->|checkout expands sets| OI["orderItems<br/>(items only)"]
+    Cart["Cart line<br/>(item or set)"] -->|checkout expands sets| OI["orderItems<br/>(items, grouped by orderSets)"]
     OI --> I[Item]
     U["Units (status = active)"] -->|count| Stock[Item stock]
     Stock --> Avail["Availability<br/>= stock − orders occupying the day"]
@@ -41,6 +41,8 @@ erDiagram
     items ||--o{ units : "physical copies"
     units ||--o{ messages : "notes (unitId)"
     items ||--o{ order_items : "rented as"
+    sets ||--o{ order_sets : "ordered as"
+    order_sets ||--o{ order_items : groups
 ```
 
 ## Schemas
@@ -126,6 +128,8 @@ Made of:
 
 How many of a set are available depends on its scarcest component.
 
+At checkout a set becomes an `orderSets` row (which set, how many) with its components as ordinary `orderItems` rows pointing back at it through `orderItems.orderSetId`. That link is for display only (the set is shown as a parent row with its items nested under it); stock and availability only ever see the items. An item ordered both loose and in a set has a row for each, and availability sums them.
+
 ```ts
 export const sets = sqliteTable('sets', {
   id: integer('id').primaryKey({ autoIncrement: true }),
@@ -194,7 +198,7 @@ Only files in `src/lib/` touch the stock tables. Pages, API routes and component
 | `src/lib/wizard.ts` | Item, Product, Unit | `getWizardItems`, `listProductOptions`, `createItem`, `archiveItems`, `setItemsImage`, `setItemsProduct`, `setItemAttributeValue`, `setBulkAttributeValues` | `/admin/items`, `/api/wizard/*` |
 | `src/lib/units.ts` | Unit, Item | `activeUnitCount`, `itemStockExtras`, `getUnitsPageItem`, `listUnitsForItem`, `listAllUnits`, `getUnit`, `createUnits`, `updateUnit`, `setUnitStatus` | `/admin/units`, `/admin/items/[id]/units`, `/api/wizard/units` |
 | `src/lib/setWizard.ts` | Set, Item | `getWizardSets`, `listComponentItemOptions`, `createSet`, `archiveSets`, `setSetsImage`, `setSetsProduct`, `setSetLabel`, `addSetComponent`, `updateSetComponentQuantity`, `removeSetComponent` | `/admin/sets`, `/api/wizard/set*` |
-| `src/lib/sets.ts` | Set, Item, Product | `getSetChildrenBulk`, `getSetChildrenDetailedBulk`, `getValidSetIds`, `resolveEntriesToItemQuantities`, `setsThatFit`, `computeSetAvailability`, `getSetComponentDisplayBulk` | cart, orders, shop, reservation, set wizard |
+| `src/lib/sets.ts` | Set, Item, Product | `getSetChildrenBulk`, `getSetChildrenDetailedBulk`, `getValidSetIds`, `expandEntriesToOrderLines`, `setsThatFit`, `computeSetAvailability`, `getSetComponentDisplayBulk` | cart, orders, shop, reservation, set wizard |
 | `src/lib/shop.ts` | Product, Item, Set | `getShopItems`, `getShopSets`, `getShopGridProducts`, `getShopProductBySlug` | `/`, `/products/[slug]` |
 | `src/lib/cart.ts` | Item, Set, Product | `getCartLines` (via `buildItemLines`, `buildSetLines`), `loadCart` | `/api/cart` (cart sidebar), `/reservation`, `/reservation/confirm`, `/api/orders/create` |
 | `src/lib/availability.ts` | Item (+ Unit count) | `getStockCounts`, `getDailyAvailability`, `getAvailableForRange`, `getOccupiedToday`, `getOverbookedOrders`, `setDailyAvailability`, `getHandedOut`, `getRealAvailability` | shop, reservation, orders, admin |
@@ -236,7 +240,7 @@ Only files in `src/lib/` touch the stock tables. Pages, API routes and component
 | `getSetChildrenBulk` | Lists the `(itemId, quantity)` pairs of each set | `setItems` |
 | `getSetChildrenDetailedBulk` | Same, plus display info and stock for each component | `setItems`, `items.imageUrl/archived/name`, `products.title`, unit stock |
 | `getValidSetIds` | Returns the sets that can be ordered: not archived, with at least one component and no archived components | `sets.archived`, `setItems`, `items.archived` |
-| `resolveEntriesToItemQuantities` | Expands set entries into item quantities and adds up quantities for the same item | `setItems` |
+| `expandEntriesToOrderLines` | Splits cart entries into loose items and set lines, each set expanded into its item quantities | `setItems` |
 | `setsThatFit` / `computeSetAvailability` | How many whole sets fit, decided by the scarcest component | component stock + reservations |
 | `getSetComponentDisplayBulk` | Builds a set's "includes" display from its components' attribute values | `setItems`, `items.name`, `products.title`, `productAttributeKeys`, `itemAttributeValues` |
 
@@ -270,7 +274,7 @@ Only files in `src/lib/` touch the stock tables. Pages, API routes and component
 
 | Function | Does | Uses |
 |---|---|---|
-| `createOrder` | Drops invalid entries, expands sets into items, re-checks availability, inserts `orderItems` (items only) | `items.archived`, `getValidSetIds`, `resolveEntriesToItemQuantities`, item stock |
+| `createOrder` | Drops invalid entries, expands sets into items, re-checks availability, inserts `orderItems` (items only, a set's grouped under its `orderSets` row) | `items.archived`, `getValidSetIds`, `expandEntriesToOrderLines`, item stock |
 | `rescheduleOrder` | Re-checks the order's items for the new dates | `orderItems.itemId`, item stock |
 | `getPendingRequestRows` | Moderator request queue: each order's item names and quantities | `orderItems`, `items.name` |
 | `getOrderDetail` | Moderator view of one order. Flags items that are archived or unpublished and items that are double-booked | `items.name/imageUrl/archived`, `products.status`, item stock |

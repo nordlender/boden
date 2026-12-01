@@ -1,10 +1,11 @@
-import { and, asc, eq, gte, inArray, ne } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, ne, sql } from 'drizzle-orm';
 import { db } from '../db/client';
 import { orderItems, orders } from '../db/schema';
 import { isForeignKeyViolation } from './db-errors';
 import { getReservationAvailability } from './reservation';
 import { lineQuantity, occupiedQuantity } from './availability';
 import { RESERVING_STATUSES, type OrderStatus } from './orderStatus';
+import { orderSetsWith, toOrderSetHeader, type OrderSetHeader } from './orderLineGroups';
 
 // Moderator-side order operations — kept separate from member-side
 // src/lib/orders.ts (createOrder/deleteOrder/
@@ -27,6 +28,10 @@ export interface OrderDetailItem {
 	// stock for this order's own [fromDate, toDate] — see
 	// src/lib/reservation.ts's getReservationAvailability.
 	doubleBooked: boolean;
+	// The set line this row is a component of, if any. An item ordered both
+	// loose and in a set has one row for each (schema.ts's orderItems), and
+	// the availability flags above judge the item's combined demand.
+	orderSetId: number | null;
 }
 
 export interface OrderDetail {
@@ -54,6 +59,8 @@ export interface OrderDetail {
 	confirmedByUserId: string | null;
 	returnedByUserId: string | null;
 	items: OrderDetailItem[];
+	// The sets `items` were grouped under (see orderLineGroups.ts).
+	sets: OrderSetHeader[];
 }
 
 // getOrderDetail/getOrderDetailByCode below share this exact `with` shape —
@@ -68,6 +75,7 @@ function queryOrderDetailById(orderId: number) {
 		with: {
 			user: true,
 			orderItems: { with: { item: { with: { product: true } } } },
+			...orderSetsWith,
 		},
 	});
 }
@@ -115,7 +123,9 @@ function toOrderDetail(order: RawOrderDetail): OrderDetail {
 			retrievedQuantity: oi.retrievedQuantity,
 			archived: oi.item.archived || oi.item.product?.status !== 'published',
 			doubleBooked: !(availableByItemId.get(oi.itemId) ?? true),
+			orderSetId: oi.orderSetId,
 		})),
+		sets: order.orderSets.map(toOrderSetHeader),
 	};
 }
 
@@ -130,6 +140,7 @@ export async function getOrderDetailByCode(orderCode: string): Promise<OrderDeta
 		with: {
 			user: true,
 			orderItems: { with: { item: { with: { product: true } } } },
+			...orderSetsWith,
 		},
 	});
 	return order ? toOrderDetail(order) : null;
@@ -321,7 +332,10 @@ export async function getFollowingRentalWorries(orderId: number): Promise<Follow
 	if (!order) return [];
 
 	const warnings: FollowingRentalWarning[] = [];
-	for (const oi of order.orderItems) {
+	// One check per distinct item — an item can have several rows in an order
+	// (loose and inside a set, see schema.ts's orderItems).
+	const distinctItems = [...new Map(order.orderItems.map((oi) => [oi.itemId, oi])).values()];
+	for (const oi of distinctItems) {
 		// No `await`: better-sqlite3 runs `.all()` synchronously. If the driver is
 		// ever swapped for an async one, this must become `await` again.
 		const candidates = db
@@ -330,7 +344,8 @@ export async function getFollowingRentalWorries(orderId: number): Promise<Follow
 				orderCode: orders.orderCode,
 				fromDate: orders.fromDate,
 				toDate: orders.toDate,
-				quantity: occupiedQuantity,
+				// Summed over the candidate's rows for this item.
+				quantity: sql<number>`sum(${occupiedQuantity})`,
 			})
 			.from(orderItems)
 			.innerJoin(orders, eq(orderItems.orderId, orders.id))
@@ -342,6 +357,7 @@ export async function getFollowingRentalWorries(orderId: number): Promise<Follow
 					ne(orders.id, order.id),
 				),
 			)
+			.groupBy(orders.id)
 			.orderBy(asc(orders.fromDate))
 			.all();
 

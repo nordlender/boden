@@ -31,6 +31,8 @@ interface Props {
 	// it, so a literal wrapping <form> isn't possible. Optional/additive: a
 	// caller that doesn't pass it gets today's behavior unchanged.
 	formId?: string;
+	// A set's item, nested under its SetLine: smaller thumbnail, tighter padding.
+	nested?: boolean;
 }
 
 const {
@@ -44,13 +46,14 @@ const {
 	adjustableTargets = false,
 	retrievedQuantity = null,
 	formId,
+	nested = false,
 } = Astro.props;
 
 const unavailable = archived || doubleBooked;
 ---
 
-<li class="py-3">
-	<ItemLine imageUrl={itemImageUrl} name={itemName} quantity={requestedQuantity} quantityStyle="inline">
+<li class={nested ? 'py-1.5' : 'py-3'}>
+	<ItemLine imageUrl={itemImageUrl} name={itemName} quantity={requestedQuantity} quantityStyle="inline" thumbnailSize={nested ? 32 : 40} gap={nested ? 'sm' : 'md'}>
 		{
 			showAvailability && unavailable && (
 				<span class="flex flex-wrap gap-2 pt-1 text-xs">

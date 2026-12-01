@@ -51,6 +51,7 @@ const { orders, viewHref, emptyMessage = 'No orders yet.' } = Astro.props;
 							toDate={order.toDate}
 							customerName={order.customerName}
 							items={order.items}
+							sets={order.sets}
 							viewHref={viewHref(order.orderCode)}
 						/>
 					))}

@@ -2,6 +2,7 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { getMemberOrder } from '../../lib/orders';
 import { toOrderItemView } from '../../lib/orderItemView';
+import { toOrderSetHeader } from '../../lib/orderLineGroups';
 import { getOrderPickupWindows } from '../../lib/pickupDays';
 import { getMaxRentalDays } from '../../lib/rental-policy';
 import UserOrderSummary from '../../components/orders/UserOrderSummary.astro';
@@ -46,6 +47,7 @@ const action = order ? memberOrderAction(order.status) : null;
 						toDate={order.toDate}
 						note={order.note}
 						items={order.orderItems.map(toOrderItemView)}
+						sets={order.orderSets.map(toOrderSetHeader)}
 						showImages
 						pickupWindows={pickupWindows}
 					>

@@ -120,6 +120,18 @@ const orders = [
     items: [{ slug: 'dmm-dragon-cam-3', quantity: 1 }],
   },
   {
+    // Two sets plus a loose chalk bag — the set's own chalk bags stay nested
+    // under it, apart from the loose one (#425).
+    code: '27STM',
+    userId: 'example-member-1',
+    status: 'scheduled',
+    fromDate: '2026-12-07',
+    toDate: '2026-12-09',
+    note: 'Intro course for two, plus a spare chalk bag.',
+    items: [{ slug: 'chalk-bag', quantity: 1 }],
+    sets: [{ slug: 'indoor-rope-climbing-set-m', quantity: 2 }],
+  },
+  {
     // Accepted, then cancelled by the member before hand-out (#371).
     code: '91QRM',
     userId: 'example-member-2',
@@ -181,8 +193,11 @@ const insertOrder = db.prepare(
    )`,
 );
 const insertOrderItem = db.prepare(
-  `INSERT INTO order_items (order_id, item_id, requested_quantity, retrieved_quantity) VALUES (?, ?, ?, ?)`,
+  `INSERT INTO order_items (order_id, item_id, order_set_id, requested_quantity, retrieved_quantity) VALUES (?, ?, ?, ?, ?)`,
 );
+const getSetBySlug = db.prepare('SELECT id FROM sets WHERE slug = ?');
+const getSetItems = db.prepare('SELECT item_id, quantity FROM set_items WHERE set_id = ?');
+const insertOrderSet = db.prepare('INSERT INTO order_sets (order_id, set_id, quantity) VALUES (?, ?, ?)');
 
 const getRule = db.prepare(
   `SELECT id FROM pickup_recurring_rules
@@ -256,7 +271,18 @@ function seedOrder(order) {
   for (const { slug, quantity } of order.items) {
     const item = getItemBySlug.get(slug);
     if (!item) throw new Error(`Item ${slug} not found — run seed-example-catalog.mjs first.`);
-    insertOrderItem.run(orderId, item.id, quantity, handedOut ? quantity : null);
+    insertOrderItem.run(orderId, item.id, null, quantity, handedOut ? quantity : null);
+  }
+  // A set line plus its components as their own rows under it, the way
+  // src/lib/orders.ts's createOrder writes them.
+  for (const { slug, quantity } of order.sets ?? []) {
+    const set = getSetBySlug.get(slug);
+    if (!set) throw new Error(`Set ${slug} not found — run seed-example-catalog.mjs first.`);
+    const { lastInsertRowid: orderSetId } = insertOrderSet.run(orderId, set.id, quantity);
+    for (const component of getSetItems.all(set.id)) {
+      const componentQuantity = component.quantity * quantity;
+      insertOrderItem.run(orderId, component.item_id, orderSetId, componentQuantity, handedOut ? componentQuantity : null);
+    }
   }
   return true;
 }

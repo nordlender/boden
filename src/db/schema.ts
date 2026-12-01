@@ -258,7 +258,8 @@ export const sets = sqliteTable('sets', {
 // references a set directly (see orderItems above); at the moment an order
 // is placed, each cart line for a set is expanded into its setItems rows
 // (quantity multiplied by however many of the set were requested) and
-// inserted as ordinary orderItems rows. Kept here purely so a set's
+// inserted as ordinary orderItems rows, grouped under an orderSets row so
+// order views can still show which set they came from. Kept here so a set's
 // composition — and therefore its availability, computed from its
 // components' stock same as any other item — can be looked up.
 // ---------------------------------------------------------------------------
@@ -375,16 +376,44 @@ export const orders = sqliteTable('orders', {
   check('order_date_range_valid', sql`${table.toDate} >= ${table.fromDate}`),
 ]);
 
-// Line items: one row per item in an order
+// A set as it was ordered: one row per set cart line at checkout, recording
+// which set and how many of it. Display-only — the set's components are
+// still ordinary orderItems rows (rentals reference items, never sets); each
+// of those rows points back here via orderItems.orderSetId, so order views
+// can show the set as a parent row with its items nested under it (#425).
+// The children's requestedQuantity is multiplied out at checkout
+// (setItems.quantity × this quantity), so a later edit to the set's
+// composition never changes what an existing order contains.
+export const orderSets = sqliteTable('order_sets', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  orderId: integer('order_id').notNull().references(() => orders.id, { onDelete: 'cascade' }),
+  // No onDelete: sets are soft-deleted (sets.archived), never removed.
+  setId: integer('set_id').notNull().references(() => sets.id),
+  quantity: integer('quantity').notNull(),
+}, (table) => [
+  uniqueIndex('order_sets_order_set_unique').on(table.orderId, table.setId),
+  index('order_sets_set_id_idx').on(table.setId),
+  check('order_sets_quantity_positive', sql`${table.quantity} > 0`),
+]);
+
+// Line items: one row per item in an order *and place it came from* — an
+// item ordered loose and also inside a set (or inside two sets) gets one row
+// for each, with its own requested/retrieved quantity. Anything that needs
+// an item's total demand in an order sums its rows.
 export const orderItems = sqliteTable('order_items', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   orderId: integer('order_id').notNull().references(() => orders.id, { onDelete: 'cascade' }),
   itemId: integer('item_id').notNull().references(() => items.id),
+  // The set line this row is a component of; null for an item ordered on
+  // its own. Grouping for display only — see orderSets.
+  orderSetId: integer('order_set_id').references(() => orderSets.id, { onDelete: 'cascade' }),
   requestedQuantity: integer('requested_quantity').notNull().default(1),
   // Set by moderator at confirm step — may differ from requested if stock was short
   retrievedQuantity: integer('retrieved_quantity'),
 }, (table) => [
-  uniqueIndex('order_items_order_item_unique').on(table.orderId, table.itemId),
+  // One loose row per item per order, and one row per item per set line.
+  uniqueIndex('order_items_order_item_unique').on(table.orderId, table.itemId).where(sql`${table.orderSetId} IS NULL`),
+  uniqueIndex('order_items_order_set_item_unique').on(table.orderSetId, table.itemId).where(sql`${table.orderSetId} IS NOT NULL`),
   index('order_items_order_id_idx').on(table.orderId),
   check('requested_quantity_positive', sql`${table.requestedQuantity} > 0`),
   check('retrieved_quantity_non_negative', sql`${table.retrievedQuantity} IS NULL OR ${table.retrievedQuantity} >= 0`),
@@ -618,12 +647,29 @@ export const ordersRelations = relations(orders, ({ one, many }) => ({
     references: [users.id],
   }),
   orderItems: many(orderItems),
+  orderSets: many(orderSets),
+}));
+
+export const orderSetsRelations = relations(orderSets, ({ one, many }) => ({
+  order: one(orders, {
+    fields: [orderSets.orderId],
+    references: [orders.id],
+  }),
+  set: one(sets, {
+    fields: [orderSets.setId],
+    references: [sets.id],
+  }),
+  orderItems: many(orderItems),
 }));
 
 export const orderItemsRelations = relations(orderItems, ({ one }) => ({
   order: one(orders, {
     fields: [orderItems.orderId],
     references: [orders.id],
+  }),
+  orderSet: one(orderSets, {
+    fields: [orderItems.orderSetId],
+    references: [orderSets.id],
   }),
   item: one(items, {
     fields: [orderItems.itemId],

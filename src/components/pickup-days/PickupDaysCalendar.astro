@@ -28,7 +28,7 @@ const todayIso = todayIsoInOslo();
 const dayKinds = buildPickupDayKinds(rows, currentUserId);
 ---
 
-<div class="pickup-days-calendar cally-theme cally-narrow-single rounded-xl border border-border bg-surface p-card">
+<div class="pickup-days-calendar cally-theme rounded-xl border border-border bg-surface p-card">
 	<CallyLegend
 		items={[
 			{ label: 'Training', swatch: 'border border-error-border bg-error-subtle' },
@@ -107,5 +107,20 @@ const dayKinds = buildPickupDayKinds(rows, currentUserId);
 		// offered is how SelectedPickupDaysForm.astro's "add another time for
 		// this day" flow gets started. No isDateDisallowed here; the schema's
 		// uniqueness is scoped to (date, startTime, endTime), not just (date).
+
+		// One month on cards narrower than global.css's 30rem two-month
+		// container query (phones), two otherwise. Setting `months` itself
+		// keeps Cally's heading, aria-live label and keyboard paging in step
+		// with what is visible; global.css hides the offset month at months=1.
+		const card = calendar.closest<HTMLElement>('.cally-theme');
+		if (card) {
+			const twoMonthMinRem = 30;
+			const syncMonths = (width: number) => {
+				const rootFontPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+				const months = width < twoMonthMinRem * rootFontPx ? '1' : '2';
+				if (calendar.getAttribute('months') !== months) calendar.setAttribute('months', months);
+			};
+			new ResizeObserver(([entry]) => syncMonths(entry.contentRect.width)).observe(card);
+		}
 	}
 </script>

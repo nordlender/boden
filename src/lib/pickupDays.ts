@@ -1,6 +1,6 @@
-import { and, asc, eq, gt, gte, inArray, notInArray, or, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, or, type SQL } from 'drizzle-orm';
 import { db, type Tx } from '../db/client';
-import { addDaysIso, isIsoDate } from './dates';
+import { addDaysIso, isIsoDate, todayIsoInOslo } from './dates';
 import { orders, pickupDays, pickupRecurringRules } from '../db/schema';
 import type { QueryExecutor } from './availability';
 import { PICKUP_WINDOW_HOLDING_STATUSES, RESERVING_STATUSES, RETURN_WINDOW_HOLDING_STATUSES, isPickupPending } from './orderStatus';
@@ -56,12 +56,15 @@ function groupWindowsByDate(rows: Array<PickupWindowDisplay & { date: string }>)
 	return byDate;
 }
 
+// Ordered like getWindowsOnDate (start time, then id), so the first window
+// offering a slot here — what the picker and the confirm page show the
+// member — is the one findWindowForSlot (and so acceptOrder) assigns.
 async function selectWindows(where: SQL | undefined) {
 	return db
 		.select({ date: pickupDays.date, startTime: pickupDays.startTime, endTime: pickupDays.endTime, where: pickupDays.where })
 		.from(pickupDays)
 		.where(where)
-		.orderBy(asc(pickupDays.date), asc(pickupDays.startTime), asc(pickupDays.endTime));
+		.orderBy(asc(pickupDays.date), asc(pickupDays.startTime), asc(pickupDays.id));
 }
 
 // Time + place of every pick-up window that hasn't ended yet, keyed by date.
@@ -188,16 +191,26 @@ export type DeletePickupDayResult =
 // active (picked-up) order's return window — see PICKUP/
 // RETURN_WINDOW_HOLDING_STATUSES. Deleting such a window would silently drop
 // the time a moderator confirmed to the member, so the deletes below refuse
-// (#369; #370 will replace the block with alerting the members).
-export function assignedOrderCodes(dayIds: number[], executor: QueryExecutor = db): string[] {
+// (#369; #370 will replace the block with alerting the members). Only
+// windows dated today (Oslo) or later count: a past window is no time the
+// member still has to come, so an order left 'scheduled' after a no-show
+// doesn't block deleting it (or its whole recurring rule) forever.
+export function assignedOrderCodes(dayIds: number[], executor: QueryExecutor = db, today: string = todayIsoInOslo()): string[] {
 	if (dayIds.length === 0) return [];
+	const upcoming = executor
+		.select({ id: pickupDays.id })
+		.from(pickupDays)
+		.where(and(inArray(pickupDays.id, dayIds), gte(pickupDays.date, today)))
+		.all()
+		.map((row) => row.id);
+	if (upcoming.length === 0) return [];
 	const rows = executor
 		.select({ orderCode: orders.orderCode })
 		.from(orders)
 		.where(
 			or(
-				and(inArray(orders.status, PICKUP_WINDOW_HOLDING_STATUSES), inArray(orders.pickupDayId, dayIds)),
-				and(inArray(orders.status, RETURN_WINDOW_HOLDING_STATUSES), inArray(orders.returnDayId, dayIds)),
+				and(inArray(orders.status, PICKUP_WINDOW_HOLDING_STATUSES), inArray(orders.pickupDayId, upcoming)),
+				and(inArray(orders.status, RETURN_WINDOW_HOLDING_STATUSES), inArray(orders.returnDayId, upcoming)),
 			),
 		)
 		.orderBy(asc(orders.orderCode))
@@ -206,19 +219,14 @@ export function assignedOrderCodes(dayIds: number[], executor: QueryExecutor = d
 }
 
 // The orders.pickupDayId / returnDayId FKs have no onDelete (a raw delete of
-// an assigned window fails), so once assignedOrderCodes found no blocking
-// order, any remaining reference — from an order that's past needing it —
-// is cleared here, in the same transaction as the delete.
+// an assigned window fails). Called only once assignedOrderCodes found no
+// blocking order, so every remaining reference is from an order past needing
+// it (done, or a window in the past) and is cleared here, in the same
+// transaction as the delete.
 function releaseNonBlockingReferences(tx: Tx, dayIds: number[]): void {
 	if (dayIds.length === 0) return;
-	tx.update(orders)
-		.set({ pickupDayId: null })
-		.where(and(notInArray(orders.status, [...PICKUP_WINDOW_HOLDING_STATUSES]), inArray(orders.pickupDayId, dayIds)))
-		.run();
-	tx.update(orders)
-		.set({ returnDayId: null })
-		.where(and(notInArray(orders.status, [...RETURN_WINDOW_HOLDING_STATUSES]), inArray(orders.returnDayId, dayIds)))
-		.run();
+	tx.update(orders).set({ pickupDayId: null }).where(inArray(orders.pickupDayId, dayIds)).run();
+	tx.update(orders).set({ returnDayId: null }).where(inArray(orders.returnDayId, dayIds)).run();
 }
 
 // Deletable only by the owning moderator, on a 'single' row — both checked

@@ -9,6 +9,7 @@
 // button on `valid`.
 import { formatDateDisplay, timeNowOslo } from '../../lib/dates';
 import { formatPickupWindow, type PickupWindowDisplay } from '../../lib/pickupWindowFormat';
+import { chipBaseClasses } from '../../lib/button-styles';
 import { hasSlotPassed, orderSlotErrorMessage, slotsInWindow, validateOrderSlots, type SlotKind } from '../../lib/timeSlots';
 
 export interface TimeSlotsChangeDetail {
@@ -26,9 +27,9 @@ interface InitialSlots {
 	return: string;
 }
 
-// A visually hidden radio plus this chip as its visible face (peer-*).
-const chipClasses =
-	'tabular inline-flex min-h-10 min-w-[4.5rem] cursor-pointer items-center justify-center rounded-lg border border-border-strong px-3 text-sm font-medium text-text transition-colors duration-150 hover:border-border-interactive hover:bg-bg-subtle peer-checked:border-selected peer-checked:bg-selected peer-checked:text-on-selected peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus-ring peer-disabled:cursor-not-allowed peer-disabled:border-border peer-disabled:text-disabled-text peer-disabled:hover:bg-transparent motion-reduce:transition-none';
+// A visually hidden radio plus a shared pill chip (chipBaseClasses) as its
+// visible face; only the selected/focus/disabled states (peer-*) are added.
+const chipClasses = `${chipBaseClasses} tabular cursor-pointer justify-center border-border-strong text-text hover:border-border-interactive hover:bg-bg-subtle peer-checked:border-selected peer-checked:bg-selected peer-checked:text-on-selected peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus-ring peer-disabled:cursor-not-allowed peer-disabled:border-border peer-disabled:text-disabled-text peer-disabled:hover:bg-transparent motion-reduce:transition-none`;
 
 let pickerCount = 0;
 

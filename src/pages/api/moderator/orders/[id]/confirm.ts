@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { confirmRetrieval, getOrderDetail } from '../../../../../lib/moderatorOrders';
 import { parseIdParam, requireModerator } from '../../../../../lib/http';
+import { checkCounts, mismatchQuery } from '../../../../../lib/blindCount';
 
 export const POST: APIRoute = async ({ params, request, locals, redirect }) => {
 	const forbidden = requireModerator(locals);
@@ -13,11 +14,7 @@ export const POST: APIRoute = async ({ params, request, locals, redirect }) => {
 
 	const form = await request.formData();
 
-	// Target quantities come from the DB, never from the submitted form —
-	// the count page no longer round-trips them, and trusting a client-sent
-	// target would let a POST invent its own pass/fail criteria (or skip a
-	// line's qty_<id> field entirely) and confirm the order regardless of
-	// what was actually counted.
+	// Targets come from the DB, never the form — see src/lib/blindCount.ts.
 	const order = await getOrderDetail(orderId);
 	if (!order) {
 		return new Response('Order is not acceptable for retrieval', { status: 409 });
@@ -32,32 +29,17 @@ export const POST: APIRoute = async ({ params, request, locals, redirect }) => {
 		return redirect(hub, 303);
 	}
 
-	// Whether every line's submitted count matches its target is decided
-	// here, iterating the order's own full item list (not whatever ids the
-	// form happened to include) — confirmRetrieval's own per-line bounds
-	// check (0 <= quantity <= requestedQuantity) is defense-in-depth against
-	// a stale/tampered POST, not where matching itself is normally decided.
-	let allMatch = true;
-	const redirectParams = new URLSearchParams();
-	const retrieved: { orderItemId: number; quantity: number }[] = [];
-	for (const item of order.items) {
-		const target = item.requestedQuantity;
-		const qtyRaw = form.get(`qty_${item.orderItemId}`);
-		const qty = qtyRaw === null ? NaN : Number(qtyRaw);
-		if (!Number.isFinite(qty) || qty !== target) {
-			allMatch = false;
-		}
-		redirectParams.set(`target_${item.orderItemId}`, String(target));
-		redirectParams.set(`entered_${item.orderItemId}`, String(Number.isFinite(qty) ? qty : 0));
-		retrieved.push({ orderItemId: item.orderItemId, quantity: Number.isFinite(qty) ? qty : 0 });
-	}
-
+	// confirmRetrieval's own per-line bounds check is defense in depth against
+	// a stale/tampered POST, not where matching is normally decided.
+	const { allMatch, counted } = checkCounts(
+		order.items.map((item) => ({ orderItemId: item.orderItemId, target: item.requestedQuantity })),
+		form,
+	);
 	if (!allMatch) {
-		redirectParams.set('mismatch', '1');
-		return redirect(`/moderator/retrieve/${orderId}/count?${redirectParams.toString()}`, 303);
+		return redirect(`/moderator/retrieve/${orderId}/count?${mismatchQuery(counted)}`, 303);
 	}
 
-	const result = await confirmRetrieval(orderId, locals.user!.id, retrieved);
+	const result = await confirmRetrieval(orderId, locals.user!.id, counted);
 	if (!result.ok) {
 		// not_acceptable: the order left 'scheduled' between the check above and
 		// the write (member cancelled, another moderator confirmed) — the hub

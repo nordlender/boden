@@ -14,7 +14,7 @@
 //   in the inventory (harnesses, helmets, …).
 //
 // Item names (and slugs) are short internal handles — `dragon1`,
-// `harness_s`, `belaykit_rama` — since an item's name is admin-only
+// `aether_purple`, `harness_s`, `belaykit_rama` — since an item's name is admin-only
 // (customers see the product title and the item's attribute values).
 //
 // Not wired into astro dev/build/preview. Run manually after
@@ -31,6 +31,7 @@ import Database from 'better-sqlite3';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { colourKey, withColour } from './lib/item-names.mjs';
 import { formatErrors, insertUnits, parseUnitsCsv } from './lib/unit-import.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
@@ -73,51 +74,65 @@ function sizedItems(prefix, sizes, { sizeLabel = (s) => `#${s}`, image } = {}) {
   });
 }
 
-// Carabiners: one product per model, each a single item. Where the model
-// isn't known, one per brand and gate type ("Black Diamond Snapgate").
-// [product slug, title, item, gate, photo in public/product/ or null]
+// The photo of a product in one colour, if public/product/ has one
+// (`dmm-aether-purple.webp`).
+function colourPhoto(productSlug, colour) {
+  const file = `${productSlug}-${colourKey(colour).replaceAll('_', '-')}.webp`;
+  return existsSync(path.join(rootDir, 'public', 'product', file)) ? `/product/${file}` : null;
+}
+
+// Carabiners: one product per model, with an item per colour the club has
+// (`aether_purple`). Where the model isn't known, one product per brand and
+// gate type ("Black Diamond Snapgate"). An empty colour is a unit whose
+// colour wasn't recorded: its item has no Colour value.
+// [product slug, title, item, gate, photo in public/product/ or null, colours]
 const GATES = {
   wire: ['Wiregate', 'Non-locking wiregate carabiner for quickdraws, racking and extending placements.'],
   snap: ['Snapgate', 'Non-locking solid-gate carabiner for racking and extending placements.'],
   screw: ['Screw lock (HMS)', 'Pear-shaped screw-lock carabiner for belaying, anchors and Munter hitches.'],
 };
 const carabiners = [
-  ['dmm-aether', 'DMM Aether', 'aether', 'wire', 'dmm-aether-blue'],
-  ['dmm-perfecto', 'DMM PerfectO', 'perfecto', 'snap', 'dmm-perfecto-matt-grey'],
-  ['bd-litewire', 'Black Diamond LiteWire', 'litewire', 'wire', 'bd-litewire-silver'],
-  ['bd-hotwire', 'Black Diamond HotWire', 'hotwire', 'wire', 'bd-hotwire-black'],
-  ['bd-oval', 'Black Diamond Oval Keylock', 'bd_oval', 'snap', null],
-  ['camp-orbit-wire', 'CAMP Orbit Wire', 'orbitwire', 'wire', null],
-  ['edelrid-mission-wire', 'Edelrid Mission Wire', 'missionwire', 'wire', null],
-  ['edelrid-pure-wire', 'Edelrid Pure Wire', 'purewire', 'wire', 'edelrid-pure-wire-silver'],
-  ['faders-plus', 'Faders Faders-Plus', 'fadersplus', 'snap', null],
-  ['grivel-b', 'Grivel B', 'grivel_b', 'snap', null],
-  ['ocun-kestrel', 'Ocún Kestrel', 'kestrel', 'wire', 'ocun-kestrel-6-pack'],
-  ['rock-empire-swift', 'Rock Empire Swift', 'swift', 'wire', 'rock-empire-swift-purple'],
-  ['wild-country-wildwire', 'Wild Country Wildwire', 'wildwire', 'wire', 'wild-country-wildwire'],
-  ['bd-wiregate', 'Black Diamond Wiregate', 'bd_wiregate', 'wire', null],
-  ['bd-snapgate', 'Black Diamond Snapgate', 'bd_snapgate', 'snap', null],
-  ['dmm-snapgate', 'DMM Snapgate', 'dmm_snapgate', 'snap', null],
-  ['mammut-snapgate', 'Mammut Snapgate', 'mammut_snapgate', 'snap', null],
-  ['wild-country-snapgate', 'Wild Country Snapgate', 'wc_snapgate', 'snap', null],
-  ['cassin-wiregate', 'Cassin Wiregate', 'cassin_wiregate', 'wire', null],
-  ['trango-wiregate', 'Trango Wiregate', 'trango_wiregate', 'wire', null],
-  ['metolius-wiregate', 'Metolius Wiregate', 'metolius_wiregate', 'wire', null],
-  ['petzl-attache', 'Petzl Attache', 'attache', 'screw', 'petzl-attache-yellow'],
-  ['rock-empire-hms-magnum', 'Rock Empire HMS Magnum', 'magnum', 'screw', 'rock-empire-hms-magnum-s'],
-  ['rock-empire-hms-smart', 'Rock Empire HMS Smart', 'smart', 'screw', 'rock-empire-hms-smart-s'],
-  ['bd-hms', 'Black Diamond HMS', 'bd_hms', 'screw', null],
-  ['mammut-hms', 'Mammut HMS', 'mammut_hms', 'screw', null],
-  ['ct-hms', 'Climbing Technology HMS', 'ct_hms', 'screw', null],
-].map(([slug, title, item, gate, photo]) => ({
+  ['dmm-aether', 'DMM Aether', 'aether', 'wire', 'dmm-aether-blue', ['Blue', 'Green', 'Purple', 'Red', 'Yellow']],
+  ['dmm-perfecto', 'DMM PerfectO', 'perfecto', 'snap', 'dmm-perfecto-matt-grey', ['Grey']],
+  ['bd-litewire', 'Black Diamond LiteWire', 'litewire', 'wire', 'bd-litewire-silver', ['Black', 'Blue', 'Green', 'Grey', 'Purple', 'Red', 'Silver', 'Yellow']],
+  ['bd-hotwire', 'Black Diamond HotWire', 'hotwire', 'wire', 'bd-hotwire-black', ['Black']],
+  ['bd-oval', 'Black Diamond Oval Keylock', 'bd_oval', 'snap', null, ['Black']],
+  ['camp-orbit-wire', 'CAMP Orbit Wire', 'orbitwire', 'wire', null, ['Silver']],
+  ['edelrid-mission-wire', 'Edelrid Mission Wire', 'missionwire', 'wire', null, ['Lime']],
+  ['edelrid-pure-wire', 'Edelrid Pure Wire', 'purewire', 'wire', 'edelrid-pure-wire-silver', ['Silver']],
+  ['faders-plus', 'Faders Faders-Plus', 'fadersplus', 'snap', null, ['Silver']],
+  ['grivel-b', 'Grivel B', 'grivel_b', 'snap', null, ['Black/Gold']],
+  ['ocun-kestrel', 'Ocún Kestrel', 'kestrel', 'wire', 'ocun-kestrel-6-pack', ['Blue', 'Gold', 'Lime', 'Red', 'Yellow']],
+  ['rock-empire-swift', 'Rock Empire Swift', 'swift', 'wire', 'rock-empire-swift-purple', ['Blue', 'Lime', 'Purple']],
+  ['wild-country-wildwire', 'Wild Country Wildwire', 'wildwire', 'wire', 'wild-country-wildwire', ['Red', 'Silver']],
+  ['bd-wiregate', 'Black Diamond Wiregate', 'bd_wiregate', 'wire', null, ['Black', 'Orange']],
+  ['bd-snapgate', 'Black Diamond Snapgate', 'bd_snapgate', 'snap', null, ['Blue', 'Gold', 'Gold/Grey', 'Gold/Silver']],
+  ['dmm-snapgate', 'DMM Snapgate', 'dmm_snapgate', 'snap', null, ['', 'Silver/Blue']],
+  ['mammut-snapgate', 'Mammut Snapgate', 'mammut_snapgate', 'snap', null, ['Green', 'Silver']],
+  ['wild-country-snapgate', 'Wild Country Snapgate', 'wc_snapgate', 'snap', null, ['Silver/Blue']],
+  ['cassin-wiregate', 'Cassin Wiregate', 'cassin_wiregate', 'wire', null, ['Silver']],
+  ['trango-wiregate', 'Trango Wiregate', 'trango_wiregate', 'wire', null, ['Silver']],
+  ['metolius-wiregate', 'Metolius Wiregate', 'metolius_wiregate', 'wire', null, ['Red']],
+  ['petzl-attache', 'Petzl Attache', 'attache', 'screw', 'petzl-attache-yellow', ['Gold']],
+  ['rock-empire-hms-magnum', 'Rock Empire HMS Magnum', 'magnum', 'screw', 'rock-empire-hms-magnum-s', ['Lime/Silver']],
+  ['rock-empire-hms-smart', 'Rock Empire HMS Smart', 'smart', 'screw', 'rock-empire-hms-smart-s', ['Lime/Grey']],
+  ['bd-hms', 'Black Diamond HMS', 'bd_hms', 'screw', null, ['Gold']],
+  ['mammut-hms', 'Mammut HMS', 'mammut_hms', 'screw', null, ['Silver/Red']],
+  ['ct-hms', 'Climbing Technology HMS', 'ct_hms', 'screw', null, ['Silver']],
+].map(([slug, title, item, gate, photo, colours]) => ({
   slug,
   title,
   description: GATES[gate][1],
   categorySlug: 'protection',
   subcategorySlug: 'carabiners',
   thumbnailImageUrl: photo && `/product/${photo}.webp`,
-  attributeKeys: ['Gate'],
-  items: [{ slug: item, values: { Gate: GATES[gate][0] } }],
+  attributeKeys: ['Gate', 'Colour'],
+  variantKey: 'Colour',
+  items: colours.map((colour) => ({
+    slug: withColour(item, colour),
+    imageUrl: colour ? colourPhoto(slug, colour) : null,
+    values: colour ? { Gate: GATES[gate][0], Colour: colour } : { Gate: GATES[gate][0] },
+  })),
 }));
 
 // `variantKey`: the attribute a shopper picks between on the product page
@@ -331,7 +346,10 @@ const products = [
       ['11', 'Purple'],
       ['12', 'Purple'],
       ['13', 'Red'],
-    ]),
+    ]).concat(
+      // One #12 in the inventory is green: another colour is another item.
+      { slug: 'stopper12_green', imageUrl: null, values: { Size: '#12', Colour: 'Green' } },
+    ),
   },
   {
     slug: 'dmm-wallnut',
@@ -406,8 +424,8 @@ const products = [
     categorySlug: 'protection',
     subcategorySlug: 'nuts',
     thumbnailImageUrl: '/product/rock-empire-nut-tool.webp',
-    attributeKeys: ['Type'],
-    items: [{ slug: 'nuttool', values: { Type: 'Nut key' } }],
+    attributeKeys: ['Type', 'Colour'],
+    items: [{ slug: 'nuttool', values: { Type: 'Nut key', Colour: 'Black' } }],
   },
   {
     slug: 'dogbone',
@@ -416,12 +434,17 @@ const products = [
     categorySlug: 'protection',
     subcategorySlug: 'slings',
     thumbnailImageUrl: '/product/dmm-vari-width-dogbone-12cm.webp',
-    attributeKeys: ['Length'],
-    variantKey: 'Length',
-    items: ['12', '18'].map((cm) => ({
-      slug: `dogbone_${cm}`,
+    // An item per length and colour: `dogbone_12_grey`.
+    attributeKeys: ['Length', 'Colour'],
+    items: [
+      ['12', 'Black/Orange'],
+      ['12', 'Grey'],
+      ['12', 'White/Black'],
+      ['18', 'Grey'],
+    ].map(([cm, colour]) => ({
+      slug: withColour(`dogbone_${cm}`, colour),
       imageUrl: `/product/dmm-vari-width-dogbone-${cm}cm.webp`,
-      values: { Length: `${cm} cm` },
+      values: { Length: `${cm} cm`, Colour: colour },
     })),
   },
   {
@@ -431,9 +454,17 @@ const products = [
     categorySlug: 'protection',
     subcategorySlug: 'slings',
     thumbnailImageUrl: '/product/rock-empire-open-sling.webp',
-    attributeKeys: ['Length'],
-    variantKey: 'Length',
-    items: ['60', '120', '240', '400'].map((cm) => ({ slug: `sling_${cm}`, values: { Length: `${cm} cm` } })),
+    // An item per length and colour: `sling_60_white_red`.
+    attributeKeys: ['Length', 'Colour'],
+    items: [
+      ['60', 'White/Blue'],
+      ['60', 'White/Orange'],
+      ['60', 'White/Red'],
+      ['120', 'White/Red'],
+      ['240', 'White/Orange'],
+      ['240', 'White/Red'],
+      ['400', 'White/Blue'],
+    ].map(([cm, colour]) => ({ slug: withColour(`sling_${cm}`, colour), values: { Length: `${cm} cm`, Colour: colour } })),
   },
   {
     slug: 'ice-axe',

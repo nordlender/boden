@@ -12,17 +12,20 @@
 //   normalises colours, markings and sizes;
 // - turns "TOH, 25.04.24" check-up/service cells (YY.MM.DD) into
 //   "2025-04-24 TOH";
-// - keeps a unit's colour as an opt only where the item doesn't already say
-//   it: always for carabiners/slings/dogbones (one item, many colours), and
-//   for a cam or nut whose colour differs from the rest of its item.
+// - makes colour part of the item, never a unit opt (an opt is only for a
+//   unit that differs from its item's spec): carabiners, slings and
+//   dogbones get an item per colour (`aether_purple`, `sling_60_white_red`);
+//   a cam or nut's colour comes with its size, so the majority colour of a
+//   size is that item's and a unit in another colour gets its own item
+//   (`stopper12_green`).
 //
-// Prints the colour each cam/nut item ended up with (the majority of its
-// units), for the catalog's Colour attribute.
+// Prints every item with its unit count and colour, for the catalog.
 //
 // Usage: node scripts/convert-gear-inventory.mjs <inventory.csv> <out.csv>
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { parseCsvRecords, stringifyCsv } from './lib/csv.mjs';
+import { withColour } from './lib/item-names.mjs';
 import { UNIT_CSV_COLUMNS } from './lib/unit-import.mjs';
 
 const [inFile, outFile] = process.argv.slice(2);
@@ -115,9 +118,10 @@ function normEvent(cell, line) {
   return `20${m[2]}-${m[3]}-${m[4]} ${m[1].trim()}`;
 }
 
-// Items whose colour is an item attribute (each size has its own colour);
-// for every other item, colour is per unit.
-const COLOURED_TYPES = new Set(['Cam', 'Cam, offset', 'Nut', 'Hex']);
+// Types whose colour comes with the size (each size has its own colour).
+const SIZE_COLOURED_TYPES = new Set(['Cam', 'Cam, offset', 'Nut', 'Hex']);
+// Types that come in several colours of the same size: an item per colour.
+const COLOUR_ITEM_TYPES = new Set(['Wiregate', 'Snapgate', 'HMS Locker', 'Dogbone', 'Dyneema sling']);
 
 function itemFor({ brand, model, type, size }, line) {
   const fail = () => {
@@ -202,10 +206,11 @@ const units = records.map((r) => {
   };
 });
 
-// Majority colour per coloured item; outliers keep theirs as an opt.
+// Majority colour per sized item; a unit in another colour gets an item of
+// its own.
 const itemColours = new Map();
 for (const u of units) {
-  if (!COLOURED_TYPES.has(u.type) || !u.colour) continue;
+  if (!SIZE_COLOURED_TYPES.has(u.type) || !u.colour) continue;
   const counts = itemColours.get(u.unit.item) ?? new Map();
   counts.set(u.colour, (counts.get(u.colour) ?? 0) + 1);
   itemColours.set(u.unit.item, counts);
@@ -213,7 +218,10 @@ for (const u of units) {
 const majority = new Map([...itemColours].map(([item, counts]) => [item, [...counts].sort((a, b) => b[1] - a[1])[0][0]]));
 
 for (const u of units) {
-  if (u.colour && majority.get(u.unit.item) !== u.colour) u.unit.opts = { colour: u.colour, ...u.unit.opts };
+  const sizeColour = majority.get(u.unit.item);
+  if (COLOUR_ITEM_TYPES.has(u.type) || (sizeColour && u.colour && u.colour !== sizeColour)) {
+    u.unit.item = withColour(u.unit.item, u.colour);
+  }
   u.unit.opts = Object.entries(u.unit.opts)
     .map(([k, v]) => `${k}: ${v}`)
     .join(' | ');
@@ -222,10 +230,12 @@ for (const u of units) {
 writeFileSync(outFile, stringifyCsv(UNIT_CSV_COLUMNS, units.map((u) => u.unit)));
 
 const perItem = new Map();
-for (const u of units) perItem.set(u.unit.item, (perItem.get(u.unit.item) ?? 0) + 1);
+for (const u of units) {
+  const entry = perItem.get(u.unit.item) ?? { n: 0, colour: majority.get(u.unit.item) ?? u.colour };
+  entry.n += 1;
+  perItem.set(u.unit.item, entry);
+}
 console.log(`Wrote ${units.length} units across ${perItem.size} items to ${outFile}.\n`);
-for (const [item, n] of [...perItem].sort()) {
-  const colour = majority.get(item);
-  const outliers = itemColours.get(item)?.size > 1 ? `  (outliers: ${[...itemColours.get(item).keys()].filter((c) => c !== colour).join(', ')})` : '';
-  console.log(`${item.padEnd(18)} ${String(n).padStart(3)}  ${colour ?? ''}${outliers}`);
+for (const [item, { n, colour }] of [...perItem].sort()) {
+  console.log(`${item.padEnd(26)} ${String(n).padStart(3)}  ${colour ?? ''}`);
 }

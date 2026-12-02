@@ -17,7 +17,7 @@ so a typo in a header doesn't silently drop data.
 
 | Column          | What goes in it                                                                                       | Example                                    |
 | --------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| `item`          | The item's name (= its slug) — must already exist in the catalog.                                    | `dragon1`, `kestrel`, `belaykit_rama`      |
+| `item`          | The item's name (= its slug) — must already exist in the catalog.                                    | `dragon1`, `kestrel_lime`, `belaykit_rama` |
 | `brand`         | Manufacturer.                                                                                         | `Black Diamond`                            |
 | `model`         | Model name, without the type or size the item already says.                                          | `Camalot C4`                               |
 | `serial_number` | Serial or batch number as printed on the unit. Kept as text, so leading zeros survive.               | `0321 4031`                                |
@@ -25,7 +25,7 @@ so a typo in a header doesn't silently drop data.
 | `manufactured`  | `YYYY-MM-DD`, `YYYY-MM` or `YYYY`. A partial date is stored as the first day of that month/year.     | `2021`                                     |
 | `purchased`     | Same as `manufactured`.                                                                               | `2025-03`                                  |
 | `status`        | `active` (default when empty), `out_of_service` or `retired`. The unit's status **now**.             | `active`                                   |
-| `opts`          | Extra per-unit facts the item doesn't cover, as `key: value` entries separated by `\|`.               | `colour: Purple \| length: 58 m`           |
+| `opts`          | Where this unit departs from its item's spec, as `key: value` entries separated by `\|`.              | `length: 58 m`                             |
 | `checked`       | Check-ups, as `YYYY-MM-DD INITIALS` entries separated by `\|`. Initials are optional.                 | `2025-04-24 TOH \| 2025-10-01 ABC`         |
 | `serviced`      | Services, same shape as `checked`.                                                                    | `2025-04-29 TOH`                           |
 | `notes`         | Free-text notes, as `YYYY-MM-DD AUTHOR: text` entries separated by `\|`. The author is optional.      | `2025-06-15 TOH: Cut to 58 m, ends sealed` |
@@ -35,20 +35,33 @@ already happened (same rule as the admin UI).
 
 ### Which item?
 
-An item is one rentable permutation (see `AGENTS.md`), so the `item` column is
-decided by what a member rents. Cams and nuts are an item per model and size
-(`camalot075` = Camalot C4 #0.75); carabiners an item per model (`aether`,
-`kestrel`), or per brand and gate type when the model isn't known
-(`bd_snapgate`); slings and dogbones an item per length, whatever the brand
-(`sling_60`). Brand and model always go on the unit too. Item names are short
-lowercase handles: model plus size with the dot dropped, with `_` between
-other parts (`volta_70`, `sling_120`, `belaykit_rama`). A kit is one
-item whose parts are its units: `belaykit_rama` has a Rama unit and a Bora GP
-Screw unit.
+An item is one rentable permutation of its product's options (see
+`AGENTS.md`), so every option a unit can differ in, colour included, makes a
+different item: a purple and a yellow DMM Aether are two items
+(`aether_purple`, `aether_yellow`) under the one Aether product.
 
-Use `opts` only for what varies between units of the same item: a carabiner's
-colour, a rope cut shorter than its item says. Don't repeat the item's own
-attributes (a `dragon1` is purple, no need to say so per unit).
+- Cams and nuts: an item per model and size (`camalot075` = Camalot C4 #0.75).
+  The size decides the colour, so the name doesn't repeat it; a unit in
+  another colour than its size's is an item of its own (`stopper12_green`).
+- Carabiners: an item per model and colour (`kestrel_lime`), or per brand,
+  gate type and colour when the model isn't known (`bd_snapgate_gold`). A
+  unit whose colour wasn't recorded goes in an item without one
+  (`dmm_snapgate`).
+- Slings and dogbones: an item per length and colour, whatever the brand
+  (`sling_60_white_red`).
+- A kit is one item whose parts are its units: `belaykit_rama` has a Rama
+  unit and a Bora GP Screw unit.
+
+Brand and model always go on the unit too. Item names are short lowercase
+handles: model plus size with the dot dropped, then the colour, with `_`
+between parts (`volta_70`, `sling_120_white_red`, `belaykit_rama`; a two-tone
+`White/Red` becomes `white_red`).
+
+`opts` is only for a unit that is no longer what its item says, such as a
+rope cut shorter than its item's length (`length: 65 m` on a `volta_70`). It
+never holds an option the product varies in (colour, size, length as sold):
+a unit that differs there belongs to another item. Don't repeat the item's
+own attributes either.
 
 ## What the history becomes
 

@@ -34,13 +34,35 @@ const id = 'attribute-matrix';
 const cellsForm = `${id}-cells`;
 const variantForm = `${id}-variant`;
 const variant = keys.find((key) => key.isVariant);
+
+// Variant values two items share, so the "<Variant> repeats" issue points
+// at its cells. Same rule as productReadiness: trimmed, exact match.
+const variantCounts = new Map<string, number>();
+if (variant) {
+	for (const item of items) {
+		const value = attributeValue(item, variant.name);
+		if (value) variantCounts.set(value, (variantCounts.get(value) ?? 0) + 1);
+	}
+}
+const repeatHintId = `${id}-repeat-hint`;
+// The sticky Item column's edge once the grid has scrolled under it.
+const edgeShadow = 'transition-shadow group-data-scrolled/scroll:shadow-[8px_0_12px_-8px_var(--ui-shadow)]';
+
+// Each value column is as wide as its longest value or name (the column
+// head's "Make variant" pill sets the floor), so a narrow template fits the
+// pane instead of every column claiming the same fixed width.
+const columnWidth = (key: ReadinessKey) => {
+	const chars = Math.max(10, key.name.length, ...items.map((item) => attributeValue(item, key.name).length)) + 1;
+	return `width: calc(${chars}ch + 1.25rem + 2px)`;
+};
 ---
 <section id="attributes" class:list={[cardClasses, 'scroll-mt-6 overflow-hidden']} aria-labelledby={`${id}-title`} data-attribute-matrix>
 	<header class="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border px-card py-4">
 		<h3 id={`${id}-title`} class={sectionTitleClasses}>Attributes</h3>
 		<p class:list={[hintClasses, 'sm:ml-auto']}>
-			{variant ? <>Members choose by <strong class="font-semibold text-selected-text">{variant.name}</strong>.</> : 'Pick the column members choose by: Make variant.'}
+			{variant ? <>Members choose by <strong class="font-semibold text-selected-text">{variant.name}</strong>.</> : 'No variant yet. Press Make variant on the column members pick by.'}
 		</p>
+		{variant && <span id={repeatHintId} class="sr-only">Another item has the same {variant.name}.</span>}
 	</header>
 
 	<form id={cellsForm} method="post" action={`/api/products/${productId}/attributes`} hidden>
@@ -50,15 +72,19 @@ const variant = keys.find((key) => key.isVariant);
 		<input type="hidden" name="redirectTo" value={`${redirectTo}#attributes`} />
 	</form>
 
-	<div class="overflow-x-auto">
-		<table class="w-full border-collapse text-sm">
+	{/* data-scrolled / data-more are set by the script when the grid is wider
+	    than the card: the sticky Item column casts an edge shadow once the
+	    grid has scrolled, and a fade on the right says there is more. */}
+	<div class="group/scroll relative" data-scroll-edges>
+	<div class="overflow-x-auto" data-scroller>
+		<table class="min-w-full border-collapse text-sm">
 			<thead>
 				<tr class="border-b border-border bg-bg-subtle text-left">
-					<th scope="col" class="sticky left-0 z-10 min-w-52 bg-bg-subtle px-card py-3 text-xs font-medium text-text-muted">
+					<th scope="col" class={`sticky left-0 z-10 min-w-40 max-w-52 bg-bg-subtle px-card py-3 text-xs font-medium text-text-muted ${edgeShadow}`}>
 						Item
 					</th>
 					{keys.map((key) => (
-						<th scope="col" class:list={['min-w-36 px-3 py-3 align-bottom', key.isVariant && 'bg-selected-subtle']}>
+						<th scope="col" class:list={['px-3 py-3 align-bottom whitespace-nowrap', key.isVariant && 'bg-selected-subtle']}>
 							<span class="flex flex-col items-start gap-1.5">
 								<span class="text-sm font-semibold text-text">{key.name}</span>
 								<button
@@ -81,16 +107,19 @@ const variant = keys.find((key) => key.isVariant);
 							</span>
 						</th>
 					))}
+					<th aria-hidden="true" class="w-full p-0"></th>
 				</tr>
 			</thead>
 			<tbody>
 				{items.map((item) => (
 					<tr class="border-b border-border last:border-0">
-						<th scope="row" class="sticky left-0 z-10 bg-surface px-card py-2.5 text-left font-normal">
+						<th scope="row" class={`sticky left-0 z-10 min-w-40 max-w-52 bg-surface px-card py-2.5 text-left font-normal ${edgeShadow}`}>
 							<span class="flex items-center gap-3">
 								<Thumbnail src={item.imageUrl} alt="" size={32} />
 								<span class="flex min-w-0 flex-col">
-									<span class="truncate font-medium text-text">{item.name}</span>
+									{/* Wraps rather than truncates: the end of an item's name
+									    (its colour, its size) is what tells the rows apart. */}
+									<span class="font-medium text-pretty break-words text-text">{item.name}</span>
 									<span class="text-xs tabular-nums text-text-muted">
 										#{item.id}
 										<span aria-hidden="true"> · </span>
@@ -103,6 +132,7 @@ const variant = keys.find((key) => key.isVariant);
 						</th>
 						{keys.map((key) => {
 							const value = attributeValue(item, key.name);
+							const repeated = key.isVariant && value !== '' && (variantCounts.get(value) ?? 0) > 1;
 							return (
 								<td class:list={['px-3 py-2.5', key.isVariant && 'bg-selected-subtle']}>
 									<input type="hidden" name="itemId[]" value={item.id} form={cellsForm} />
@@ -116,11 +146,16 @@ const variant = keys.find((key) => key.isVariant);
 										aria-label={`${key.name} for ${item.name}`}
 										data-original={value}
 										data-cell
-										class:list={['w-full', inputSmClasses, 'placeholder:text-warning-text', !value && 'border-warning-border']}
+										data-variant-cell={key.isVariant ? '' : undefined}
+										aria-invalid={repeated ? 'true' : undefined}
+										aria-describedby={repeated ? repeatHintId : undefined}
+										style={columnWidth(key)}
+										class:list={[inputSmClasses, 'tabular-nums placeholder:text-warning-text', (!value || repeated) && 'border-warning-border']}
 									/>
 								</td>
 							);
 						})}
+						<td aria-hidden="true" class="p-0"></td>
 					</tr>
 				))}
 			</tbody>
@@ -130,6 +165,8 @@ const variant = keys.find((key) => key.isVariant);
 				No attribute keys yet. Add the ones that tell its items apart, like Size or Color.
 			</p>
 		)}
+	</div>
+	<div aria-hidden="true" class="pointer-events-none absolute inset-y-0 right-0 w-10 bg-linear-to-l from-surface to-transparent opacity-0 transition-opacity group-data-more/scroll:opacity-100"></div>
 	</div>
 
 	<footer class="flex flex-wrap items-center gap-controls border-t border-border bg-bg-subtle px-card py-3">
@@ -150,6 +187,23 @@ const variant = keys.find((key) => key.isVariant);
 <script>
 	document.querySelectorAll<HTMLElement>('[data-attribute-matrix]').forEach((matrix) => {
 		const cells = [...matrix.querySelectorAll<HTMLInputElement>('[data-cell]')];
+		const variantCells = cells.filter((cell) => cell.hasAttribute('data-variant-cell'));
+		const repeatHint = matrix.querySelector<HTMLElement>('[id$="-repeat-hint"]');
+
+		// Scroll edges: runs even when there is nothing to save.
+		const edges = matrix.querySelector<HTMLElement>('[data-scroll-edges]');
+		const scroller = matrix.querySelector<HTMLElement>('[data-scroller]');
+		if (edges && scroller) {
+			const updateEdges = () => {
+				const max = scroller.scrollWidth - scroller.clientWidth;
+				edges.toggleAttribute('data-scrolled', scroller.scrollLeft > 1);
+				edges.toggleAttribute('data-more', scroller.scrollLeft < max - 1);
+			};
+			scroller.addEventListener('scroll', updateEdges, { passive: true });
+			new ResizeObserver(updateEdges).observe(scroller);
+			updateEdges();
+		}
+
 		const save = matrix.querySelector<HTMLButtonElement>('[data-cells-save]');
 		const status = matrix.querySelector<HTMLElement>('[data-dirty-status]');
 		const form = save?.form;
@@ -162,7 +216,25 @@ const variant = keys.find((key) => key.isVariant);
 			const count = changed().length;
 			save!.disabled = count === 0;
 			if (status) status.textContent = count === 0 ? '' : `${count} unsaved ${count === 1 ? 'change' : 'changes'}`;
-			cells.forEach((cell) => cell.classList.toggle('border-warning-border', cell.value.trim() === ''));
+			// Flag blank cells and variant values another item shares, the same
+			// rule the "<Variant> repeats" issue uses.
+			const counts = new Map<string, number>();
+			variantCells.forEach((cell) => {
+				const value = cell.value.trim();
+				if (value) counts.set(value, (counts.get(value) ?? 0) + 1);
+			});
+			cells.forEach((cell) => {
+				const value = cell.value.trim();
+				const repeated = variantCells.includes(cell) && value !== '' && (counts.get(value) ?? 0) > 1;
+				cell.classList.toggle('border-warning-border', value === '' || repeated);
+				if (repeated) {
+					cell.setAttribute('aria-invalid', 'true');
+					if (repeatHint) cell.setAttribute('aria-describedby', repeatHint.id);
+				} else {
+					cell.removeAttribute('aria-invalid');
+					cell.removeAttribute('aria-describedby');
+				}
+			});
 		}
 
 		matrix.addEventListener('input', (event) => {

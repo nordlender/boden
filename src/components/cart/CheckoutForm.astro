@@ -1,6 +1,7 @@
 ---
 import Callout from '../ui/Callout.astro';
 import CartNextButton from './CartNextButton.astro';
+import PhoneInput from '../ui/PhoneInput.astro';
 import type { CartSnapshot } from '../../lib/cartEntries';
 import { fieldClasses, formClasses, inputClasses, labelClasses, readonlyInputClasses, textareaClasses } from '../../lib/form-styles';
 
@@ -44,10 +45,7 @@ const labelClass = `${fieldClasses} ${labelClasses}`;
 		Email
 		<input type="email" name="email" value={email ?? ''} required class:list={['w-full', inputClasses]} />
 	</label>
-	<label class={labelClass}>
-		Mobile
-		<input type="tel" name="mobile" value={mobile ?? ''} class:list={['w-full', inputClasses]} />
-	</label>
+	<PhoneInput label="Mobile" name="mobile" value={mobile} />
 	<div class="grid grid-cols-2 gap-stack">
 		<label class={labelClass}>
 			Unpaid fee?

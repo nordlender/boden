@@ -11,6 +11,7 @@ import { isValidDateRange } from '../../lib/reservation';
 import { getPickupWindowsForDate } from '../../lib/pickupDays';
 import { formatPickupWindow } from '../../lib/pickupWindowFormat';
 import { formatDateDisplay } from '../../lib/dates';
+import { formatMobile, parseMobile } from '../../lib/phone';
 
 // Gated by src/middleware/prefixes.ts (/reservation) — member-only. Only
 // reachable via the reservation form's POST: this page is a read-only
@@ -47,7 +48,13 @@ if (form.get('disclaimerAccepted') !== 'on') {
 }
 
 const text = (name: string) => form.get(name)?.toString().trim() ?? '';
-const contact = { name: text('name'), email: text('email'), mobile: text('mobile') };
+// The typed number + the picker's country (PhoneInput.astro), as E.164 from
+// here on — /api/orders/create re-checks what it's forwarded.
+const mobile = parseMobile(text('mobile'), text('mobileCountry'));
+if (!mobile.ok) {
+	return Astro.redirect('/reservation?error=invalid_mobile');
+}
+const contact = { name: text('name'), email: text('email'), mobile: mobile.e164 ?? '' };
 const note = text('note');
 const pickupWindows = await getPickupWindowsForDate(fromDate);
 
@@ -67,7 +74,7 @@ const hiddenFields: Record<string, string> = {
 const details = [
 	{ label: 'Name', value: contact.name },
 	{ label: 'Email', value: contact.email },
-	{ label: 'Mobile', value: contact.mobile },
+	{ label: 'Mobile', value: mobile.e164 ? formatMobile(mobile.e164) : '' },
 	{ label: 'Note', value: note },
 ].filter((detail) => detail.value !== '');
 ---

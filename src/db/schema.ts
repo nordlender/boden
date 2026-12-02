@@ -326,6 +326,7 @@ export const orders = sqliteTable('orders', {
   // they exist for future admin/moderator visibility only.
   contactName: text('contact_name').notNull().default(''),
   contactEmail: text('contact_email').notNull().default(''),
+  // E.164 ("+4791234567"), normalised by src/lib/phone.ts's parseMobile.
   contactMobile: text('contact_mobile'),
   // Snapshot of bloc's fee/membership status at submission time (see
   // docs/moderator-review.md) — not re-fetched live from bloc at review time.

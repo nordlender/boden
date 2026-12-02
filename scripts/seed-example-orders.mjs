@@ -241,7 +241,7 @@ function seedOrder(order) {
     note: order.note,
     contactName: user.name,
     contactEmail: user.email,
-    contactMobile: '+47 400 00 000',
+    contactMobile: '+4740000000',
     confirmedBy: handedOut ? MODERATOR_ID : null,
     returnedBy: returned ? MODERATOR_ID : null,
     createdAt,

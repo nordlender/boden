@@ -14,10 +14,10 @@ function fakeCookies(initial: Record<string, string> = {}) {
 }
 
 describe('order notice cookie', () => {
-	it('round-trips once, then is gone', () => {
+	it.each(['deleted', 'cancelled'] as const)('round-trips a %s notice once, then is gone', (kind) => {
 		const cookies = fakeCookies();
-		setOrderNotice(cookies, 'cancelled', '23ABM');
-		expect(takeOrderNotice(cookies)).toEqual({ kind: 'cancelled', orderCode: '23ABM' });
+		setOrderNotice(cookies, kind, '23ABM');
+		expect(takeOrderNotice(cookies)).toEqual({ kind, orderCode: '23ABM' });
 		expect(takeOrderNotice(cookies)).toBeNull();
 	});
 

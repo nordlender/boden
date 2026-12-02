@@ -219,6 +219,9 @@ describe('confirmRetrieval', () => {
 		const { orderId, orderItemId } = await seedOrder({ itemId: ITEM_ARCHIVED_ID, requestedQuantity: 2, status: 'scheduled', acceptedAt: new Date() });
 		const result = await confirmRetrieval(orderId, 'moderator-1', [{ orderItemId, quantity: 0 }]);
 		expect(result).toEqual({ ok: true });
+		const detail = await getOrderDetail(orderId);
+		expect(detail?.status).toBe('active');
+		expect(detail?.items[0].retrievedQuantity).toBe(0);
 	});
 
 	it('fails with not_acceptable when the order has not been accepted yet', async () => {

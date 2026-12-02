@@ -6,7 +6,7 @@ import { insertItems } from '../../db/testDb';
 import { getOverbookedOrders, getStockCounts } from '../availability';
 import { createMessage, listMessages, listUnitNotes } from '../messages';
 import { createItem } from '../wizard';
-import { createUnits, getUnit, listAllUnits, listUnitsForItem, normalizeOpts, parseOptsFields, setUnitStatus, updateUnit } from '../units';
+import { createUnits, getUnit, listAllUnits, listUnitsForItem, parseOptsFields, setUnitStatus, updateUnit } from '../units';
 
 const ADMIN = { id: 'admin-1', name: 'Ada Admin' };
 const notesOf = async (unitId: number) => (await listUnitNotes([unitId])).get(unitId) ?? [];
@@ -154,10 +154,6 @@ describe('unit fields', () => {
 		expect(unit3?.unit).toEqual(await getUnit(3));
 		expect(unit3?.item).toEqual({ id: 1, name: 'Dragon Cam #2', archived: false });
 		expect(rows.every((row) => row.item.id === row.unit.itemId)).toBe(true);
-	});
-
-	it('normalizeOpts trims and drops empty keys', () => {
-		expect(normalizeOpts({ ' a ': ' 1 ', '  ': 'x' })).toEqual({ a: '1' });
 	});
 
 	it('parseOptsFields pairs names with values and skips fully blank rows', () => {

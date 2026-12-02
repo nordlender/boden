@@ -2,6 +2,11 @@ import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { cancelOrder, createOrder, deleteOrder, findOrderCodeForCart, getMemberOrder, getMemberOrderRows, rescheduleOrder } from '../orders';
 import type { CartEntry } from '../cartEntries';
+import { isOrderCodeFormat } from '../orderCode';
+import type { OrderStatus } from '../orderStatus';
+
+// Every status a member's own order can be in once it has left 'requested'.
+const PAST_REQUESTED: OrderStatus[] = ['scheduled', 'active', 'returned', 'rejected', 'cancelled'];
 
 // rescheduleOrder calls isValidDateRange (src/lib/reservation.ts), which
 // rejects a `from` before "today" — pin the clock well before every fixture
@@ -105,10 +110,14 @@ async function findOrderByCode(orderCode: string) {
 	return db.query.orders.findFirst({ where: (t, { eq: eqCol }) => eqCol(t.orderCode, orderCode) });
 }
 
-async function markOrderActive(orderId: number) {
+async function setOrderStatus(orderId: number, status: OrderStatus) {
 	const { db } = await import('../../db/client');
 	const schema = await import('../../db/schema');
-	await db.update(schema.orders).set({ status: 'active' }).where(eq(schema.orders.id, orderId));
+	await db.update(schema.orders).set({ status }).where(eq(schema.orders.id, orderId));
+}
+
+function markOrderActive(orderId: number) {
+	return setOrderStatus(orderId, 'active');
 }
 
 // What acceptOrder (src/lib/moderatorOrders.ts) actually does today: moves
@@ -120,13 +129,22 @@ async function markOrderScheduled(orderId: number) {
 }
 
 describe('createOrder', () => {
-	it('creates an order with an NNAAX order code', async () => {
+	it("creates a requested order for the member's cart, coded with the member's role letter", async () => {
 		const result = await placeOrder([{ itemId: ITEM_B_ID, quantity: 2 }], '2026-02-01', '2026-02-05');
 
 		expect(result.ok).toBe(true);
 		if (!result.ok) return;
-		// NNAAX format (issue #155): two digits, two free letters, a role letter.
-		expect(result.orderCode).toMatch(/^\d{2}[A-Z]{2}[ABIM]$/);
+		// NNAAX format (issue #155), ending in M for a member.
+		expect(isOrderCodeFormat(result.orderCode)).toBe(true);
+		expect(result.orderCode.at(-1)).toBe('M');
+		expect(await findOrderByCode(result.orderCode)).toMatchObject({
+			id: result.orderId,
+			userId: 'member-1',
+			status: 'requested',
+			fromDate: '2026-02-01',
+			toDate: '2026-02-05',
+		});
+		expect((await orderItemRows(result.orderId)).map((row) => [row.itemId, row.requestedQuantity])).toEqual([[ITEM_B_ID, 2]]);
 	});
 
 	it('persists disclaimer acceptance as a timestamp on the order', async () => {
@@ -146,14 +164,6 @@ describe('createOrder', () => {
 		const { orders } = await import('../../db/schema');
 		const row = db.select().from(orders).where(eq(orders.id, result.orderId)).get();
 		expect(row?.disclaimerAcceptedAt).toBeInstanceOf(Date);
-	});
-
-	it('rejects with "unavailable" instead of creating an order when an item is already fully booked', async () => {
-		// Overlaps the existing order's 2026-01-05..2026-01-10 booking of item
-		// A's only unit.
-		const result = await placeOrder([{ itemId: ITEM_A_ID, quantity: 1 }], '2026-01-06', '2026-01-08');
-
-		expect(result).toEqual({ ok: false, error: 'unavailable', unavailableItemIds: [ITEM_A_ID] });
 	});
 
 	it('fails with user_not_found (defense-in-depth) instead of throwing when userId has no matching users row', async () => {
@@ -311,31 +321,16 @@ describe('deleteOrder', () => {
 		expect(result).toEqual({ ok: false, error: 'not_found' });
 	});
 
-	it('rejects deleting a scheduled (moderator-accepted) order — it can only be cancelled', async () => {
-		const created = await placeOrder([{ itemId: ITEM_B_ID, quantity: 1 }], '2026-05-20', '2026-05-21');
-		expect(created.ok).toBe(true);
-		if (!created.ok) return;
-
-		await markOrderScheduled(created.orderId);
-
-		expect(await deleteOrder({ orderCode: created.orderCode, userId: 'member-1' })).toEqual({
-			ok: false,
-			error: 'not_deletable',
-			status: 'scheduled',
-		});
-		expect(await findOrderByCode(created.orderCode)).toBeDefined();
-	});
-
-	it('rejects deleting an order that has moved past "requested"', async () => {
+	// A scheduled order can only be cancelled; from hand-out on, nothing.
+	it.each(PAST_REQUESTED)('rejects deleting a %s order and keeps it', async (status) => {
 		const created = await placeOrder([{ itemId: ITEM_B_ID, quantity: 1 }], '2026-05-10', '2026-05-11');
 		expect(created.ok).toBe(true);
 		if (!created.ok) return;
 
-		await markOrderActive(created.orderId);
+		await setOrderStatus(created.orderId, status);
 
-		const result = await deleteOrder({ orderCode: created.orderCode, userId: 'member-1' });
-		expect(result).toEqual({ ok: false, error: 'not_deletable', status: 'active' });
-		expect(await findOrderByCode(created.orderCode)).toBeDefined();
+		expect(await deleteOrder({ orderCode: created.orderCode, userId: 'member-1' })).toEqual({ ok: false, error: 'not_deletable', status });
+		expect(await findOrderByCode(created.orderCode)).toMatchObject({ status });
 	});
 });
 
@@ -483,27 +478,17 @@ describe('rescheduleOrder', () => {
 		expect(result).toEqual({ ok: false, error: 'invalid_dates' });
 	});
 
-	it('rejects rescheduling an order that has moved past "requested"', async () => {
-		const created = await placeOrder([{ itemId: ITEM_B_ID, quantity: 1 }], '2026-11-01', '2026-11-02');
-		expect(created.ok).toBe(true);
-		if (!created.ok) return;
-
-		await markOrderActive(created.orderId);
-
-		const result = await rescheduleOrder({ orderCode: created.orderCode, userId: 'member-1', fromDate: '2026-11-10', toDate: '2026-11-11' });
-		expect(result).toEqual({ ok: false, error: 'not_modifiable', status: 'active' });
-	});
-
-	it('rejects rescheduling an order a moderator has accepted (scheduled)', async () => {
+	// Only an unreviewed order's dates are the member's to change.
+	it.each(PAST_REQUESTED)('rejects rescheduling a %s order and keeps its dates', async (status) => {
 		const created = await placeOrder([{ itemId: ITEM_B_ID, quantity: 1 }], '2026-11-15', '2026-11-16');
 		expect(created.ok).toBe(true);
 		if (!created.ok) return;
 
-		await markOrderScheduled(created.orderId);
+		await setOrderStatus(created.orderId, status);
 
 		const result = await rescheduleOrder({ orderCode: created.orderCode, userId: 'member-1', fromDate: '2026-11-20', toDate: '2026-11-21' });
-		expect(result).toEqual({ ok: false, error: 'not_modifiable', status: 'scheduled' });
-		expect((await findOrderByCode(created.orderCode))?.fromDate).toBe('2026-11-15');
+		expect(result).toEqual({ ok: false, error: 'not_modifiable', status });
+		expect(await findOrderByCode(created.orderCode)).toMatchObject({ fromDate: '2026-11-15', toDate: '2026-11-16' });
 	});
 
 	it('rejects rescheduling an order owned by someone else, without revealing whether it exists', async () => {

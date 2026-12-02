@@ -33,6 +33,8 @@ describe('toOrderItemView', () => {
 	it("falls back to the product's thumbnail, then no image", () => {
 		const view = toOrderItemView({ requestedQuantity: 1, item: { name: 'x', imageUrl: null, product, attributeValues: [] } });
 		expect(view.itemImageUrl).toBe('/product.jpg');
+		const bare = { ...product, thumbnailImageUrl: null };
+		expect(toOrderItemView({ requestedQuantity: 1, item: { name: 'x', imageUrl: null, product: bare, attributeValues: [] } }).itemImageUrl).toBeNull();
 	});
 
 	it('falls back to the item name and no link when the item has no product', () => {

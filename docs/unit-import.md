@@ -42,7 +42,7 @@ decided by what a member rents. Cams and nuts are an item per model and size
 (`bd_snapgate`); slings and dogbones an item per length, whatever the brand
 (`sling_60`). Brand and model always go on the unit too. Item names are short
 lowercase handles: model plus size with the dot dropped, with `_` between
-other parts (`harness_s_green`, `sling_120`, `belaykit_rama`). A kit is one
+other parts (`volta_70`, `sling_120`, `belaykit_rama`). A kit is one
 item whose parts are its units: `belaykit_rama` has a Rama unit and a Bora GP
 Screw unit.
 

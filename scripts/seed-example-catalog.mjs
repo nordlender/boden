@@ -7,13 +7,14 @@
 // docs/unit-import.md):
 // - units-inventory.csv — the club's real trad gear inventory, converted
 //   from the gear spreadsheet by scripts/convert-gear-inventory.mjs;
-// - units-belaykits.csv — the real Rama belay kit: the device and its
-//   carabiner, one unit each (serials invented);
+// - units-extra.csv — real gear that isn't in the spreadsheet: the Rama
+//   belay kit (the device and its carabiner, one unit each, serials
+//   invented), the club's ropes, and climbing shoes (one pair per size);
 // - units-examples.csv — invented units for the example items that aren't
-//   in the inventory (ropes, harnesses, helmets, …).
+//   in the inventory (harnesses, helmets, …).
 //
 // Item names (and slugs) are short internal handles — `dragon1`,
-// `harness_s_green`, `belaykit_rama` — since an item's name is admin-only
+// `harness_s`, `belaykit_rama` — since an item's name is admin-only
 // (customers see the product title and the item's attribute values).
 //
 // Not wired into astro dev/build/preview. Run manually after
@@ -36,7 +37,7 @@ const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(scriptDir, '..');
 // Must match drizzle.config.ts's dbCredentials.url.
 const dbPath = path.join(rootDir, 'data', 'rental.db');
-const unitFiles = ['units-inventory.csv', 'units-belaykits.csv', 'units-examples.csv'].map((f) =>
+const unitFiles = ['units-inventory.csv', 'units-extra.csv', 'units-examples.csv'].map((f) =>
   path.join(scriptDir, 'seed-data', f),
 );
 
@@ -50,6 +51,7 @@ const categories = [
   { name: 'Harness', slug: 'harness' },
   { name: 'Protection', slug: 'protection' },
   { name: 'Ice & Alpine', slug: 'ice-alpine' },
+  { name: 'Shoes', slug: 'shoes' },
 ];
 
 // subcategories: [categorySlug, name, slug]
@@ -122,32 +124,48 @@ const carabiners = [
 // (productAttributeKeys.isVariant). Left out where variants differ in more
 // than one key (the harness: size and colour).
 const products = [
+  // Ropes: one product per model, an item per length. A rope cut shorter
+  // than its item says has its real length as a unit opt (see the cut
+  // Volta in units-extra.csv).
   {
-    slug: 'dynamic-rope-60m',
-    title: 'Dynamic Climbing Rope 60m',
-    description: 'Single dynamic rope for sport and trad routes.',
+    slug: 'petzl-volta-9-2',
+    title: 'Petzl Volta 9.2 mm',
+    description: 'Ultralight rope rated for single, half and twin use.',
     categorySlug: 'ropes',
-    thumbnailImageUrl: '/uploads/rope-60m.svg',
+    thumbnailImageUrl: '/product/petzl-volta-9-2.webp',
     attributeKeys: ['Diameter', 'Length'],
-    items: [{ slug: 'rope_60', imageUrl: '/uploads/rope-60m.svg', values: { Diameter: '9.8 mm', Length: '60 m' } }],
+    items: [{ slug: 'volta_70', values: { Diameter: '9.2 mm', Length: '70 m' } }],
+  },
+  {
+    slug: 'edelrid-parrot-9-8',
+    title: 'Edelrid Parrot 9.8 mm',
+    description: 'Single rope made from leftover sheath yarns, so every rope has its own colour mix.',
+    categorySlug: 'ropes',
+    thumbnailImageUrl: null,
+    attributeKeys: ['Diameter', 'Length'],
+    items: [{ slug: 'parrot_60', values: { Diameter: '9.8 mm', Length: '60 m' } }],
+  },
+  {
+    slug: 'tendon-smart-lite-9-8',
+    title: 'Tendon Smart Lite 9.8 mm',
+    description: 'Single rope for indoor walls and sport climbing outdoors.',
+    categorySlug: 'ropes',
+    thumbnailImageUrl: null,
+    attributeKeys: ['Diameter', 'Length'],
+    items: [{ slug: 'smartlite_30', values: { Diameter: '9.8 mm', Length: '30 m' } }],
   },
   {
     slug: 'climbing-harness',
     title: 'Climbing Harness',
     description: 'Adjustable sit harness, fits most body types.',
     categorySlug: 'harness',
-    thumbnailImageUrl: '/uploads/harness.svg',
+    thumbnailImageUrl: '/uploads/harness-green.svg',
     attributeKeys: ['Size', 'Type', 'Color'],
-    items: [
-      ['s', 'S', 'green'],
-      ['m', 'M', 'green'],
-      ['l', 'L', 'green'],
-      ['m', 'M', 'red'],
-      ['m', 'M', 'blue'],
-    ].map(([key, size, color]) => ({
-      slug: `harness_${key}_${color}`,
-      imageUrl: `/uploads/harness-${color}.svg`,
-      values: { Size: `${size} (adjustable)`, Type: 'Sit harness', Color: color[0].toUpperCase() + color.slice(1) },
+    variantKey: 'Size',
+    items: ['S', 'M', 'L'].map((size) => ({
+      slug: `harness_${size.toLowerCase()}`,
+      imageUrl: '/uploads/harness-green.svg',
+      values: { Size: `${size} (adjustable)`, Type: 'Sit harness', Color: 'Green' },
     })),
   },
   {
@@ -436,6 +454,20 @@ const products = [
     items: [{ slug: 'crampons', imageUrl: '/uploads/crampons.svg', values: { Points: '12', Type: 'Step-in' } }],
   },
   ...carabiners,
+  // Climbing shoes: an item per UK size.
+  ...[
+    ['scarpa-instinct-lace', 'Scarpa Instinct Lace', 'instinct', 'Black/Orange', 'Lace-up performance shoe with a downturned, sensitive fit.', 'scarpa-instinct-lace'],
+    ['la-sportiva-tarantula', 'La Sportiva Tarantula', 'tarantula', 'Black/Poppy', 'Comfortable all-round shoe with a flat last, good for first pairs.', 'la-sportiva-tarantula-black-poppy'],
+  ].map(([slug, title, prefix, colour, description, photo]) => ({
+    slug,
+    title,
+    description,
+    categorySlug: 'shoes',
+    thumbnailImageUrl: `/product/${photo}.webp`,
+    attributeKeys: ['Size', 'Colour'],
+    variantKey: 'Size',
+    items: ['3', '4', '5', '6', '7', '8'].map((size) => ({ slug: `${prefix}_${size}`, values: { Size: `UK ${size}`, Colour: colour } })),
+  })),
 ];
 
 // Example sets — a product's variant slot can be a set instead of (or
@@ -469,7 +501,7 @@ const setProducts = [
       components: [
         // A set component is a real, independently-rentable item, not a
         // set-only stub (see issue #61's original framing).
-        { itemSlug: `harness_${size.toLowerCase()}_green`, quantity: 1 },
+        { itemSlug: `harness_${size.toLowerCase()}`, quantity: 1 },
         { itemSlug: 'chalkbag', quantity: 1 },
         { itemSlug: 'belaykit_atc', quantity: 1 },
       ],

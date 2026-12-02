@@ -80,10 +80,10 @@ Seeds the example catalog (categories, products, items, units, sets), then
 example users, orders, pick-up days and messages on top of it, into the local
 db. Units and their history are read from the CSV files in `seed-data/`
 (format: [docs/unit-import.md](../docs/unit-import.md)): the club's real trad
-gear inventory, the Rama belay kit, and invented units for the example items
+gear inventory, other real gear (the Rama belay kit, ropes, shoes), and invented units for the example items
 that aren't in the inventory. Units are only added to items that have none
 yet, so re-running doesn't duplicate them. Items are named with short
-internal handles (`dragon1`, `harness_s_green`, `belaykit_rama`); a db seeded
+internal handles (`dragon1`, `harness_s`, `belaykit_rama`); a db seeded
 before that rename still holds the old items, so start from a fresh db.
 Both are idempotent. CI runs it after migrating, as a smoke test that the seed
 still matches the schema.

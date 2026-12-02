@@ -95,8 +95,8 @@ const orders = [
     toDate: '2026-11-29',
     note: 'Week-long trip, will return on the Sunday.',
     items: [
-      { slug: 'rope_60', quantity: 1 },
-      { slug: 'harness_m_red', quantity: 1 },
+      { slug: 'parrot_60', quantity: 1 },
+      { slug: 'harness_m', quantity: 1 },
       { slug: 'helmet', quantity: 1 },
     ],
   },
@@ -107,7 +107,7 @@ const orders = [
     fromDate: '2026-11-20',
     toDate: '2026-11-22',
     note: null,
-    items: [{ slug: 'harness_m_blue', quantity: 2 }],
+    items: [{ slug: 'harness_m', quantity: 2 }],
   },
   {
     code: '85NPM',
@@ -146,14 +146,15 @@ const singlePickupDays = [
 const messages = [
   { content: 'Pick-ups are in the reception on Mondays. Please bring your order code.', pinned: true, daysAgo: 14 },
   { content: 'Dragon Cam #0 failed inspection and is retired. Do not hand it out.', pinned: false, daysAgo: 6 },
-  { content: 'Rope 60m: one unit is only 58 m after a cut — mention it when handing out.', pinned: false, daysAgo: 2 },
+  { content: 'One of the Petzl Volta 70 m ropes is cut to 65 m — mention it when handing out.', pinned: false, daysAgo: 2 },
 ];
 
 // Product links (manufacturer page, manuals …) by product slug.
 const productLinks = [
   { productSlug: 'dmm-dragon-cam', label: 'DMM Dragon Cam', url: 'https://dmmwales.com/products/dragon-cam' },
   { productSlug: 'dmm-dragon-cam', label: 'Care and inspection', url: 'https://dmmwales.com/pages/product-care' },
-  { productSlug: 'dynamic-rope-60m', label: 'Edelrid Boa', url: 'https://edelrid.com/' },
+  { productSlug: 'petzl-volta-9-2', label: 'Petzl Volta 9.2 mm', url: 'https://www.petzl.com/US/en/Sport/Ropes/VOLTA-9-2-mm' },
+  { productSlug: 'edelrid-parrot-9-8', label: 'Edelrid Parrot 9.8 mm', url: 'https://edelrid.com/gb-en/sport/ropes/parrot-9-8mm-71500' },
   { productSlug: 'belay-kit', label: 'Singing Rock Rama', url: 'https://www.singingrock.com/rama' },
   { productSlug: 'belay-kit', label: 'Singing Rock Bora GP Screw', url: 'https://www.singingrock.com/bora-gp-screw' },
 ];

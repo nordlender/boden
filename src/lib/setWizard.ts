@@ -11,6 +11,7 @@ import { getHandedOut } from './availability';
 import { itemStockExtras } from './units';
 import { computeSetAvailability, getSetComponentDisplayBulk, type SetComponentDisplay } from './sets';
 import { assertProductAcceptsKind } from './wizardVariants';
+import { slugify, uniqueSlug } from './slug';
 
 export interface WizardSet {
 	id: number;
@@ -35,30 +36,6 @@ export interface WizardSetComponent {
 	imageUrl: string | null;
 	archived: boolean;
 	quantity: number;
-}
-
-function slugify(input: string): string {
-	const base = input
-		.toLowerCase()
-		.trim()
-		// Collapses every run of non-alphanumeric characters (globally) into
-		// one dash first, so by construction there's at most one leading and
-		// one trailing dash left to trim — no `+` needed on these two, which
-		// is what keeps them out of super-linear-backtracking territory.
-		.replace(/[^a-z0-9]+/g, '-')
-		.replace(/^-/, '')
-		.replace(/-$/, '');
-	return base || 'set';
-}
-
-async function uniqueSetSlug(name: string): Promise<string> {
-	const base = slugify(name);
-	let candidate = base;
-	let suffix = 2;
-	while (await db.query.sets.findFirst({ where: (t, { eq }) => eq(t.slug, candidate) })) {
-		candidate = `${base}-${suffix++}`;
-	}
-	return candidate;
 }
 
 export async function getWizardSets(): Promise<{ unassigned: WizardSet[]; assigned: WizardSet[] }> {
@@ -123,12 +100,14 @@ export async function listComponentItemOptions(): Promise<{ id: number; name: st
 }
 
 export async function createSet(input: { name: string; imageUrl?: string | null }): Promise<number> {
-	const slug = await uniqueSetSlug(input.name);
-	const [created] = await db
-		.insert(sets)
-		.values({ name: input.name, slug, imageUrl: input.imageUrl?.trim() || null })
-		.returning({ id: sets.id });
-	return created.id;
+	return db.transaction((tx) => {
+		const slug = uniqueSlug(slugify(input.name, 'set'), (s) => !!tx.select({ id: sets.id }).from(sets).where(eq(sets.slug, s)).get());
+		return tx
+			.insert(sets)
+			.values({ name: input.name, slug, imageUrl: input.imageUrl?.trim() || null })
+			.returning({ id: sets.id })
+			.get().id;
+	});
 }
 
 // No attribute fan-out to worry about on reassignment (unlike

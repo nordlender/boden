@@ -157,6 +157,8 @@ const productLinks = [
   { productSlug: 'edelrid-parrot-9-8', label: 'Edelrid Parrot 9.8 mm', url: 'https://edelrid.com/gb-en/sport/ropes/parrot-9-8mm-71500' },
   { productSlug: 'belay-kit', label: 'Singing Rock Rama', url: 'https://www.singingrock.com/rama' },
   { productSlug: 'belay-kit', label: 'Singing Rock Bora GP Screw', url: 'https://www.singingrock.com/bora-gp-screw' },
+  { productSlug: 'singing-rock-rama', label: 'Singing Rock Rama', url: 'https://www.singingrock.com/rama' },
+  { productSlug: 'singing-rock-bora-gp-screw', label: 'Singing Rock Bora GP Screw', url: 'https://www.singingrock.com/bora-gp-screw' },
 ];
 
 const db = new Database(dbPath);

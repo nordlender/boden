@@ -8,14 +8,15 @@
 // - units-inventory.csv — the club's real trad gear inventory, converted
 //   from the gear spreadsheet by scripts/convert-gear-inventory.mjs;
 // - units-extra.csv — real gear that isn't in the spreadsheet: the Rama
-//   belay kit (the device and its carabiner, one unit each, serials
-//   invented), the club's ropes, and climbing shoes (one pair per size);
+//   belay device and its Bora GP Screw carabiner (serials invented), the
+//   club's ropes, and climbing shoes (one pair per size);
 // - units-examples.csv — invented units for the example items that aren't
 //   in the inventory (harnesses, helmets, …).
 //
 // Item names (and slugs) are short internal handles — `dragon1`,
-// `aether_purple`, `harness_s`, `belaykit_rama` — since an item's name is admin-only
-// (customers see the product title and the item's attribute values).
+// `aether_purple`, `harness_s`, `rama_orange` — since an item's name is
+// admin-only (customers see the product title and the item's attribute
+// values).
 //
 // Not wired into astro dev/build/preview. Run manually after
 // `npx drizzle-kit migrate` to get example catalog data to test the shop
@@ -119,6 +120,9 @@ const carabiners = [
   ['bd-hms', 'Black Diamond HMS', 'bd_hms', 'screw', null, ['Gold']],
   ['mammut-hms', 'Mammut HMS', 'mammut_hms', 'screw', null, ['Silver/Red']],
   ['ct-hms', 'Climbing Technology HMS', 'ct_hms', 'screw', null, ['Silver']],
+  // Specs: singingrock.com/bora-gp-screw (HMS, 23/8/8 kN, 64 g). The Rama
+  // belay kit's carabiner.
+  ['singing-rock-bora-gp-screw', 'Singing Rock Bora GP Screw', 'boragp', 'screw', null, ['Grey']],
 ].map(([slug, title, item, gate, photo, colours]) => ({
   slug,
   title,
@@ -193,24 +197,15 @@ const products = [
     items: [{ slug: 'chalkbag', imageUrl: '/uploads/quickdraws.svg', values: { Capacity: '650 ml' } }],
   },
   {
-    slug: 'belay-kit',
-    title: 'Belay Kit',
-    description: 'A belay device with a locking carabiner, ready to clip into your belay loop. Pick a device below.',
+    // The belay device on its own; the Belay Kit set pairs it with its
+    // carabiner. Specs: singingrock.com/rama (EN 15151-2).
+    slug: 'singing-rock-rama',
+    title: 'Singing Rock Rama',
+    description: 'Assisted-braking belay device for single ropes.',
     categorySlug: 'harness',
-    thumbnailImageUrl: '/product/singing-rock-rama-set.webp',
-    attributeKeys: ['Device', 'Type', 'Carabiner'],
-    variantKey: 'Device',
-    items: [
-      {
-        // Specs: singingrock.com/rama (8.7–11 mm single ropes, EN 15151-2)
-        // and singingrock.com/bora-gp-screw (HMS, 23/8/8 kN, 64 g).
-        slug: 'belaykit_rama',
-        imageUrl: '/product/singing-rock-rama-set.webp',
-        values: { Device: 'Rama', Type: 'Assisted braking, single rope 8.7–11 mm', Carabiner: 'Singing Rock Bora GP Screw (HMS)' },
-      },
-      { slug: 'belaykit_atc', values: { Device: 'ATC', Type: 'Tube', Carabiner: 'Black Diamond RockLock (HMS)' } },
-      { slug: 'belaykit_guide', values: { Device: 'ATC Guide', Type: 'Tube with guide mode', Carabiner: 'Black Diamond RockLock (HMS)' } },
-    ],
+    thumbnailImageUrl: null,
+    attributeKeys: ['Type', 'Rope', 'Colour'],
+    items: [{ slug: 'rama_orange', values: { Type: 'Assisted braking', Rope: 'Single, 8.7–11 mm', Colour: 'Orange' } }],
   },
   {
     slug: 'climbing-helmet',
@@ -510,8 +505,8 @@ const products = [
 // components' own real attribute values — see src/lib/sets.ts's
 // getSetComponentDisplayBulk. Deliberately two different shapes here:
 //
-// - "Indoor Rope Climbing Set" bundles components from three unrelated
-//   products (harness/chalk bag/belay kit) — each set component renders
+// - "Indoor Rope Climbing Set" bundles components from unrelated products
+//   (harness/chalk bag/belay device/carabiner) — each set component renders
 //   as its own line, since nothing else in the set shares its attribute
 //   keys.
 // - "Dragon Cam Rack" bundles five different sizes of the *same* product
@@ -534,9 +529,32 @@ const setProducts = [
         // set-only stub (see issue #61's original framing).
         { itemSlug: `harness_${size.toLowerCase()}`, quantity: 1 },
         { itemSlug: 'chalkbag', quantity: 1 },
-        { itemSlug: 'belaykit_atc', quantity: 1 },
+        { itemSlug: 'rama_orange', quantity: 1 },
+        { itemSlug: 'boragp_grey', quantity: 1 },
       ],
     })),
+  },
+  {
+    // A belay kit is a set: the device and its carabiner are items of their
+    // own, each with its one unit, so the kit's stock is the kit's and not
+    // the sum of its parts.
+    slug: 'belay-kit',
+    title: 'Belay Kit',
+    description: 'A belay device with a locking carabiner, ready to clip into your belay loop.',
+    categorySlug: 'harness',
+    thumbnailImageUrl: '/product/singing-rock-rama-set.webp',
+    sets: [
+      {
+        slug: 'belay-kit-rama',
+        name: 'Belay Kit Rama (internal)',
+        label: 'Rama',
+        imageUrl: '/product/singing-rock-rama-set.webp',
+        components: [
+          { itemSlug: 'rama_orange', quantity: 1 },
+          { itemSlug: 'boragp_grey', quantity: 1 },
+        ],
+      },
+    ],
   },
   {
     slug: 'dragon-cam-rack-set',

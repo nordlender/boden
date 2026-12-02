@@ -17,7 +17,7 @@ so a typo in a header doesn't silently drop data.
 
 | Column          | What goes in it                                                                                       | Example                                    |
 | --------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| `item`          | The item's name (= its slug) — must already exist in the catalog.                                    | `dragon1`, `kestrel_lime`, `belaykit_rama` |
+| `item`          | The item's name (= its slug) — must already exist in the catalog.                                    | `dragon1`, `kestrel_lime`, `rama_orange`  |
 | `brand`         | Manufacturer.                                                                                         | `Black Diamond`                            |
 | `model`         | Model name, without the type or size the item already says.                                          | `Camalot C4`                               |
 | `serial_number` | Serial or batch number as printed on the unit. Kept as text, so leading zeros survive.               | `0321 4031`                                |
@@ -49,12 +49,14 @@ different item: a purple and a yellow DMM Aether are two items
   (`dmm_snapgate`).
 - Slings and dogbones: an item per length and colour, whatever the brand
   (`sling_60_white_red`).
-- A kit is one item whose parts are its units: `belaykit_rama` has a Rama
-  unit and a Bora GP Screw unit.
+- A kit is a set, not an item: each part is an item of its own with its own
+  units (`rama_orange`, `boragp_grey`), and the set bundles them (the Belay
+  Kit's Rama set). An item's stock is its active units, so one item holding
+  both parts would count one kit twice.
 
 Brand and model always go on the unit too. Item names are short lowercase
 handles: model plus size with the dot dropped, then the colour, with `_`
-between parts (`volta_70`, `sling_120_white_red`, `belaykit_rama`; a two-tone
+between parts (`volta_70`, `sling_120_white_red`, `rama_orange`; a two-tone
 `White/Red` becomes `white_red`).
 
 `opts` is only for a unit that is no longer what its item says, such as a

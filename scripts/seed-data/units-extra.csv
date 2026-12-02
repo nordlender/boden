@@ -1,6 +1,6 @@
 item,brand,model,serial_number,marking,manufactured,purchased,status,opts,checked,serviced,notes
-belaykit_rama,Singing Rock,Rama,RAMA-2023-0417,,,,active,,,,
-belaykit_rama,Singing Rock,Bora GP Screw,BORA-2022-1186,,,,active,,,,
+rama_orange,Singing Rock,Rama,RAMA-2023-0417,,,,active,,,,
+boragp_grey,Singing Rock,Bora GP Screw,BORA-2022-1186,,,,active,,,,
 volta_70,Petzl,Volta 9.2 mm,,,,,active,length: 65 m,,,
 volta_70,Petzl,Volta 9.2 mm,,,,,active,,,,
 parrot_60,Edelrid,Parrot 9.8 mm,,,,,active,,,,

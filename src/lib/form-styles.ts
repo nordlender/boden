@@ -40,8 +40,10 @@ export const inputSizeClasses: Record<InputSize, string> = {
 	md: 'min-h-10 px-3 py-2',
 };
 
+// aria-invalid="true" (set by a script's live validation, e.g.
+// lib/timeRange.ts) turns the border and focus ring to the error colour.
 export const inputBaseClasses =
-	'rounded-lg border border-border-interactive bg-surface text-sm text-text placeholder:text-text-muted focus:border-focus-ring focus:outline-none focus:ring-2 focus:ring-focus-ring/25 disabled:bg-disabled-bg disabled:text-disabled-text';
+	'rounded-lg border border-border-interactive bg-surface text-sm text-text placeholder:text-text-muted focus:border-focus-ring focus:outline-none focus:ring-2 focus:ring-focus-ring/25 aria-invalid:border-error aria-invalid:focus:border-error aria-invalid:focus:ring-error/25 disabled:bg-disabled-bg disabled:text-disabled-text';
 
 // A display-only field (`readonly`) — same box, but greyed so it doesn't
 // read as editable. Written out separately rather than layered over

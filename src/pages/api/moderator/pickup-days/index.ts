@@ -5,7 +5,8 @@
 // for its own single-day submissions, see src/pages/admin/pickup-days.astro.
 
 import type { APIRoute } from 'astro';
-import { createSingleDays, isValidDateString, isValidTimeString } from '../../../../lib/pickupDays';
+import { createSingleDays, isValidDateString } from '../../../../lib/pickupDays';
+import { isValidTimeRange } from '../../../../lib/timeRange';
 import { json, jsonError, readJson, requireModerator } from '../../../../lib/http';
 
 interface SelectedDayInput {
@@ -22,10 +23,8 @@ function isValidDay(day: unknown): day is SelectedDayInput {
 		typeof date === 'string' &&
 		isValidDateString(date) &&
 		typeof startTime === 'string' &&
-		isValidTimeString(startTime) &&
 		typeof endTime === 'string' &&
-		isValidTimeString(endTime) &&
-		endTime > startTime &&
+		isValidTimeRange(startTime, endTime) &&
 		typeof where === 'string' &&
 		where.trim().length > 0
 	);

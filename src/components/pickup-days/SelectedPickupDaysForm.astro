@@ -90,6 +90,8 @@ const LABEL_TEXT_CLASS = `${compactLabelClasses} sm:sr-only`;
 			<MorphButton action="duplicate" size="sm" label="Add another time for this day" data-add-another-time />
 			<MorphButton action="delete" variant="danger" size="sm" label="Remove this time" data-remove-selected-day />
 		</div>
+		{/* Live: shown as soon as this row's end time isn't after its start time (#390). */}
+		<p data-field="time-range-error" hidden role="alert" class:list={[inlineErrorClasses, 'col-span-full max-sm:col-start-2']}></p>
 	</div>
 </template>
 
@@ -97,6 +99,7 @@ const LABEL_TEXT_CLASS = `${compactLabelClasses} sm:sr-only`;
 	import { formatDateShort, formatWeekdayName } from '../../lib/dates';
 	import { actionIcons, type ActionIconKey } from '../../lib/icon-nodes';
 	import type { MorphIconElement } from 'morphicons/element';
+	import { bindTimeRangeValidation, isValidTimeRange } from '../../lib/timeRange';
 
 	type MultiCalendar = HTMLElement & { value?: string };
 
@@ -178,6 +181,11 @@ const LABEL_TEXT_CLASS = `${compactLabelClasses} sm:sr-only`;
 				(row.querySelector('[data-field="startTime"]') as HTMLInputElement).value = state.startTime;
 				(row.querySelector('[data-field="endTime"]') as HTMLInputElement).value = state.endTime;
 				(row.querySelector('[data-field="where"]') as HTMLTextAreaElement).value = state.where;
+				bindTimeRangeValidation(
+					row.querySelector<HTMLInputElement>('[data-field="startTime"]')!,
+					row.querySelector<HTMLInputElement>('[data-field="endTime"]')!,
+					row.querySelector<HTMLElement>('[data-field="time-range-error"]'),
+				);
 
 				const addButton = row.querySelector('[data-add-another-time]');
 				addButton?.addEventListener('click', () => addAnotherTime(state.date));
@@ -230,12 +238,18 @@ const LABEL_TEXT_CLASS = `${compactLabelClasses} sm:sr-only`;
 			rowsEl!.querySelectorAll<HTMLElement>('[data-row-key]').forEach((row) => readRowFromDom(row.dataset.rowKey!));
 
 			const days = rows.map(({ date, startTime, endTime, where }) => ({ date, startTime, endTime, where }));
-			const invalid = days.some((day) => !day.startTime || !day.endTime || !day.where.trim() || day.endTime <= day.startTime);
-			if (invalid) {
+			const overnight = days.some((day) => day.startTime && day.endTime && !isValidTimeRange(day.startTime, day.endTime));
+			const incomplete = days.some((day) => !day.startTime || !day.endTime || !day.where.trim());
+			if (overnight || incomplete) {
 				if (errorEl) {
-					errorEl.textContent = 'Fill in a valid time range (end after start) and a "Where" for every selected day.';
+					// Overnight rows already show their own message inline (see
+					// bindTimeRangeValidation in render()); this just points at them.
+					errorEl.textContent = overnight
+						? "Some times end before they start — pick-up windows can't run past midnight. Fix the highlighted rows."
+						: 'Fill in a start time, an end time and a "Where" for every selected day.';
 					errorEl.removeAttribute('hidden');
 				}
+				rowsEl!.querySelector<HTMLInputElement>('[aria-invalid]')?.focus();
 				return;
 			}
 

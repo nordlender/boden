@@ -204,7 +204,7 @@ const existingAttributeKeys = product?.attributeKeys ?? [];
 	document.querySelectorAll<HTMLFormElement>('form[data-product-form]').forEach((form) => {
 		form.querySelectorAll<HTMLButtonElement>('[data-add-row]').forEach((button) => {
 			button.addEventListener('click', () => {
-				const key = button.dataset.addRow;
+				const key = CSS.escape(button.dataset.addRow ?? '');
 				const template = form.querySelector<HTMLTemplateElement>(`template[data-row-template="${key}"]`);
 				const list = form.querySelector<HTMLElement>(`[data-row-list="${key}"]`);
 				if (!template || !list) return;
@@ -225,12 +225,13 @@ const existingAttributeKeys = product?.attributeKeys ?? [];
 		// input holds its name; empty means none). Clicking the pressed key
 		// unsets it. Keys added in this same save have no pill yet — set the
 		// variant after saving.
+		// Guarded inside the listener (not an early return from this
+		// callback) so per-form setup added below still runs.
 		const variantInput = form.querySelector<HTMLInputElement>('[data-variant-input]');
-		if (!variantInput) return;
 
 		form.addEventListener('click', (event) => {
 			const target = event.target;
-			if (!(target instanceof Element)) return;
+			if (!variantInput || !(target instanceof Element)) return;
 			const toggle = target.closest<HTMLElement>('[data-variant-toggle]');
 			if (!toggle) return;
 			const wasPressed = toggle.getAttribute('aria-pressed') === 'true';

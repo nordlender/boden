@@ -110,9 +110,9 @@ describe('unit notes are messages', () => {
 });
 
 describe('unit fields', () => {
-	it('stores opts as a key/value object, e.g. a cut rope length', async () => {
-		await updateUnit(3, { marking: 'Red and white tape', opts: { ' length ': ' 58 m ', '': 'dropped' } });
-		expect(await getUnit(3)).toMatchObject({ marking: 'Red and white tape', opts: { length: '58 m' } });
+	it('stores opts as a key/value object', async () => {
+		await updateUnit(3, { marking: 'Red and white tape', opts: { ' retest due ': ' 2027-03 ', '': 'dropped' } });
+		expect(await getUnit(3)).toMatchObject({ marking: 'Red and white tape', opts: { 'retest due': '2027-03' } });
 	});
 
 	it('rejects malformed, impossible and future dates', async () => {

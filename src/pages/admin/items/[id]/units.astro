@@ -20,6 +20,7 @@ import type { UnitStatus } from '../../../../db/schema';
 import { compareUnitsByStatus, getUnitsPageItem, listUnitsForItem } from '../../../../lib/units';
 import { listUnitNotes } from '../../../../lib/messages';
 import { getOverbookedOrders } from '../../../../lib/availability';
+import { getRopeLengths } from '../../../../lib/ropeCut';
 import { todayIsoInOslo } from '../../../../lib/dates';
 import { hasRole } from '../../../../lib/auth';
 
@@ -43,7 +44,9 @@ const isAdmin = hasRole(Astro.locals.user?.role, 'admin');
 // Retired units get their own table below the units in use.
 const unitsInUse = unitRows.filter((unit) => unit.status !== 'retired');
 const retiredUnits = unitRows.filter((unit) => unit.status === 'retired');
-const tableProps = { notesByUnit, currentUserId, isAdmin, today, redirectTo };
+// Rope units get a "Cut rope" button (src/lib/ropeCut.ts).
+const ropeLengths = getRopeLengths([itemId]);
+const tableProps = { notesByUnit, ropeLengths, currentUserId, isAdmin, today, redirectTo };
 ---
 
 <AdminLayout title={`Units · ${item.name}`}>

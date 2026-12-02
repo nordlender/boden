@@ -41,7 +41,7 @@ const subcategories = [['protection', 'Cams', 'cams']];
 const products = [
   {
     slug: 'dynamic-rope-60m',
-    title: 'Dynamic Climbing Rope 60m',
+    title: 'Dynamic Climbing Rope',
     description: 'Single dynamic rope for sport and trad routes.',
     categorySlug: 'ropes',
     thumbnailImageUrl: '/uploads/rope-60m.svg',
@@ -54,14 +54,21 @@ const products = [
         imageUrl: '/uploads/rope-60m.svg',
         unitCount: 4,
         values: { Diameter: '9.8 mm', Length: '60 m' },
-        // Example of `opts`: a rope cut down after core damage near one end
-        // is still in use, just shorter than its item says.
+      },
+      {
+        // A rope cut down after core damage near one end is a unit of its
+        // own, shorter item — what "Cut rope" on the units page produces
+        // (src/lib/ropeCut.ts) — so members can pick 58 m in the shop.
+        slug: 'dynamic-rope-58m',
+        name: 'Dynamic Climbing Rope 58m',
+        imageUrl: '/uploads/rope-60m.svg',
+        unitCount: 0,
+        values: { Diameter: '9.8 mm', Length: '58 m' },
         specialUnits: [
           {
             marking: 'Black tape on both ends',
             serialNumber: 'BOA-2021-0731',
             status: 'active',
-            opts: { length: '58 m' },
             notes: [
               { date: '2025-06-14', text: 'Core damage 2 m from one end after a fall over an edge.' },
               { date: '2025-06-15', text: 'Cut to 58 m, ends sealed and re-marked.' },

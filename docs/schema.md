@@ -87,7 +87,12 @@ export const products = sqliteTable('products', {
   status: text('status', { enum: ['hidden', 'published'] }).notNull().default('hidden'),
   thumbnailImageUrl: text('thumbnail_image_url'),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
-  updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
+  // Set by Drizzle on every update that goes through it ($onUpdate is
+  // app-side, not a DB trigger — raw SQL updates won't touch it).
+  updatedAt: integer('updated_at', { mode: 'timestamp' })
+    .notNull()
+    .default(sql`(unixepoch())`)
+    .$onUpdate(() => new Date()),
 }, (table) => [
   index('products_category_id_idx').on(table.categoryId),
   index('products_subcategory_id_idx').on(table.subcategoryId),
@@ -226,8 +231,10 @@ export const units = sqliteTable('units', {
   manufacturedAt: text('manufactured_at'), // YYYY-MM-DD
   purchasedAt: text('purchased_at'), // YYYY-MM-DD
   status: text('status', { enum: UNIT_STATUSES }).notNull().default('active'),
-  // Optional per-unit key/value facts that only some units have (e.g. a
-  // rope cut down to `{ "length": "58 m" }`). Normally empty.
+  // Optional per-unit key/value facts that only some units have (e.g.
+  // `{ "retest due": "2027-03" }`). Normally empty. Admin-only: a fact a
+  // member chooses by (like a rope's length) belongs on the item instead —
+  // a rope cut shorter moves to the item for its new length (src/lib/ropeCut.ts).
   opts: text('opts', { mode: 'json' }).$type<Record<string, string>>().notNull().default(sql`'{}'`),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
 }, (table) => [
@@ -871,8 +878,8 @@ tile can represent several variants at once.
 one row per physical object of an item: `itemId`, `brand`, `model`,
 `marking`, `serialNumber`, `manufacturedAt`, `purchasedAt`, `status`
 (`active` / `out_of_service` / `retired`) and `opts` (JSON object of
-optional key/value facts, normally empty, e.g. `{ "length": "58 m" }` for a
-rope that was cut).
+optional key/value facts, normally empty, e.g. `{ "retest due": "2027-03" }`).
+`opts` are admin-only: anything a member chooses by belongs on the item.
 
 - **Stock is derived**: an item's stock is `count(units where status =
   'active')`, via `activeUnitCount` / `itemStockExtras` in
@@ -896,6 +903,17 @@ rope that was cut).
   three newest notes as compact one-line entries ("John A. 20/09/26 <note>",
   scrolling for more), a new-note popover, a status popover on its status
   pill and a details panel for its fields.
+- **Cutting a rope moves the unit**: members choose ropes by length, so a
+  rope cut from 60 m to 58 m must become a unit of a 58 m item, not a 60 m
+  unit with a note. The "Cut rope" button (`CutRopeControl.astro`, on both
+  units pages) calls `cutRope` in `src/lib/ropeCut.ts`. It moves the unit to the
+  unarchived sibling item with the same attribute values except Length,
+  creating that item (same product, image and values, new Length) if there
+  isn't one, so it shows up in the shop as a new variant straight away. The
+  cut is posted as a unit note. The button only shows on units that aren't
+  retired, of items whose product is in the category with slug `ropes` and
+  has a Length attribute in metres. Renaming that category's slug turns the
+  tool off. This is the only way a unit changes item.
 - **Separate from reports**: unit notes hold admin-written history only.
   Member/moderator damage reports will be their own table later, assignable
   to a unit.

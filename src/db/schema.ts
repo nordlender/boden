@@ -199,8 +199,10 @@ export const units = sqliteTable('units', {
   manufacturedAt: text('manufactured_at'), // YYYY-MM-DD
   purchasedAt: text('purchased_at'), // YYYY-MM-DD
   status: text('status', { enum: UNIT_STATUSES }).notNull().default('active'),
-  // Optional per-unit key/value facts that only some units have (e.g. a
-  // rope cut down to `{ "length": "58 m" }`). Normally empty.
+  // Optional per-unit key/value facts that only some units have (e.g.
+  // `{ "retest due": "2027-03" }`). Normally empty. Admin-only: a fact a
+  // member chooses by (like a rope's length) belongs on the item instead —
+  // a rope cut shorter moves to the item for its new length (src/lib/ropeCut.ts).
   opts: text('opts', { mode: 'json' }).$type<Record<string, string>>().notNull().default(sql`'{}'`),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
 }, (table) => [

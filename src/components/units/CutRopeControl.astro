@@ -1,0 +1,53 @@
+---
+// The "Cut rope" control on a rope unit's row: a scissors icon that opens an
+// ActionPopover asking for the new length and an optional reason, posted to
+// /api/wizard/units (action=cut → cutRope in src/lib/ropeCut.ts). The unit
+// then moves to the item for its new length — created under the same
+// product if there isn't one — so it leaves this item's units page.
+//
+// UnitRow only renders this for units of a rope (getRopeLengths) that
+// aren't retired; the server checks both again.
+import ActionPopover from '../ui/ActionPopover.astro';
+import IconButton from '../ui/IconButton.astro';
+import { compactLabelClasses, hintClasses, inputClasses, textareaClasses } from '../../lib/form-styles';
+import { formatMetres } from '../../lib/ropeCut';
+
+interface Props {
+	unitId: number;
+	// The rope's current length in metres (its item's Length).
+	currentLength: number;
+	redirectTo: string;
+}
+
+const { unitId, currentLength, redirectTo } = Astro.props;
+const popoverId = `unit-${unitId}-cut`;
+---
+<ActionPopover id={popoverId} title={`Cut rope #${unitId}`} confirmLabel="Cut rope" confirmVariant="primary" formAction="/api/wizard/units" side="left">
+	<Fragment slot="trigger">
+		<IconButton icon="scissors" label={`Cut rope #${unitId}`} size="sm" popovertarget={popoverId} />
+	</Fragment>
+	<input type="hidden" name="action" value="cut" />
+	<input type="hidden" name="unitId" value={unitId} />
+	<input type="hidden" name="redirectTo" value={redirectTo} />
+	<div>
+		<label class={compactLabelClasses} for={`${popoverId}-length`}>New length (m)</label>
+		<input
+			id={`${popoverId}-length`}
+			class:list={['w-full min-w-0', inputClasses]}
+			type="number"
+			name="length"
+			inputmode="decimal"
+			min="1"
+			max={Math.max(1, currentLength - 0.1).toFixed(1)}
+			step="0.1"
+			required
+		/>
+		<p class={hintClasses}>
+			Now {formatMetres(currentLength)}. The rope moves to the item for its new length, which is created under the same product if it doesn't exist yet.
+		</p>
+	</div>
+	<div>
+		<label class={compactLabelClasses} for={`${popoverId}-reason`}>Reason (optional, posted as a note)</label>
+		<textarea id={`${popoverId}-reason`} class:list={['w-full min-w-0', textareaClasses]} name="reason" rows="3" placeholder="e.g. Core damage 2 m from one end"></textarea>
+	</div>
+</ActionPopover>

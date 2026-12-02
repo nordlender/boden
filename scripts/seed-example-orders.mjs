@@ -52,7 +52,7 @@ const orders = [
     fromDate: '2026-11-12',
     toDate: '2026-11-13',
     note: 'Trad weekend at Hell — first order on Dragon Cam #00.',
-    items: [{ slug: 'dmm-dragon-cam-00', quantity: 1 }],
+    items: [{ slug: 'dragon00', quantity: 1 }],
   },
   {
     code: '47CDM',
@@ -61,7 +61,7 @@ const orders = [
     fromDate: '2026-11-11',
     toDate: '2026-11-14',
     note: 'Second order on Dragon Cam #00, wraps around the first.',
-    items: [{ slug: 'dmm-dragon-cam-00', quantity: 1 }],
+    items: [{ slug: 'dragon00', quantity: 1 }],
   },
   {
     code: '52EFM',
@@ -71,8 +71,8 @@ const orders = [
     toDate: '2026-11-26',
     note: null,
     items: [
-      { slug: 'climbing-helmet', quantity: 2 },
-      { slug: 'quickdraw-set-6', quantity: 1 },
+      { slug: 'helmet', quantity: 2 },
+      { slug: 'quickdraws_6', quantity: 1 },
     ],
   },
   {
@@ -83,7 +83,7 @@ const orders = [
     toDate: '2026-11-27',
     note: 'Pick up Wednesday evening if possible.',
     items: [
-      { slug: 'ice-axe', quantity: 2 },
+      { slug: 'iceaxe', quantity: 2 },
       { slug: 'crampons', quantity: 2 },
     ],
   },
@@ -95,9 +95,9 @@ const orders = [
     toDate: '2026-11-29',
     note: 'Week-long trip, will return on the Sunday.',
     items: [
-      { slug: 'dynamic-rope-60m', quantity: 1 },
-      { slug: 'climbing-harness-red', quantity: 1 },
-      { slug: 'climbing-helmet', quantity: 1 },
+      { slug: 'rope_60', quantity: 1 },
+      { slug: 'harness_m_red', quantity: 1 },
+      { slug: 'helmet', quantity: 1 },
     ],
   },
   {
@@ -107,7 +107,7 @@ const orders = [
     fromDate: '2026-11-20',
     toDate: '2026-11-22',
     note: null,
-    items: [{ slug: 'climbing-harness-blue', quantity: 2 }],
+    items: [{ slug: 'harness_m_blue', quantity: 2 }],
   },
   {
     code: '85NPM',
@@ -116,8 +116,8 @@ const orders = [
     fromDate: '2026-11-27',
     toDate: '2026-11-30',
     note: 'Need a full rack.',
-    rejectedReason: 'Dragon Cam #3 is retired and not available.',
-    items: [{ slug: 'dmm-dragon-cam-3', quantity: 1 }],
+    rejectedReason: 'Dragon Cam #0 is retired and not available.',
+    items: [{ slug: 'dragon0', quantity: 1 }],
   },
   {
     // Accepted, then cancelled by the member before hand-out (#371).
@@ -127,7 +127,7 @@ const orders = [
     fromDate: '2026-11-26',
     toDate: '2026-11-28',
     note: 'Trip got called off.',
-    items: [{ slug: 'climbing-helmet', quantity: 1 }],
+    items: [{ slug: 'helmet', quantity: 1 }],
   },
 ];
 
@@ -145,7 +145,7 @@ const singlePickupDays = [
 // Hub board messages (unit notes are seeded with the catalog's units).
 const messages = [
   { content: 'Pick-ups are in the reception on Mondays. Please bring your order code.', pinned: true, daysAgo: 14 },
-  { content: 'Dragon Cam #3 failed inspection and is retired. Do not hand it out.', pinned: false, daysAgo: 6 },
+  { content: 'Dragon Cam #0 failed inspection and is retired. Do not hand it out.', pinned: false, daysAgo: 6 },
   { content: 'Rope 60m: one unit is only 58 m after a cut — mention it when handing out.', pinned: false, daysAgo: 2 },
 ];
 
@@ -154,6 +154,8 @@ const productLinks = [
   { productSlug: 'dmm-dragon-cam', label: 'DMM Dragon Cam', url: 'https://dmmwales.com/products/dragon-cam' },
   { productSlug: 'dmm-dragon-cam', label: 'Care and inspection', url: 'https://dmmwales.com/pages/product-care' },
   { productSlug: 'dynamic-rope-60m', label: 'Edelrid Boa', url: 'https://edelrid.com/' },
+  { productSlug: 'belay-kit', label: 'Singing Rock Rama', url: 'https://www.singingrock.com/rama' },
+  { productSlug: 'belay-kit', label: 'Singing Rock Bora GP Screw', url: 'https://www.singingrock.com/bora-gp-screw' },
 ];
 
 const db = new Database(dbPath);

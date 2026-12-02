@@ -78,5 +78,33 @@ disagree about `product_attribute_keys.is_variant` (see PR #362).
 
 Seeds the example catalog (categories, products, items, units, sets), then
 example users, orders, pick-up days and messages on top of it, into the local
-db. Both are idempotent. CI runs it after migrating, as a smoke test that the seed still
-matches the schema.
+db. Units and their history are read from the CSV files in `seed-data/`
+(format: [docs/unit-import.md](../docs/unit-import.md)): the club's real trad
+gear inventory, the Rama belay kit, and invented units for the example items
+that aren't in the inventory. Units are only added to items that have none
+yet, so re-running doesn't duplicate them. Items are named with short
+internal handles (`dragon1`, `harness_s_green`, `belaykit_rama`); a db seeded
+before that rename still holds the old items, so start from a fresh db.
+Both are idempotent. CI runs it after migrating, as a smoke test that the seed
+still matches the schema.
+
+## `import-units.mjs` — `npm run db:import-units -- <file.csv> [--dry-run]`
+
+Imports units from a CSV in the unit import format
+([docs/unit-import.md](../docs/unit-import.md); empty template:
+`seed-data/units.template.csv`) into the local db. Validates the whole file
+first and writes nothing if a row is wrong or names an item that doesn't
+exist. Append-only: importing a file twice duplicates its units, so check
+with `--dry-run` first.
+
+## `convert-gear-inventory.mjs`
+
+Converts the club's gear inventory spreadsheet export into the unit import
+format, picking each unit's item and cleaning up the data (spelling, colours,
+`TOH, 25.04.24` check-up cells → `2025-04-24 TOH`). Produced
+`seed-data/units-inventory.csv`:
+
+```
+node scripts/convert-gear-inventory.mjs dev/bodengear.csv scripts/seed-data/units-inventory.csv
+```
+

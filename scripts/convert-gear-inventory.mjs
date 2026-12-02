@@ -1,0 +1,192 @@
+#!/usr/bin/env node
+// Converts the club's gear inventory spreadsheet export (one row per physical
+// unit, columns: Brand, Model, Type, Serial number, Prod. year, Year of
+// purchase, Size, Colour, Marking, Check up A, Check up B, …, Serviced A, …)
+// into the unit import format (docs/unit-import.md), cleaning up the data on
+// the way:
+//
+// - picks each unit's item (e.g. a DMM Dragon 2 size 1 → `dragon1`, any
+//   non-locking carabiner → `wiregate`);
+// - fixes spelling (Ocun → Ocún, Yelloe → Yellow, Dynema → Dyneema, …) and
+//   normalises colours, markings and sizes;
+// - turns "TOH, 25.04.24" check-up/service cells (YY.MM.DD) into
+//   "2025-04-24 TOH";
+// - keeps a unit's colour as an opt only where the item doesn't already say
+//   it: always for carabiners/slings/dogbones (one item, many colours), and
+//   for a cam or nut whose colour differs from the rest of its item.
+//
+// Prints the colour each cam/nut item ended up with (the majority of its
+// units), for the catalog's Colour attribute.
+//
+// Usage: node scripts/convert-gear-inventory.mjs <inventory.csv> <out.csv>
+
+import { readFileSync, writeFileSync } from 'node:fs';
+import { parseCsvRecords, stringifyCsv } from './lib/csv.mjs';
+import { UNIT_CSV_COLUMNS } from './lib/unit-import.mjs';
+
+const [inFile, outFile] = process.argv.slice(2);
+if (!inFile || !outFile) {
+  console.error('Usage: node scripts/convert-gear-inventory.mjs <inventory.csv> <out.csv>');
+  process.exit(2);
+}
+
+const BRANDS = { Ocun: 'Ocún', CT: 'Climbing Technology' };
+const MODELS = {
+  Magmum: 'Magnum',
+  'Open sling': 'Open Sling',
+  'Mission sling': 'Mission Sling',
+  "St' Anneau": "St'Anneau",
+  // Model names that only repeat the type.
+  Dogbone: '',
+};
+// Gate type doesn't split items: every non-locking carabiner is a `wiregate`.
+const TYPES = { Spgate: 'Wiregate', 'HMS Locking': 'HMS Locker', 'Dynema sling': 'Dyneema sling' };
+const COLOUR_WORDS = { yelloe: 'yellow', turqouise: 'turquoise' };
+
+const titleCase = (s) => s.toLowerCase().replace(/(^|[\s/])(\p{L})/gu, (_, sep, c) => sep + c.toUpperCase());
+
+function normColour(value) {
+  if (!value) return '';
+  return titleCase(
+    value
+      .split('/')
+      .map((part) => COLOUR_WORDS[part.trim().toLowerCase()] ?? part.trim())
+      .join('/'),
+  );
+}
+
+// "Red and white tape." → "Red and white tape"
+const normMarking = (value) => value.replace(/[.,\s]+$/, '');
+
+// "60 com" → "60 cm"; returns the number of cm for lengths.
+function lengthCm(size, line) {
+  const m = size.match(/^(\d+)\s*c[o]?m$/);
+  if (!m) throw new Error(`line ${line}: size "${size}" is not a length in cm`);
+  return m[1];
+}
+
+// "0.75" → "075", "1" → "1", "0.1/0.2" → "01_02"
+const sizeKey = (size) => size.replaceAll('.', '').replaceAll('/', '_');
+
+// "TOH, 25.04.24" → "2025-04-24 TOH"
+function normEvent(cell, line) {
+  if (!cell) return null;
+  const m = cell.match(/^([^,]+),\s*(\d{2})\.(\d{2})\.(\d{2})$/);
+  if (!m) throw new Error(`line ${line}: check-up/service "${cell}" is not "INITIALS, YY.MM.DD"`);
+  return `20${m[2]}-${m[3]}-${m[4]} ${m[1].trim()}`;
+}
+
+// Items whose colour is an item attribute (each size has its own colour);
+// for every other item, colour is per unit.
+const COLOURED_TYPES = new Set(['Cam', 'Cam, offset', 'Nut', 'Hex']);
+
+function itemFor({ brand, model, type, size }, line) {
+  const fail = () => {
+    throw new Error(`line ${line}: no item for ${brand} ${model} ${type} ${size}`.replace(/\s+/g, ' '));
+  };
+  switch (type) {
+    case 'Cam': {
+      const prefix = { 'Dragon 2': 'dragon', 'Camalot C4': 'camalot', Comet: 'comet', Friend: 'friend' }[model];
+      return prefix && size ? prefix + sizeKey(size) : fail();
+    }
+    case 'Cam, offset':
+      return model === 'Camalot X4' ? `camalotx4_${sizeKey(size)}` : fail();
+    case 'Nut': {
+      const prefix = { Stopper: 'stopper', Wallnut: 'wallnut', Vector: 'vector', 'Super Rock': 'superrock' }[model];
+      return prefix && size ? prefix + size : fail();
+    }
+    case 'Hex':
+      return model === 'Rockcentric' && size ? `rockcentric${size}` : fail();
+    case 'Wiregate':
+      return 'wiregate';
+    case 'HMS Locker':
+      return 'hms';
+    case 'Dogbone':
+      return `dogbone_${lengthCm(size, line)}`;
+    case 'Dyneema sling':
+      return `sling_${lengthCm(size, line)}`;
+    case 'Nut tool':
+      return 'nuttool';
+    default:
+      return fail();
+  }
+}
+
+const { header, records } = parseCsvRecords(readFileSync(inFile, 'utf8'));
+const checkColumns = header.filter((h) => /^Check up\b/i.test(h));
+const serviceColumns = header.filter((h) => /^Serviced\b/i.test(h));
+
+const units = records.map((r) => {
+  const line = r.line;
+  const brand = BRANDS[r.Brand] ?? r.Brand;
+  let model = r.Model in MODELS ? MODELS[r.Model] : r.Model;
+  const type = TYPES[r.Type] ?? r.Type;
+  // Pure Wire is an Edelrid carabiner; one row has it under Rock Empire.
+  const fixedBrand = model === 'Pure Wire' ? 'Edelrid' : brand;
+  const size = r.Size.replace(/\bcom$/, 'cm');
+  const opts = {};
+
+  let manufactured = '';
+  if (/^\d{4}$/.test(r['Prod. year'])) manufactured = r['Prod. year'];
+  else if (r['Prod. year']) {
+    // e.g. "2005 - 2019": only a range is known, which a date can't hold.
+    opts.manufactured = r['Prod. year'].replace(/\s*-\s*/, '–');
+  }
+
+  let purchased = r['Year of purchase'];
+  const season = purchased.match(/^Spring (\d{4})$/);
+  if (season) purchased = `${season[1]}-04`;
+  else if (purchased && !/^\d{4}$/.test(purchased)) throw new Error(`line ${line}: purchase "${purchased}"`);
+
+  // "Y2024" on slings is the production year stamp, not a serial.
+  let serial = r['Serial number'];
+  if (/^Y\d{4}$/.test(serial) && serial.slice(1) === r['Prod. year']) serial = '';
+
+  return {
+    line,
+    type,
+    colour: normColour(r.Colour),
+    unit: {
+      item: itemFor({ brand: fixedBrand, model, type, size }, line),
+      brand: fixedBrand,
+      model,
+      serial_number: serial,
+      marking: normMarking(r.Marking),
+      manufactured,
+      purchased,
+      status: 'active',
+      opts,
+      checked: checkColumns.map((c) => normEvent(r[c], line)).filter(Boolean).join(' | '),
+      serviced: serviceColumns.map((c) => normEvent(r[c], line)).filter(Boolean).join(' | '),
+      notes: '',
+    },
+  };
+});
+
+// Majority colour per coloured item; outliers keep theirs as an opt.
+const itemColours = new Map();
+for (const u of units) {
+  if (!COLOURED_TYPES.has(u.type) || !u.colour) continue;
+  const counts = itemColours.get(u.unit.item) ?? new Map();
+  counts.set(u.colour, (counts.get(u.colour) ?? 0) + 1);
+  itemColours.set(u.unit.item, counts);
+}
+const majority = new Map([...itemColours].map(([item, counts]) => [item, [...counts].sort((a, b) => b[1] - a[1])[0][0]]));
+
+for (const u of units) {
+  if (u.colour && majority.get(u.unit.item) !== u.colour) u.unit.opts = { colour: u.colour, ...u.unit.opts };
+  u.unit.opts = Object.entries(u.unit.opts)
+    .map(([k, v]) => `${k}: ${v}`)
+    .join(' | ');
+}
+
+writeFileSync(outFile, stringifyCsv(UNIT_CSV_COLUMNS, units.map((u) => u.unit)));
+
+const perItem = new Map();
+for (const u of units) perItem.set(u.unit.item, (perItem.get(u.unit.item) ?? 0) + 1);
+console.log(`Wrote ${units.length} units across ${perItem.size} items to ${outFile}.\n`);
+for (const [item, n] of [...perItem].sort()) {
+  const colour = majority.get(item);
+  const outliers = itemColours.get(item)?.size > 1 ? `  (outliers: ${[...itemColours.get(item).keys()].filter((c) => c !== colour).join(', ')})` : '';
+  console.log(`${item.padEnd(18)} ${String(n).padStart(3)}  ${colour ?? ''}${outliers}`);
+}

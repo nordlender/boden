@@ -23,6 +23,7 @@
     "docs:check": "node scripts/check-doc-refs.mjs",
     "db:check": "node scripts/check-db-drift.mjs",
     "db:seed": "node scripts/seed-example-catalog.mjs && node scripts/seed-example-orders.mjs",
+    "db:import-units": "node scripts/import-units.mjs",
     "prepare": "husky"
   },
   "dependencies": {

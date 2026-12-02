@@ -1,27 +1,43 @@
 #!/usr/bin/env node
-// Dev-only: seeds a fixed set of example categories/products/items, adapted
-// from the flat item+option-group catalog that used to live on the
-// `navbar-homepage` worktree (pre schema_v3) into this branch's
-// categories -> products -> items -> itemAttributeValues model, plus the
-// physical `units` behind each item (an item's stock is its active units).
+// Dev-only: seeds the example catalog — categories, products, items and
+// their attribute values, sets — plus the physical `units` behind each item
+// (an item's stock is its active units).
+//
+// Units come from the CSV files in scripts/seed-data/ (format:
+// docs/unit-import.md):
+// - units-inventory.csv — the club's real trad gear inventory, converted
+//   from the gear spreadsheet by scripts/convert-gear-inventory.mjs;
+// - units-belaykits.csv — the real Rama belay kit;
+// - units-examples.csv — invented units for the example items that aren't
+//   in the inventory (ropes, harnesses, helmets, …).
+//
+// Item names (and slugs) are short internal handles — `dragon1`,
+// `harness_s_green`, `belaykit_rama` — since an item's name is admin-only
+// (customers see the product title and the item's attribute values).
 //
 // Not wired into astro dev/build/preview. Run manually after
 // `npx drizzle-kit migrate` to get example catalog data to test the shop
 // (add-to-cart) and the admin wizard against, instead of an empty db.
 //
 // Idempotent: re-running upserts on slug, so it's safe to run again after
-// the wizard has since edited these same items.
+// the wizard has since edited these same items. Units are only added to
+// items that have none yet, so they're never duplicated.
 //
 // Usage: node scripts/seed-example-catalog.mjs
 
 import Database from 'better-sqlite3';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { formatErrors, insertUnits, parseUnitsCsv } from './lib/unit-import.mjs';
 
-const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+const rootDir = path.resolve(scriptDir, '..');
 // Must match drizzle.config.ts's dbCredentials.url.
 const dbPath = path.join(rootDir, 'data', 'rental.db');
+const unitFiles = ['units-inventory.csv', 'units-belaykits.csv', 'units-examples.csv'].map((f) =>
+  path.join(scriptDir, 'seed-data', f),
+);
 
 if (!existsSync(dbPath)) {
   console.error(`No db found at ${dbPath}. Run \`npx drizzle-kit migrate\` first.`);
@@ -36,8 +52,26 @@ const categories = [
 ];
 
 // subcategories: [categorySlug, name, slug]
-const subcategories = [['protection', 'Cams', 'cams']];
+const subcategories = [
+  ['protection', 'Cams', 'cams'],
+  ['protection', 'Nuts', 'nuts'],
+  ['protection', 'Carabiners', 'carabiners'],
+  ['protection', 'Slings', 'slings'],
+];
 
+// Items of a cam/nut product: one per size, each size with its own colour.
+// `prefix` + size, dots dropped, gives the item's name: dragon + 1 →
+// `dragon1`, camalot + 0.75 → `camalot075`.
+function sizedItems(prefix, sizes, { sizeLabel = (s) => `#${s}` } = {}) {
+  return sizes.map(([size, colour]) => ({
+    slug: prefix + size.replaceAll('.', '').replaceAll('/', '_'),
+    values: { Size: sizeLabel(size), Colour: colour },
+  }));
+}
+
+// `variantKey`: the attribute a shopper picks between on the product page
+// (productAttributeKeys.isVariant). Left out where variants differ in more
+// than one key (the harness: size and colour).
 const products = [
   {
     slug: 'dynamic-rope-60m',
@@ -46,30 +80,7 @@ const products = [
     categorySlug: 'ropes',
     thumbnailImageUrl: '/uploads/rope-60m.svg',
     attributeKeys: ['Diameter', 'Length'],
-    unitDefaults: { brand: 'Edelrid', model: 'Boa 9.8' },
-    items: [
-      {
-        slug: 'dynamic-rope-60m',
-        name: 'Dynamic Climbing Rope 60m',
-        imageUrl: '/uploads/rope-60m.svg',
-        unitCount: 4,
-        values: { Diameter: '9.8 mm', Length: '60 m' },
-        // Example of `opts`: a rope cut down after core damage near one end
-        // is still in use, just shorter than its item says.
-        specialUnits: [
-          {
-            marking: 'Black tape on both ends',
-            serialNumber: 'BOA-2021-0731',
-            status: 'active',
-            opts: { length: '58 m' },
-            notes: [
-              { date: '2025-06-14', text: 'Core damage 2 m from one end after a fall over an edge.' },
-              { date: '2025-06-15', text: 'Cut to 58 m, ends sealed and re-marked.' },
-            ],
-          },
-        ],
-      },
-    ],
+    items: [{ slug: 'rope_60', imageUrl: '/uploads/rope-60m.svg', values: { Diameter: '9.8 mm', Length: '60 m' } }],
   },
   {
     slug: 'climbing-harness',
@@ -78,60 +89,17 @@ const products = [
     categorySlug: 'harness',
     thumbnailImageUrl: '/uploads/harness.svg',
     attributeKeys: ['Size', 'Type', 'Color'],
-    unitDefaults: { brand: 'Edelrid', model: 'Jay III' },
     items: [
-      {
-        slug: 'climbing-harness-red',
-        name: 'Climbing Harness — Red',
-        imageUrl: '/uploads/harness-red.svg',
-        unitCount: 4,
-        values: { Size: 'M (adjustable)', Type: 'Sit harness', Color: 'Red' },
-        // Example of an out-of-service unit: it exists, but doesn't count
-        // toward stock until it's set back to active.
-        specialUnits: [
-          {
-            marking: 'White tape on belay loop',
-            serialNumber: 'JAY-2022-1187',
-            status: 'out_of_service',
-            notes: [{ date: '2026-09-20', text: 'Status: Active → Out of service — Belay loop fuzzed, sent for inspection.' }],
-          },
-        ],
-      },
-      {
-        slug: 'climbing-harness-blue',
-        name: 'Climbing Harness — Blue',
-        imageUrl: '/uploads/harness-blue.svg',
-        unitCount: 3,
-        values: { Size: 'M (adjustable)', Type: 'Sit harness', Color: 'Blue' },
-      },
-      {
-        slug: 'climbing-harness-green',
-        name: 'Climbing Harness — Green',
-        imageUrl: '/uploads/harness-green.svg',
-        unitCount: 3,
-        values: { Size: 'M (adjustable)', Type: 'Sit harness', Color: 'Green' },
-      },
-      // S/L sizes exist mainly to give the example set below (Indoor Rope
-      // Climbing Set) size-matched harnesses to bundle — its M variant
-      // reuses climbing-harness-blue above rather than adding a redundant
-      // 4th M-sized item, which is itself the point: a set component is a
-      // real, independently-rentable item, not a set-only stub (see issue
-      // #61's original framing).
-      {
-        slug: 'climbing-harness-s',
-        name: 'Climbing Harness — S',
-        imageUrl: '/uploads/harness.svg',
-        unitCount: 3,
-        values: { Size: 'S (adjustable)', Type: 'Sit harness', Color: 'Black' },
-      },
-      {
-        slug: 'climbing-harness-l',
-        name: 'Climbing Harness — L',
-        imageUrl: '/uploads/harness.svg',
-        unitCount: 3,
-        values: { Size: 'L (adjustable)', Type: 'Sit harness', Color: 'Black' },
-      },
-    ],
+      ['s', 'S', 'green'],
+      ['m', 'M', 'green'],
+      ['l', 'L', 'green'],
+      ['m', 'M', 'red'],
+      ['m', 'M', 'blue'],
+    ].map(([key, size, color]) => ({
+      slug: `harness_${key}_${color}`,
+      imageUrl: `/uploads/harness-${color}.svg`,
+      values: { Size: `${size} (adjustable)`, Type: 'Sit harness', Color: color[0].toUpperCase() + color.slice(1) },
+    })),
   },
   {
     slug: 'chalk-bag',
@@ -140,31 +108,26 @@ const products = [
     categorySlug: 'harness',
     thumbnailImageUrl: '/uploads/quickdraws.svg',
     attributeKeys: ['Capacity'],
-    items: [
-      {
-        slug: 'chalk-bag',
-        name: 'Chalk Bag',
-        imageUrl: '/uploads/quickdraws.svg',
-        unitCount: 6,
-        values: { Capacity: '650 ml' },
-      },
-    ],
+    items: [{ slug: 'chalkbag', imageUrl: '/uploads/quickdraws.svg', values: { Capacity: '650 ml' } }],
   },
   {
-    slug: 'singing-rock-rama-belay-device',
-    title: 'Singing Rock Rama Belay Device',
-    description: 'Assisted-braking belay device for single ropes.',
+    slug: 'belay-kit',
+    title: 'Belay Kit',
+    description: 'A belay device with a locking carabiner, ready to clip into your belay loop. Pick a device below.',
     categorySlug: 'harness',
-    thumbnailImageUrl: '/uploads/harness.svg',
-    attributeKeys: ['Type', 'Compatible rope diameter'],
+    thumbnailImageUrl: '/product/rama.webp',
+    attributeKeys: ['Device', 'Type', 'Carabiner'],
+    variantKey: 'Device',
     items: [
       {
-        slug: 'singing-rock-rama',
-        name: 'Singing Rock Rama Belay Device',
-        imageUrl: '/uploads/harness.svg',
-        unitCount: 5,
-        values: { Type: 'Assisted-braking', 'Compatible rope diameter': '8.5–11 mm' },
+        // Specs: singingrock.com/rama (8.7–11 mm single ropes, EN 15151-2)
+        // and singingrock.com/bora-gp-screw (HMS, 23/8/8 kN, 64 g).
+        slug: 'belaykit_rama',
+        imageUrl: '/product/rama.webp',
+        values: { Device: 'Rama', Type: 'Assisted braking, single rope 8.7–11 mm', Carabiner: 'Singing Rock Bora GP Screw (HMS)' },
       },
+      { slug: 'belaykit_atc', values: { Device: 'ATC', Type: 'Tube', Carabiner: 'Black Diamond RockLock (HMS)' } },
+      { slug: 'belaykit_guide', values: { Device: 'ATC Guide', Type: 'Tube with guide mode', Carabiner: 'Black Diamond RockLock (HMS)' } },
     ],
   },
   {
@@ -174,32 +137,17 @@ const products = [
     categorySlug: 'protection',
     thumbnailImageUrl: '/uploads/helmet.svg',
     attributeKeys: ['Size', 'Weight'],
-    items: [
-      {
-        slug: 'climbing-helmet',
-        name: 'Climbing Helmet',
-        imageUrl: '/uploads/helmet.svg',
-        unitCount: 8,
-        values: { Size: 'Adjustable', Weight: '300 g' },
-      },
-    ],
+    items: [{ slug: 'helmet', imageUrl: '/uploads/helmet.svg', values: { Size: 'Adjustable', Weight: '300 g' } }],
   },
   {
     slug: 'quickdraw-set-6',
     title: 'Quickdraw Set (6-pack)',
     description: 'Six quickdraws with wire gates, ready to rack.',
     categorySlug: 'protection',
+    subcategorySlug: 'carabiners',
     thumbnailImageUrl: '/uploads/quickdraws.svg',
     attributeKeys: ['Count', 'Gate'],
-    items: [
-      {
-        slug: 'quickdraw-set-6',
-        name: 'Quickdraw Set (6-pack)',
-        imageUrl: '/uploads/quickdraws.svg',
-        unitCount: 6,
-        values: { Count: '6', Gate: 'Wire' },
-      },
-    ],
+    items: [{ slug: 'quickdraws_6', imageUrl: '/uploads/quickdraws.svg', values: { Count: '6', Gate: 'Wire' } }],
   },
   {
     slug: 'dmm-dragon-cam',
@@ -210,113 +158,232 @@ const products = [
     subcategorySlug: 'cams',
     thumbnailImageUrl: '/product/dragon1.webp',
     attributeKeys: ['Size', 'Colour', 'Active strength', 'Passive strength', 'Weight', 'Range', 'Product code'],
-    unitDefaults: { brand: 'DMM', model: 'Dragon 2' },
+    variantKey: 'Size',
     items: [
-      {
-        slug: 'dmm-dragon-cam-00',
-        name: 'Dragon Cam #00',
-        imageUrl: '/product/dragon00.webp',
-        unitCount: 2,
-        values: {
-          Size: '#00',
-          Colour: 'Blue',
-          'Active strength': '10 kN',
-          'Passive strength': '9 kN',
-          Weight: '75 g',
-          Range: '14-21 mm',
-          'Product code': 'A73500A',
-        },
+      ['00', 'Blue', '10 kN', '9 kN', '75 g', '14-21 mm', 'A73500A'],
+      ['0', 'Silver', '14 kN', '12 kN', '85 g', '16-25 mm', 'A7350A'],
+      ['1', 'Purple', '14 kN', '14 kN', '103 g', '20-33 mm', 'A7351A'],
+      ['2', 'Green', '14 kN', '14 kN', '117 g', '24-41 mm', 'A7352A'],
+      ['3', 'Red', '14 kN', '14 kN', '128 g', '29-50 mm', 'A7353A'],
+      ['4', 'Gold', '14 kN', '14 kN', '154 g', '38-64 mm', 'A7354A'],
+      ['5', 'Blue', '14 kN', '14 kN', '208 g', '50-85 mm', 'A7355A'],
+    ].map(([size, colour, active, passive, weight, range, code]) => ({
+      slug: `dragon${size}`,
+      // No photo of #5 yet: falls back to the product thumbnail.
+      imageUrl: size === '5' ? null : `/product/dragon${size}.webp`,
+      values: {
+        Size: `#${size}`,
+        Colour: colour,
+        'Active strength': active,
+        'Passive strength': passive,
+        Weight: weight,
+        Range: range,
+        'Product code': code,
       },
-      {
-        slug: 'dmm-dragon-cam-0',
-        name: 'Dragon Cam #0',
-        imageUrl: '/product/dragon0.webp',
-        unitCount: 2,
-        values: {
-          Size: '#0',
-          Colour: 'Silver',
-          'Active strength': '14 kN',
-          'Passive strength': '12 kN',
-          Weight: '85 g',
-          Range: '16-25 mm',
-          'Product code': 'A7350A',
-        },
-      },
-      {
-        slug: 'dmm-dragon-cam-1',
-        name: 'Dragon Cam #1',
-        imageUrl: '/product/dragon1.webp',
-        unitCount: 3,
-        values: {
-          Size: '#1',
-          Colour: 'Purple',
-          'Active strength': '14 kN',
-          'Passive strength': '14 kN',
-          Weight: '103 g',
-          Range: '20-33 mm',
-          'Product code': 'A7351A',
-        },
-      },
-      {
-        slug: 'dmm-dragon-cam-2',
-        name: 'Dragon Cam #2',
-        imageUrl: '/product/dragon2.webp',
-        unitCount: 2,
-        values: {
-          Size: '#2',
-          Colour: 'Green',
-          'Active strength': '14 kN',
-          'Passive strength': '14 kN',
-          Weight: '117 g',
-          Range: '24-41 mm',
-          'Product code': 'A7352A',
-        },
-      },
-      {
-        // Deliberately zero stock — an example of an out-of-stock variant
-        // for exercising that path in the shop/cart UI. Its one unit is
-        // retired, so the item still has a history but no active stock.
-        slug: 'dmm-dragon-cam-3',
-        name: 'Dragon Cam #3',
-        imageUrl: '/product/dragon3.webp',
-        unitCount: 0,
-        specialUnits: [
-          {
-            marking: 'Blue tape',
-            serialNumber: 'DR2-3-20190412',
-            status: 'retired',
-            notes: [
-              { date: '2024-05-02', text: 'Trigger wire frayed. Replaced by DMM under warranty.' },
-              { date: '2026-08-11', text: 'Status: Active → Retired — Lobe deformed after a long fall, failed inspection.' },
-            ],
-          },
-        ],
-        values: {
-          Size: '#3',
-          Colour: 'Red',
-          'Active strength': '14 kN',
-          'Passive strength': '14 kN',
-          Weight: '128 g',
-          Range: '29-50 mm',
-          'Product code': 'A7353A',
-        },
-      },
-      {
-        slug: 'dmm-dragon-cam-4',
-        name: 'Dragon Cam #4',
-        imageUrl: '/product/dragon4.webp',
-        unitCount: 1,
-        values: {
-          Size: '#4',
-          Colour: 'Gold',
-          'Active strength': '14 kN',
-          'Passive strength': '14 kN',
-          Weight: '154 g',
-          Range: '38-64 mm',
-          'Product code': 'A7354A',
-        },
-      },
-    ],
+    })),
+  },
+  {
+    slug: 'bd-camalot-c4',
+    title: 'Camalot C4',
+    description: 'Black Diamond double-axle cam with a wide expansion range. Pick a size below.',
+    categorySlug: 'protection',
+    subcategorySlug: 'cams',
+    thumbnailImageUrl: null,
+    attributeKeys: ['Size', 'Colour'],
+    variantKey: 'Size',
+    items: sizedItems('camalot', [
+      ['0.3', 'Blue'],
+      ['0.4', 'Grey'],
+      ['0.5', 'Purple'],
+      ['0.75', 'Green'],
+      ['1', 'Red'],
+      ['2', 'Yellow'],
+      ['3', 'Blue'],
+      ['4', 'Grey'],
+    ]),
+  },
+  {
+    slug: 'bd-camalot-x4-offset',
+    title: 'Camalot X4 Offset',
+    description: 'Black Diamond offset cam for flaring cracks and pin scars.',
+    categorySlug: 'protection',
+    subcategorySlug: 'cams',
+    thumbnailImageUrl: null,
+    attributeKeys: ['Size', 'Colour'],
+    variantKey: 'Size',
+    items: sizedItems('camalotx4_', [['0.1/0.2', 'Red/Yellow']]),
+  },
+  {
+    slug: 'rock-empire-comet',
+    title: 'Comet',
+    description: 'Rock Empire single-axle cam. Pick a size below.',
+    categorySlug: 'protection',
+    subcategorySlug: 'cams',
+    thumbnailImageUrl: null,
+    attributeKeys: ['Size', 'Colour'],
+    variantKey: 'Size',
+    items: sizedItems('comet', [
+      ['0.5', 'Dark Blue'],
+      ['0.75', 'Burgundy'],
+      ['1', 'Grey'],
+      ['2', 'Yellow'],
+      ['3', 'Light Blue'],
+      ['4', 'Orange'],
+    ]),
+  },
+  {
+    slug: 'wild-country-friend',
+    title: 'Friend',
+    description: 'Wild Country single-axle cam.',
+    categorySlug: 'protection',
+    subcategorySlug: 'cams',
+    thumbnailImageUrl: null,
+    attributeKeys: ['Size', 'Colour'],
+    variantKey: 'Size',
+    items: sizedItems('friend', [['0.5', 'Purple']]),
+  },
+  {
+    slug: 'bd-stopper',
+    title: 'Stopper',
+    description: 'Black Diamond curved nuts on wire. Pick a size below.',
+    categorySlug: 'protection',
+    subcategorySlug: 'nuts',
+    thumbnailImageUrl: null,
+    attributeKeys: ['Size', 'Colour'],
+    variantKey: 'Size',
+    items: sizedItems('stopper', [
+      ['1', 'Red'],
+      ['2', 'Gold'],
+      ['3', 'Blue'],
+      ['4', 'Grey'],
+      ['5', 'Purple'],
+      ['6', 'Green'],
+      ['7', 'Red'],
+      ['8', 'Gold'],
+      ['9', 'Blue'],
+      ['10', 'Grey'],
+      ['11', 'Purple'],
+      ['12', 'Purple'],
+      ['13', 'Red'],
+    ]),
+  },
+  {
+    slug: 'dmm-wallnut',
+    title: 'Wallnut',
+    description: 'DMM curved nuts on wire. Pick a size below.',
+    categorySlug: 'protection',
+    subcategorySlug: 'nuts',
+    thumbnailImageUrl: null,
+    attributeKeys: ['Size', 'Colour'],
+    variantKey: 'Size',
+    items: sizedItems('wallnut', [
+      ['1', 'Purple'],
+      ['2', 'Green'],
+      ['3', 'Silver'],
+      ['4', 'Gold'],
+      ['5', 'Blue'],
+      ['6', 'Red'],
+      ['7', 'Grey'],
+      ['8', 'Turquoise'],
+      ['9', 'Gold'],
+      ['10', 'Silver'],
+      ['11', 'Green'],
+    ]),
+  },
+  {
+    slug: 'rock-empire-vector',
+    title: 'Vector',
+    description: 'Rock Empire nuts on wire. Pick a size below.',
+    categorySlug: 'protection',
+    subcategorySlug: 'nuts',
+    thumbnailImageUrl: null,
+    attributeKeys: ['Size', 'Colour'],
+    variantKey: 'Size',
+    items: sizedItems('vector', [
+      ['1', 'Yellow'],
+      ['2', 'Blue'],
+      ['3', 'Red'],
+      ['4', 'Purple'],
+      ['5', 'Black'],
+    ]),
+  },
+  {
+    slug: 'wild-country-rockcentric',
+    title: 'Rockcentric',
+    description: 'Wild Country hexes on sling. Pick a size below.',
+    categorySlug: 'protection',
+    subcategorySlug: 'nuts',
+    thumbnailImageUrl: null,
+    attributeKeys: ['Size', 'Colour'],
+    variantKey: 'Size',
+    items: sizedItems('rockcentric', [
+      ['5', 'Green'],
+      ['7', 'Blue'],
+      ['9', 'Purple'],
+    ]),
+  },
+  {
+    slug: 'wild-country-super-rock',
+    title: 'Super Rock',
+    description: 'Wild Country nut on wire.',
+    categorySlug: 'protection',
+    subcategorySlug: 'nuts',
+    thumbnailImageUrl: null,
+    attributeKeys: ['Size', 'Colour'],
+    variantKey: 'Size',
+    items: sizedItems('superrock', [['8', 'Metal']]),
+  },
+  {
+    slug: 'nut-tool',
+    title: 'Nut Tool',
+    description: 'For getting stuck nuts and cams back out.',
+    categorySlug: 'protection',
+    subcategorySlug: 'nuts',
+    thumbnailImageUrl: null,
+    attributeKeys: ['Type'],
+    items: [{ slug: 'nuttool', values: { Type: 'Nut key' } }],
+  },
+  {
+    slug: 'wiregate-carabiner',
+    title: 'Wiregate Carabiner',
+    description: 'Non-locking carabiner for quickdraws, racking and extending placements.',
+    categorySlug: 'protection',
+    subcategorySlug: 'carabiners',
+    thumbnailImageUrl: null,
+    attributeKeys: ['Gate'],
+    items: [{ slug: 'wiregate', values: { Gate: 'Non-locking' } }],
+  },
+  {
+    slug: 'hms-carabiner',
+    title: 'HMS Locking Carabiner',
+    description: 'Pear-shaped locking carabiner for belaying, anchors and Munter hitches.',
+    categorySlug: 'protection',
+    subcategorySlug: 'carabiners',
+    thumbnailImageUrl: null,
+    attributeKeys: ['Gate', 'Shape'],
+    items: [{ slug: 'hms', values: { Gate: 'Locking', Shape: 'HMS' } }],
+  },
+  {
+    slug: 'dogbone',
+    title: 'Dogbone',
+    description: 'Quickdraw sling — add two wiregates for a quickdraw.',
+    categorySlug: 'protection',
+    subcategorySlug: 'slings',
+    thumbnailImageUrl: null,
+    attributeKeys: ['Length'],
+    variantKey: 'Length',
+    items: ['12', '18'].map((cm) => ({ slug: `dogbone_${cm}`, values: { Length: `${cm} cm` } })),
+  },
+  {
+    slug: 'dyneema-sling',
+    title: 'Dyneema Sling',
+    description: 'Sewn sling for alpine draws, extending placements and building anchors.',
+    categorySlug: 'protection',
+    subcategorySlug: 'slings',
+    thumbnailImageUrl: null,
+    attributeKeys: ['Length'],
+    variantKey: 'Length',
+    items: ['60', '120', '240', '400'].map((cm) => ({ slug: `sling_${cm}`, values: { Length: `${cm} cm` } })),
   },
   {
     slug: 'ice-axe',
@@ -325,15 +392,7 @@ const products = [
     categorySlug: 'ice-alpine',
     thumbnailImageUrl: '/uploads/ice-axe.svg',
     attributeKeys: ['Length', 'Type'],
-    items: [
-      {
-        slug: 'ice-axe',
-        name: 'Ice Axe',
-        imageUrl: '/uploads/ice-axe.svg',
-        unitCount: 4,
-        values: { Length: '60 cm', Type: 'Mountaineering' },
-      },
-    ],
+    items: [{ slug: 'iceaxe', imageUrl: '/uploads/ice-axe.svg', values: { Length: '60 cm', Type: 'Mountaineering' } }],
   },
   {
     slug: 'crampons',
@@ -342,15 +401,7 @@ const products = [
     categorySlug: 'ice-alpine',
     thumbnailImageUrl: '/uploads/crampons.svg',
     attributeKeys: ['Points', 'Type'],
-    items: [
-      {
-        slug: 'crampons',
-        name: 'Crampons',
-        imageUrl: '/uploads/crampons.svg',
-        unitCount: 4,
-        values: { Points: '12', Type: 'Step-in' },
-      },
-    ],
+    items: [{ slug: 'crampons', imageUrl: '/uploads/crampons.svg', values: { Points: '12', Type: 'Step-in' } }],
   },
 ];
 
@@ -364,7 +415,7 @@ const products = [
 // getSetComponentDisplayBulk. Deliberately two different shapes here:
 //
 // - "Indoor Rope Climbing Set" bundles components from three unrelated
-//   products (harness/chalk bag/belay device) — each set component renders
+//   products (harness/chalk bag/belay kit) — each set component renders
 //   as its own line, since nothing else in the set shares its attribute
 //   keys.
 // - "Dragon Cam Rack" bundles five different sizes of the *same* product
@@ -375,46 +426,26 @@ const setProducts = [
   {
     slug: 'indoor-rope-climbing-set',
     title: 'Indoor Rope Climbing Set',
-    description: 'Everything for an indoor top-rope session — harness, chalk bag, and belay device, bundled by size.',
+    description: 'Everything for an indoor top-rope session — harness, chalk bag, and belay kit, bundled by size.',
     categorySlug: 'ropes',
     thumbnailImageUrl: '/uploads/rope-60m.svg',
-    sets: [
-      {
-        slug: 'indoor-rope-climbing-set-s',
-        name: 'Indoor Rope Climbing Set (internal) — S',
-        label: 'S',
-        components: [
-          { itemSlug: 'climbing-harness-s', quantity: 1 },
-          { itemSlug: 'chalk-bag', quantity: 1 },
-          { itemSlug: 'singing-rock-rama', quantity: 1 },
-        ],
-      },
-      {
-        slug: 'indoor-rope-climbing-set-m',
-        name: 'Indoor Rope Climbing Set (internal) — M',
-        label: 'M',
-        components: [
-          { itemSlug: 'climbing-harness-blue', quantity: 1 },
-          { itemSlug: 'chalk-bag', quantity: 1 },
-          { itemSlug: 'singing-rock-rama', quantity: 1 },
-        ],
-      },
-      {
-        slug: 'indoor-rope-climbing-set-l',
-        name: 'Indoor Rope Climbing Set (internal) — L',
-        label: 'L',
-        components: [
-          { itemSlug: 'climbing-harness-l', quantity: 1 },
-          { itemSlug: 'chalk-bag', quantity: 1 },
-          { itemSlug: 'singing-rock-rama', quantity: 1 },
-        ],
-      },
-    ],
+    sets: ['S', 'M', 'L'].map((size) => ({
+      slug: `indoor-rope-climbing-set-${size.toLowerCase()}`,
+      name: `Indoor Rope Climbing Set (internal) — ${size}`,
+      label: size,
+      components: [
+        // A set component is a real, independently-rentable item, not a
+        // set-only stub (see issue #61's original framing).
+        { itemSlug: `harness_${size.toLowerCase()}_green`, quantity: 1 },
+        { itemSlug: 'chalkbag', quantity: 1 },
+        { itemSlug: 'belaykit_atc', quantity: 1 },
+      ],
+    })),
   },
   {
     slug: 'dragon-cam-rack-set',
     title: 'Dragon Cam Rack (5-piece)',
-    description: 'A curated 5-piece Dragon Cam rack, sizes #00 through #4 (excluding #3).',
+    description: 'A curated 5-piece Dragon Cam rack: sizes #00 and #1 to #4.',
     categorySlug: 'protection',
     subcategorySlug: 'cams',
     thumbnailImageUrl: '/product/dragon1.webp',
@@ -423,15 +454,9 @@ const setProducts = [
         slug: 'dragon-cam-rack-set-standard',
         name: 'Dragon Cam Rack (internal)',
         label: null, // only one variant — nothing to distinguish it from
-        components: [
-          { itemSlug: 'dmm-dragon-cam-00', quantity: 1 },
-          { itemSlug: 'dmm-dragon-cam-0', quantity: 1 },
-          { itemSlug: 'dmm-dragon-cam-1', quantity: 1 },
-          { itemSlug: 'dmm-dragon-cam-2', quantity: 1 },
-          // Skips dmm-dragon-cam-3, which is deliberately zero-stock (see
-          // its own comment above) — keeps this set actually orderable.
-          { itemSlug: 'dmm-dragon-cam-4', quantity: 1 },
-        ],
+        // Skips dragon0, which is deliberately zero-stock (its only unit is
+        // retired, see units-examples.csv) — keeps this set orderable.
+        components: ['dragon00', 'dragon1', 'dragon2', 'dragon3', 'dragon4'].map((itemSlug) => ({ itemSlug, quantity: 1 })),
       },
     ],
   },
@@ -463,14 +488,15 @@ const upsertProduct = db.prepare(
 const getProductBySlug = db.prepare('SELECT id FROM products WHERE slug = ?');
 
 const upsertAttributeKey = db.prepare(
-  `INSERT INTO product_attribute_keys (product_id, name, sort_order) VALUES (?, ?, ?)
-   ON CONFLICT(product_id, name) DO UPDATE SET sort_order = excluded.sort_order`,
+  `INSERT INTO product_attribute_keys (product_id, name, sort_order, is_variant) VALUES (?, ?, ?, ?)
+   ON CONFLICT(product_id, name) DO UPDATE SET sort_order = excluded.sort_order, is_variant = excluded.is_variant`,
 );
 const getAttributeKey = db.prepare('SELECT id FROM product_attribute_keys WHERE product_id = ? AND name = ?');
 
+// An item's name is its slug: both are the short internal handle.
 const upsertItem = db.prepare(
   `INSERT INTO items (product_id, slug, name, image_url, archived)
-   VALUES (@productId, @slug, @name, @imageUrl, 0)
+   VALUES (@productId, @slug, @slug, @imageUrl, 0)
    ON CONFLICT(slug) DO UPDATE SET
      product_id = excluded.product_id,
      name = excluded.name,
@@ -478,22 +504,6 @@ const upsertItem = db.prepare(
      archived = 0`,
 );
 const getItemBySlug = db.prepare('SELECT id FROM items WHERE slug = ?');
-
-// Units have no natural unique key, so the seed identifies its own units by
-// (item, serial number) — every seeded unit has one. Re-running only adds
-// units that are missing, so it never duplicates them or overwrites what an
-// admin has edited since.
-const getUnitBySerial = db.prepare('SELECT id FROM units WHERE item_id = ? AND serial_number = ?');
-const insertUnit = db.prepare(
-  `INSERT INTO units (item_id, brand, model, marking, serial_number, manufactured_at, purchased_at, status, opts)
-   VALUES (@itemId, @brand, @model, @marking, @serialNumber, @manufacturedAt, @purchasedAt, @status, @opts)`,
-);
-// A unit's notes are messages with unit_id set (see the `messages` table in
-// src/db/schema.ts), dated by created_at.
-const insertUnitNote = db.prepare(
-  `INSERT INTO messages (content, author_name, unit_id, created_at)
-   VALUES (@content, 'Example admin', @unitId, unixepoch(@date))`,
-);
 
 const upsertAttributeValue = db.prepare(
   `INSERT INTO item_attribute_values (item_id, attribute_id, value) VALUES (?, ?, ?)
@@ -535,58 +545,13 @@ function upsertProductRow(p) {
   return getProductBySlug.get(p.slug).id;
 }
 
-// A marking is just how a unit is physically marked so it can be told apart
-// on the shelf — not a name. Some units have none.
-const EXAMPLE_MARKINGS = ['Red and white tape', 'Blue tape', null, 'Yellow dot', 'Green tape', 'Engraved "OSI"', null, 'Orange tape'];
-
-// Every item gets `unitCount` active units (its stock) with varied but
-// deterministic markings, serials and purchase/manufacture dates, plus any
-// hand-written `specialUnits` (out of service, retired, cut ropes, …) on top.
-function seedUnits(itemId, item, unitDefaults = {}) {
-  const numbered = Array.from({ length: item.unitCount }, (_, i) => {
-    const n = i + 1;
-    const year = 2021 + ((itemId + n) % 5);
-    const month = String(1 + ((itemId * 3 + n) % 12)).padStart(2, '0');
-    return {
-      marking: EXAMPLE_MARKINGS[(itemId + i) % EXAMPLE_MARKINGS.length],
-      serialNumber: `${String(itemId).padStart(3, '0')}${String(year).slice(2)}${String(1000 + n * 37)}`,
-      manufacturedAt: `${year - 1}-${month}-01`,
-      purchasedAt: `${year}-${month}-15`,
-      status: 'active',
-    };
-  });
-
-  for (const unit of [...numbered, ...(item.specialUnits ?? [])]) {
-    if (getUnitBySerial.get(itemId, unit.serialNumber)) continue;
-    const { lastInsertRowid: unitId } = insertUnit.run({
-      itemId,
-      brand: unit.brand ?? unitDefaults.brand ?? null,
-      model: unit.model ?? unitDefaults.model ?? null,
-      marking: unit.marking ?? null,
-      serialNumber: unit.serialNumber,
-      manufacturedAt: unit.manufacturedAt ?? null,
-      purchasedAt: unit.purchasedAt ?? null,
-      status: unit.status ?? 'active',
-      opts: JSON.stringify(unit.opts ?? {}),
-    });
-    // Only with a freshly inserted unit, so re-running never duplicates notes.
-    for (const note of unit.notes ?? []) insertUnitNote.run({ content: note.text, unitId, date: note.date });
-  }
-}
-
-function seedItem(productId, item, attributeIds, unitDefaults) {
-  upsertItem.run({
-    productId,
-    slug: item.slug,
-    name: item.name,
-    imageUrl: item.imageUrl,
-  });
+function seedItem(productId, item, attributeIds) {
+  upsertItem.run({ productId, slug: item.slug, imageUrl: item.imageUrl ?? null });
   const itemId = getItemBySlug.get(item.slug).id;
 
   for (const [key, value] of Object.entries(item.values)) {
     upsertAttributeValue.run(itemId, attributeIds[key], value);
   }
-  seedUnits(itemId, item, unitDefaults);
 }
 
 function seedProduct(p) {
@@ -594,11 +559,11 @@ function seedProduct(p) {
 
   const attributeIds = {};
   p.attributeKeys.forEach((name, i) => {
-    upsertAttributeKey.run(productId, name, i);
+    upsertAttributeKey.run(productId, name, i, name === p.variantKey ? 1 : 0);
     attributeIds[name] = getAttributeKey.get(productId, name).id;
   });
 
-  for (const item of p.items) seedItem(productId, item, attributeIds, p.unitDefaults);
+  for (const item of p.items) seedItem(productId, item, attributeIds);
 }
 
 function seedSet(productId, set) {
@@ -616,6 +581,18 @@ function seedSetProduct(p) {
   for (const set of p.sets) seedSet(productId, set);
 }
 
+// Parse every units file before touching the db, so a bad row fails the
+// seed up front.
+const unitBatches = unitFiles.map((file) => {
+  const { units, errors } = parseUnitsCsv(readFileSync(file, 'utf8'));
+  if (errors.length) {
+    console.error(formatErrors(path.relative(rootDir, file), errors));
+    process.exit(1);
+  }
+  return { file, units };
+});
+
+const unitTotals = { inserted: 0, skipped: 0, notes: 0 };
 const seed = db.transaction(() => {
   for (const c of categories) upsertCategory.run(c.name, c.slug);
 
@@ -626,6 +603,12 @@ const seed = db.transaction(() => {
 
   for (const p of products) seedProduct(p);
   for (const p of setProducts) seedSetProduct(p);
+
+  for (const { file, units } of unitBatches) {
+    const result = insertUnits(db, units, { skipItemsWithUnits: true });
+    if (result.errors.length) throw new Error(formatErrors(path.relative(rootDir, file), result.errors));
+    for (const key of Object.keys(unitTotals)) unitTotals[key] += result[key];
+  }
 });
 
 seed();
@@ -633,10 +616,8 @@ db.close();
 
 const totalItems = products.reduce((sum, p) => sum + p.items.length, 0);
 const totalSets = setProducts.reduce((sum, p) => sum + p.sets.length, 0);
-const totalUnits = products.reduce(
-  (sum, p) => sum + p.items.reduce((n, item) => n + item.unitCount + (item.specialUnits?.length ?? 0), 0),
-  0,
-);
 console.log(
-  `Seeded ${categories.length} categories, ${products.length + setProducts.length} products, ${totalItems} items, ${totalUnits} units, ${totalSets} sets.`,
+  `Seeded ${categories.length} categories, ${products.length + setProducts.length} products, ${totalItems} items, ${totalSets} sets, ` +
+    `${unitTotals.inserted} units with ${unitTotals.notes} notes` +
+    (unitTotals.skipped ? ` (${unitTotals.skipped} units skipped: their items already had units).` : '.'),
 );

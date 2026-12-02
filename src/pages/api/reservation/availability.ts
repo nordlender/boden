@@ -1,7 +1,9 @@
 import type { APIRoute } from 'astro';
 import { isPositiveInteger, json, jsonError, readJson, requireUser } from '../../../lib/http';
 import { getCartLineAvailability, isValidDateRange, type ReservationLine } from '../../../lib/reservation';
-import { getSetChildrenBulk, getValidSetIds, type SetChild } from '../../../lib/sets';
+import { getSetChildrenBulk, type SetChild } from '../../../lib/sets';
+import { entryKey } from '../../../lib/cartEntries';
+import { findRentable } from '../../../lib/rentable';
 
 
 type LineInput = { key: string; itemId: number; quantity: number } | { key: string; setId: number; quantity: number };
@@ -19,22 +21,21 @@ function isLineInput(line: unknown): line is LineInput {
 	return isPositiveInt(itemId) !== isPositiveInt(setId);
 }
 
-// An archived set, or one with an archived component, resolves to no
+// A line that isn't rentable (rentable.ts's isRentable) resolves to no
 // requirements at all — getCartLineAvailability already reports an
 // empty-requirements line as unavailable, matching what checkout would
-// actually do with it (orders.ts's resolveOrderableEntries drops the same
-// set for the same reason via this same getValidSetIds check), rather than
-// showing "available" here off stale/incomplete data.
+// actually do with it (orders.ts's resolveOrderableEntries drops it by the
+// same rule), rather than showing "available" here off stale data.
 function resolveItemRequirements(
 	line: LineInput,
 	childrenBySet: Map<number, SetChild[]>,
-	validSetIds: Set<number>,
+	rentable: Set<string>,
 ): { itemId: number; quantity: number }[] {
+	if (!rentable.has(entryKey(line))) {
+		return [];
+	}
 	if ('itemId' in line) {
 		return [{ itemId: line.itemId, quantity: line.quantity }];
-	}
-	if (!validSetIds.has(line.setId)) {
-		return [];
 	}
 	return (childrenBySet.get(line.setId) ?? []).map((child) => ({
 		itemId: child.itemId,
@@ -72,11 +73,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
 	const setIds = lineInputs
 		.filter((line): line is { key: string; setId: number; quantity: number } => 'setId' in line)
 		.map((line) => line.setId);
-	const [childrenBySet, validSetIds] = await Promise.all([getSetChildrenBulk(setIds), getValidSetIds(setIds)]);
+	const [childrenBySet, rentable] = await Promise.all([getSetChildrenBulk(setIds), findRentable(lineInputs)]);
 
 	const lines: ReservationLine[] = lineInputs.map((line) => ({
 		key: line.key,
-		itemRequirements: resolveItemRequirements(line, childrenBySet, validSetIds),
+		itemRequirements: resolveItemRequirements(line, childrenBySet, rentable),
 	}));
 
 	const availabilities = getCartLineAvailability({ from, to }, lines);

@@ -118,7 +118,7 @@ function reservationErrorCode(error: Extract<CreateOrderResult, { ok: false }>['
     // See orders.ts's createOrder.
     case 'user_not_found':
       return 'account_not_found';
-    // Every line was dropped as unrentable (archived item/set) — see
+    // Every line was dropped as unrentable (rentable.ts's isRentable) — see
     // orders.ts. Distinct from the 'cart_empty' check above, where the
     // confirmed cart itself was empty.
     case 'empty_cart':

@@ -194,7 +194,8 @@ Only files in `src/lib/` touch the stock tables. Pages, API routes and component
 | `src/lib/wizard.ts` | Item, Product, Unit | `getWizardItems`, `listProductOptions`, `createItem`, `archiveItems`, `setItemsImage`, `setItemsProduct`, `setItemAttributeValue`, `setBulkAttributeValues` | `/admin/items`, `/api/wizard/*` |
 | `src/lib/units.ts` | Unit, Item | `activeUnitCount`, `itemStockExtras`, `getUnitsPageItem`, `listUnitsForItem`, `listAllUnits`, `getUnit`, `createUnits`, `updateUnit`, `setUnitStatus` | `/admin/units`, `/admin/items/[id]/units`, `/api/wizard/units` |
 | `src/lib/setWizard.ts` | Set, Item | `getWizardSets`, `listComponentItemOptions`, `createSet`, `archiveSets`, `setSetsImage`, `setSetsProduct`, `setSetLabel`, `addSetComponent`, `updateSetComponentQuantity`, `removeSetComponent` | `/admin/sets`, `/api/wizard/set*` |
-| `src/lib/sets.ts` | Set, Item, Product | `getSetChildrenBulk`, `getSetChildrenDetailedBulk`, `getValidSetIds`, `resolveEntriesToItemQuantities`, `setsThatFit`, `computeSetAvailability`, `getSetComponentDisplayBulk` | cart, orders, shop, reservation, set wizard |
+| `src/lib/sets.ts` | Set, Item, Product | `getSetChildrenBulk`, `getSetChildrenDetailedBulk`, `resolveEntriesToItemQuantities`, `setsThatFit`, `computeSetAvailability`, `getSetComponentDisplayBulk` | cart, orders, shop, reservation, set wizard |
+| `src/lib/rentable.ts` | Item, Set, Product | `isRentable`, `findRentable` | shop, cart, cart routes, orders, moderator orders, reservation availability |
 | `src/lib/shop.ts` | Product, Item, Set | `getShopItems`, `getShopSets`, `getShopGridProducts`, `getShopProductBySlug` | `/`, `/products/[slug]` |
 | `src/lib/cart.ts` | Item, Set, Product | `getCartLines` (via `buildItemLines`, `buildSetLines`), `loadCart` | `/api/cart` (cart sidebar), `/reservation`, `/reservation/confirm`, `/api/orders/create` |
 | `src/lib/availability.ts` | Item (+ Unit count) | `getStockCounts`, `getDailyAvailability`, `getAvailableForRange`, `getOccupiedToday`, `getOverbookedOrders`, `setDailyAvailability`, `getHandedOut`, `getRealAvailability` | shop, reservation, orders, admin |
@@ -235,7 +236,6 @@ Only files in `src/lib/` touch the stock tables. Pages, API routes and component
 | `addSetComponent` / `updateSetComponentQuantity` / `removeSetComponent` | Edits which items are in a set and how many of each | `setItems.*`, `items.archived` |
 | `getSetChildrenBulk` | Lists the `(itemId, quantity)` pairs of each set | `setItems` |
 | `getSetChildrenDetailedBulk` | Same, plus display info and stock for each component | `setItems`, `items.imageUrl/archived/name`, `products.title`, unit stock |
-| `getValidSetIds` | Returns the sets that can be ordered: not archived, with at least one component and no archived components | `sets.archived`, `setItems`, `items.archived` |
 | `resolveEntriesToItemQuantities` | Expands set entries into item quantities and adds up quantities for the same item | `setItems` |
 | `setsThatFit` / `computeSetAvailability` | How many whole sets fit, decided by the scarcest component | component stock + reservations |
 | `getSetComponentDisplayBulk` | Builds a set's "includes" display from its components' attribute values | `setItems`, `items.name`, `products.title`, `productAttributeKeys`, `itemAttributeValues` |
@@ -254,10 +254,10 @@ Only files in `src/lib/` touch the stock tables. Pages, API routes and component
 
 | Function | Does | Uses |
 |---|---|---|
-| `getShopItems` / `getShopSets` | Lists non-archived variants of published products with today's availability | `items`/`sets`, `products.status/title/slug`, categories, `itemAttributeValues`, set components, unit stock |
+| `getShopItems` / `getShopSets` | Lists rentable variants (`isRentable`) with today's availability | `items`/`sets`, `products.status/title/slug`, categories, `itemAttributeValues`, set components, unit stock |
 | `getShopGridProducts` | Turns the variants into one tile per product (item products first) | output of the two above |
 | `getShopProductBySlug` | Product page: product, links, attribute key order, item and set variants | `products.*`, `productLinks`, `productAttributeKeys`, `items`, `itemAttributeValues`, `sets`, `setItems` |
-| `getCartLines` | Builds displayable cart lines from the cart cookie. Drops archived or unpublished entries | `items`/`sets`, `products.status/title/slug/thumbnail`, `itemAttributeValues`, set components, unit stock |
+| `getCartLines` | Builds displayable cart lines from the cart cookie. Drops entries that aren't rentable (`isRentable`) | `items`/`sets`, `products.status/title/slug/thumbnail`, `itemAttributeValues`, set components, unit stock |
 | `getStockCounts` | Stock per item | `items.id`, `units` (via `activeUnitCount`) |
 | `getDailyAvailability` / `getAvailableForRange` / `getOccupiedToday` | Stock minus quantities held by orders, per day | item stock, `orderItems.itemId` + orders |
 | `getOverbookedOrders` | Orders on days where stock < bookings, e.g. after a unit is taken out of service | item stock, orders |
@@ -270,8 +270,8 @@ Only files in `src/lib/` touch the stock tables. Pages, API routes and component
 
 | Function | Does | Uses |
 |---|---|---|
-| `createOrder` | Drops invalid entries, expands sets into items, re-checks availability, inserts `orderItems` (items only) | `items.archived`, `getValidSetIds`, `resolveEntriesToItemQuantities`, item stock |
+| `createOrder` | Drops entries that aren't rentable, expands sets into items, re-checks availability, inserts `orderItems` (items only) | `findRentable`, `resolveEntriesToItemQuantities`, item stock |
 | `rescheduleOrder` | Re-checks the order's items for the new dates | `orderItems.itemId`, item stock |
 | `getPendingRequestRows` | Moderator request queue: each order's item names and quantities | `orderItems`, `items.name` |
-| `getOrderDetail` | Moderator view of one order. Flags items that are archived or unpublished and items that are double-booked | `items.name/imageUrl/archived`, `products.status`, item stock |
+| `getOrderDetail` | Moderator view of one order. Flags items that aren't rentable (archived or unpublished) and items that are double-booked | `items.name/imageUrl`, `isRentable`, item stock |
 | `getFollowingRentalWorries` | Warns if a late return would break a later order for the same item | `orderItems.itemId`, `items.name`, item stock |

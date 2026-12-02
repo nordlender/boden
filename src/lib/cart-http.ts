@@ -1,8 +1,8 @@
 // Shared helpers for src/pages/api/cart/{add,update-all}.ts: which of
 // itemId/setId a request names, and whether that item/set can be added
 // right now — one implementation so the routes can't drift apart.
-import { db } from '../db/client';
-import { getValidSetIds } from './sets';
+import { entryKey } from './cartEntries';
+import { findRentable } from './rentable';
 
 export type CartEntryKind = 'item' | 'set';
 
@@ -21,19 +21,11 @@ export function cartEntryRef(kind: CartEntryKind, id: number): { itemId: number 
 	return kind === 'item' ? { itemId: id } : { setId: id };
 }
 
-// True when the given item/set is a live row belonging to a published
-// product, not archived — and, for a set, orderable (components present and
-// not archived, sets.ts's getValidSetIds) — i.e. the same lines
-// cart.ts's getCartLines shows. Used by add.ts unconditionally, and by
-// update-all.ts only for a changed quantity > 0 (removing a line is always
-// allowed).
+// True when the given item/set exists and is rentable (rentable.ts's
+// isRentable) — i.e. a line cart.ts's getCartLines would show. Used by
+// add.ts; update-all.ts checks all its changed lines at once with
+// findRentable directly.
 export async function isCartEntryAvailable(kind: CartEntryKind, id: number): Promise<boolean> {
-	if (kind === 'item') {
-		const item = await db.query.items.findFirst({ where: (t, { eq }) => eq(t.id, id), with: { product: true } });
-		if (!item) return false;
-		return !item.archived && item.product?.status === 'published';
-	}
-	const set = await db.query.sets.findFirst({ where: (t, { eq }) => eq(t.id, id), with: { product: true } });
-	if (!set || set.archived || set.product?.status !== 'published') return false;
-	return (await getValidSetIds([id])).has(id);
+	const ref = cartEntryRef(kind, id);
+	return (await findRentable([ref])).has(entryKey(ref));
 }

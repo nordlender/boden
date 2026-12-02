@@ -2,6 +2,7 @@ import type { AstroCookies } from 'astro';
 import { db } from '../db/client';
 import { sortAttributes } from './shop';
 import { getSetChildrenDetailedBulk } from './sets';
+import { isRentable } from './rentable';
 import { entryKey, isCartId, toCartEntries, type CartEntry, type CartSnapshot, type EntryRef } from './cartEntries';
 
 // The cart lives only in the `cart` cookie, as JSON `{ id, entries }` — no
@@ -169,7 +170,7 @@ async function buildItemLines(entries: { itemId: number; quantity: number }[]): 
 			attributeValues: { with: { attribute: true } },
 		},
 	});
-	const rowsById = new Map(rows.filter((row) => !row.archived && row.product?.status === 'published').map((row) => [row.id, row]));
+	const rowsById = new Map(rows.filter((row) => isRentable({ kind: 'item', ...row })).map((row) => [row.id, row]));
 
 	return entries.flatMap((entry): CartItemLine[] => {
 		const row = rowsById.get(entry.itemId);
@@ -193,17 +194,10 @@ async function buildSetLines(entries: { setId: number; quantity: number }[]): Pr
 		where: (t, { inArray }) => inArray(t.id, entries.map((e) => e.setId)),
 		with: { product: true },
 	});
-	const visibleRows = rows.filter((row) => !row.archived && row.product?.status === 'published');
-	const childrenBySet = await getSetChildrenDetailedBulk(visibleRows.map((row) => row.id));
-	// Same rule as sets.ts's getValidSetIds, which checkout applies: a set
-	// with no components, or with an archived one, can't be ordered, so it
-	// isn't shown either.
+	const childrenBySet = await getSetChildrenDetailedBulk(rows.map((row) => row.id));
 	const rowsById = new Map(
-		visibleRows
-			.filter((row) => {
-				const children = childrenBySet.get(row.id) ?? [];
-				return children.length > 0 && children.every((child) => !child.archived);
-			})
+		rows
+			.filter((row) => isRentable({ kind: 'set', ...row, components: childrenBySet.get(row.id) ?? [] }))
 			.map((row) => [row.id, row]),
 	);
 
@@ -229,11 +223,9 @@ async function buildSetLines(entries: { setId: number; quantity: number }[]): Pr
 }
 
 // Joins cart entries against items/sets/products for display, in the
-// cart's own order. Entries pointing at an item/set that no longer exists,
-// is archived, belongs to an unpublished product, or (sets) can't be ordered
-// are silently dropped. src/lib/orders.ts's createOrder drops nonexistent
-// and archived entries too, but deliberately does NOT re-check product
-// status; see the note on its resolveOrderableEntries.
+// cart's own order. Entries pointing at an item/set that no longer exists
+// or isn't rentable (rentable.ts's isRentable) are silently dropped — the
+// same rule src/lib/orders.ts's createOrder applies at checkout.
 export async function getCartLines(entries: CartEntry[]): Promise<CartLine[]> {
 	if (entries.length === 0) return [];
 	const itemEntries = entries.filter((e): e is { itemId: number; quantity: number } => 'itemId' in e);

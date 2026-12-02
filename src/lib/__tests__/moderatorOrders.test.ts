@@ -146,7 +146,9 @@ describe('getOrderDetail — availability flags', () => {
 	});
 
 	it('flags neither for an available, published, non-competing item', async () => {
-		const { orderId } = await seedOrder({ itemId: ITEM_AVAILABLE_ID });
+		// Own dates: the other tests book this item on seedOrder's default
+		// range, so sharing it would make the result depend on test order.
+		const { orderId } = await seedOrder({ itemId: ITEM_AVAILABLE_ID, fromDate: '2026-10-01', toDate: '2026-10-03' });
 		const detail = await getOrderDetail(orderId);
 		expect(detail?.items[0].archived).toBe(false);
 		expect(detail?.items[0].doubleBooked).toBe(false);

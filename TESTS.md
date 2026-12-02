@@ -6,6 +6,8 @@ Run them with `npm test` (Vitest; config in `vitest.config.ts`, files matching `
 
 **Audit of 2026-12-02:** before: 38 files, 479 tests. After: 37 files, 520 tests. Tables were split so that each row is its own test, which is why the count went up. 17 tests were removed (one whole file) and 17 were refactored.
 
+**Second pass, same day:** the suite was re-run in 20 random orders, every refactored test was checked by deliberately breaking the code under it, and TESTS.md was cross-checked against the test names in the code. Two tests that only passed in file order were fixed (marked **(Refactored)**). See §11 for the results and §12 for code that has no test.
+
 ## Conventions
 
 **Test types**
@@ -88,9 +90,15 @@ Dates are ISO `YYYY-MM-DD` strings in Europe/Oslo unless noted. Where a test pin
 
 | Test | Function | Expected codomain | Type | Inputs | Evaluation |
 |---|---|---|---|---|---|
-| `requireAdmin` › null for admin / 401 no user / 403 member | `requireAdmin` | `null`, 401, 403 | Unit | admin, `null`, member | Keep. These are the inline API gates. |
-| `requireModerator` › null for moderator / null for admin / 401 / 403 member | `requireModerator` | `null`, 401, 403 | Unit | moderator, admin, `null`, member | Keep. Covers that a higher role (admin) passes a moderator gate. |
-| `requireUser` › 401 no user / null signed in | `requireUser` | 401, `null` | Unit | `null`, member | Keep. |
+| `requireAdmin` › `returns null when the user is an admin` | `requireAdmin` | `null` | Unit | admin | Keep. These helpers are the inline API gates. |
+| `requireAdmin` › `returns a 401 Response when there is no user` | `requireAdmin` | 401 | Unit | `null` | Keep. |
+| `requireAdmin` › `returns a 403 Response when the user is not an admin` | `requireAdmin` | 403 | Unit | member | Keep. |
+| `requireModerator` › `returns null when the user is a moderator` | `requireModerator` | `null` | Unit | moderator | Keep. |
+| `requireModerator` › `returns null when the user is an admin, since admins always have at least moderator permissions` | `requireModerator` | `null` | Unit | admin | Keep. A higher role must pass a lower gate. |
+| `requireModerator` › `returns a 401 Response when there is no user` | `requireModerator` | 401 | Unit | `null` | Keep. |
+| `requireModerator` › `returns a 403 Response when the user is a plain member` | `requireModerator` | 403 | Unit | member | Keep. |
+| `requireUser` › `returns a 401 Response when there is no user` | `requireUser` | 401 | Unit | `null` | Keep. |
+| `requireUser` › `returns null for a signed-in user` | `requireUser` | `null` | Unit | member | Keep. |
 
 ### Removed
 
@@ -222,13 +230,16 @@ Dates are ISO `YYYY-MM-DD` strings in Europe/Oslo unless noted. Where a test pin
 | `rejects an archived item` | same | rejects; no rows | | Keep. |
 | `rejects an item that does not exist` | same | rejects | id 999 | Keep. |
 
-#### `src/lib/__tests__/units.test.ts` (Integration (DB); one fixture DB shared by the whole file, so tests depend on running in order)
+#### `src/lib/__tests__/units.test.ts` (Integration (DB), fresh DB per test **(Refactored)**)
+
+Second pass: the file used to share one database across all its tests, and three of them read state left by earlier ones, so they failed when run in a different order (1 to 5 failures in 3 random orders). Each test now gets a fresh database seeded with item 1 and its 3 units, and sets up anything else it needs itself.
+
 
 | Test | Function | Expected codomain | Inputs | Evaluation |
 |---|---|---|---|---|
 | `counts only active units, so out-of-service and retired units leave stock` | `setUnitStatus`, `getStockCounts` | 3→2→1→2 | status changes | Keep. Stock comes from units. |
-| `posts every status change as a note on the unit, newest first` | `listUnitNotes` | exact note texts | (state from the previous test) | Keep. |
-| `createUnits adds a batch sharing the given fields` | `createUnits` | 2 ids; blank serial → `null` | count 2 | Keep. |
+| `posts every status change as a note on the unit, newest first` **(Refactored)** | `setUnitStatus`, `listUnitNotes` | exact note texts | its own 3 status changes | Keep. It used to read the notes written by the previous test; it now makes its own status changes. |
+| `createUnits adds a batch sharing the given fields` **(Refactored)** | `createUnits` | 2 ids; blank serial → `null`; stock 3→5 | count 2 | Keep. The expected stock used to depend on the previous test having retired a unit. |
 | `createItem gives a new item one placeholder unit by default` | `createItem` | stock 1; 3 | default; `unitCount: 3` | Keep. |
 | `lists the orders a lowered stock no longer covers…` | `getOverbookedOrders` | `[]`, then `['11AAM','22BBM']` | stock 2→1; 3 orders | Keep. Warns the admin before a unit is taken out of service. |
 | `keeps unit notes off the hub board, and hub posts out of unit notes` | `listMessages`, `listUnitNotes` | disjoint lists | | Keep. |
@@ -238,7 +249,7 @@ Dates are ISO `YYYY-MM-DD` strings in Europe/Oslo unless noted. Where a test pin
 | `rejects malformed, impossible and future dates` | `updateUnit` | rejects with `/real date/`, `/future/` | `2026/01/01`, `2026-02-31`, `2999-01-01` | Keep. |
 | `reports a missing unit instead of silently doing nothing` | `updateUnit`, `setUnitStatus` | `false`, `false`, `true` | 9999; 3 | Keep. |
 | `the db itself rejects an unknown status or non-object opts` | DB CHECK constraints | constraint errors | raw SQL | Keep. Checks the schema's safety net. |
-| `listAllUnits lists every unit across items, by id, with its item` | `listAllUnits` | sorted ids; each unit paired with its item | | Keep. |
+| `listAllUnits lists every unit across items, by id, with its item` **(Refactored)** | `listAllUnits` | ids `[1..5]`; each unit paired with its item | 2 items (3 + 2 units) | Keep. It used to expect items created by four earlier tests; it now seeds its own second item. |
 | `parseOptsFields pairs names with values and skips fully blank rows` | `parseOptsFields` | records | | Keep. |
 | `parseOptsFields rejects a value without a name, or the same name twice` | same | throws | | Keep. |
 
@@ -652,7 +663,7 @@ Together these 7 tests reach every value of `ReservationStatus`.
 
 | Test | Function | Expected codomain | Inputs | Evaluation |
 |---|---|---|---|---|
-| `creates a requested order for the member's cart, coded with the member's role letter` **(Refactored)** | `createOrder` | `{ok:true}`; a valid code ending in `M`; a persisted row with status `requested`, the dates, and 1 line of qty 2 | item B × 2 | Keep. Previously it only matched the code against a regex, so an order without its row or lines would have passed. |
+| `creates a requested order for the member's cart, coded with the member's role letter` **(Refactored)** | `createOrder` | `{ok:true}`; a valid code ending in `M`; a persisted row with status `requested`, the dates, and 1 line of qty 2 | item B × 2 | Keep. Previously it only matched the code against a regex. Other `createOrder` tests already check the stored lines (the second pass confirmed a wrong stored quantity was caught before too), so the gain is mainly that the happy-path test now checks its own result. |
 | `persists disclaimer acceptance as a timestamp on the order` | same | a `Date` | `disclaimerAccepted:true` | Keep. |
 | `fails with user_not_found…` | same | `user_not_found` | an unknown user | Keep. |
 | `resolves a set entry into its component items at checkout` | same | B×2, C×2 | set × 2 | Keep. |
@@ -691,7 +702,7 @@ Together these 7 tests reach every value of `ReservationStatus`.
 | `flags an item whose assigned product is not published as archived` | same | `archived:true` | | Keep. |
 | `flags an item fully booked by another order over the same range as doubleBooked` | same | `doubleBooked:true` | | Keep. |
 | `counts a partially handed-out line by its retrieved quantity…` | same | `doubleBooked:false` | | Keep. |
-| `flags neither for an available, published, non-competing item` | same | both `false` | | Keep. |
+| `flags neither for an available, published, non-competing item` **(Refactored)** | same | both `false` | its own range, 2026-10-01..03 | Keep. Second pass: it shared `seedOrder`'s default dates with other tests that book the same item, so in 14 of 20 random orders that item really was double-booked and the test failed. It now uses dates no other test books. |
 | `returns the order id for an existing code` | `getOrderIdByCode` | the id | | Keep. |
 | `returns null for a code that does not exist` | same | `null` | | Keep. |
 | `accepts a pending order, setting acceptedAt and status to scheduled` | `acceptOrder` | `{ok:true}` | | Keep. |
@@ -819,12 +830,12 @@ None.
 |---|---|---|---|---|
 | `passes through a same-origin absolute path` | `safeRedirectTarget` | the path | | Keep. |
 | `preserves query string and hash on a same-origin path` | same | the path | | Keep. |
-| `falls back … for a protocol-relative URL (open redirect)` | same | the fallback | `//evil.com/x` | Keep. Security. |
-| `falls back … for an absolute cross-origin URL` | same | the fallback | `https://evil.com` | Keep. Security. |
-| `falls back … for an absolute cross-origin URL with a matching-looking path` | same | the fallback | `https://evil.com/admin/items` | Keep. Security. |
-| `falls back … when redirectTo is missing` | same | the fallback | | Keep. |
-| `falls back … when redirectTo does not start with a slash` | same | the fallback | `admin/items` | Keep. |
-| `falls back … for a non-string redirectTo (e.g. a File)` | same | the fallback | a `File` | Keep. |
+| `falls back to /admin/items for a protocol-relative URL (open redirect)` | same | the fallback | `//evil.com/x` | Keep. Security. |
+| `falls back to /admin/items for an absolute cross-origin URL` | same | the fallback | `https://evil.com` | Keep. Security. |
+| `falls back to /admin/items for an absolute cross-origin URL with a matching-looking path` | same | the fallback | `https://evil.com/admin/items` | Keep. Security. |
+| `falls back to /admin/items when redirectTo is missing` | same | the fallback | | Keep. |
+| `falls back to /admin/items when redirectTo does not start with a slash` | same | the fallback | `admin/items` | Keep. |
+| `falls back to /admin/items for a non-string redirectTo (e.g. a File)` | same | the fallback | a `File` | Keep. |
 | `normalizes a non-canonical origin (trailing slash)` | same | the path | | Keep. |
 | `normalizes an origin passed as a full URL with a path` | same | the path | | Keep. |
 | `rejects the falsy-zero produced by Number(null) or Number("")` | `isPositiveInteger` | `false` | 0 | Keep. |
@@ -869,3 +880,60 @@ None.
 ### Removed
 
 None.
+
+---
+
+## 11. Verification (second pass)
+
+**Test order.** The whole suite was run in 20 random orders (`vitest run --sequence.shuffle --sequence.seed=1..20`). Before the fixes, two files only passed in file order: `units.test.ts` and `moderatorOrders.test.ts` › `flags neither…` (see their entries). After the fixes, both pass in 30 random orders, and no other test failed in any order.
+
+**Do the refactored tests catch real faults?** Each row breaks the code under a refactored test on purpose, then runs that test file. "New tests" is the suite after this audit; "Old tests" is the suite before it.
+
+| Mutation | New tests | Old tests |
+|---|---|---|
+| `hasRole`: `>=` changed to `>` | caught | not run |
+| `hasRole`: board ranked as admin | caught | not run |
+| `isPickupPending` also true for `active` | caught | survived (no test) |
+| `isPickupPending` false for `scheduled` | caught | not run |
+| route rule `/api/reservation` deleted | caught | not run |
+| route rule `/moderator` deleted | caught | not run |
+| `matchesPrefix` without the `/` boundary | caught | not run |
+| `takeOrderNotice` rejects the `deleted` kind | caught | survived |
+| `parseProductForm` status always `hidden` | caught | survived |
+| `parseProductForm` status case-insensitive | caught | not run |
+| `toOrderItemView` falls back to `''` instead of `null` | caught | not run |
+| `getSetComponentDisplay` fallback not `[]` | caught | not run |
+| `getSetComponentDisplay` ignores its argument | caught | not run |
+| `deleteOrder` allows deleting a `cancelled` order | caught | survived |
+| `rescheduleOrder` allows a `returned` order | caught | not run |
+| `createOrder` stores quantity 1 for every line | caught | caught |
+| `confirmRetrieval` stores a hand-out of 0 as `null` | caught | survived |
+| moderator order-code letter `I` changed to `M` | caught | not run |
+| digit `1` allowed in order codes | caught | not run |
+
+"Not run" means the mutation wasn't tried against the old tests. Every mutation was caught by the new tests. Of the 6 run against the old tests, 5 went unnoticed. The sixth (`createOrder` quantity) was already caught by other old `createOrder` tests, so the TESTS.md entry for that refactor was corrected.
+
+**TESTS.md against the code.** A script compared every `it`/`describe` name in the test files with this document, and every test name in this document's tables with the test files. Every current test is documented, and no table entry names a test that doesn't exist. The only mismatches are `describe` block names and the Removed tables, as expected.
+
+---
+
+## 12. Code with no direct test
+
+These exported functions in `src/lib` are never named in a test. A coverage report would be more precise, but `@vitest/coverage-v8` isn't installed.
+
+**Covered indirectly** (they run inside a tested function, named in brackets): `lineQuantity` (`getDailyAvailability`, `getOrderDetail`), `activeUnitCount` (`getStockCounts`), `setsThatFit` (`setDailyAvailability`), `getSetChildrenBulk` (`getSetChildren`, reservation), `getSetChildrenDetailedBulk` and `lineKey`/`lineToEntry` (`getCartLines`), `sortAttributes` (`toOrderItemView`, `getCartLines`), `productVariantKind` (`pickInitialVariant`), `variantKey` (`getProductVariantCalendars`), `toOrderRow` (`getMemberOrderRows`, `getAllOrderRows`), `assertProductAcceptsKind` (`setItemsProduct`, `setSetsProduct`), `normalizeOpts` (`updateUnit`), `isValidDateString` (`createSingleDays`), `getMaxRentalDays` and `todayIsoInOslo` (`isValidDateRange`), `dateToIsoInOslo` (`pickupDayPartsFor`), `isUniqueConstraintViolation` (`upsertSignedInUser`, `createOrder`), `isForeignKeyViolation` (the `user_not_found` and `moderator_not_found` tests).
+
+**No test at all**, grouped by what a person would see if they broke:
+
+- **Sign-in:** `validateSession` (`auth.ts`) and the Auth.js callbacks in `src/auth.ts`, including the bloc-id lookup that `blocProfile.test.ts` never actually exercised.
+- **Shop pages:** `getShopItems`, `getShopSets`, `groupShopSetsByProduct`, `getShopGridProducts`, `getShopProductBySlug`, `getOccupiedToday`. These are the queries behind the catalogue and product pages.
+- **Admin wizard:** `createSet`, `setSetLabel`, `updateSetComponentQuantity`, `removeSetComponent`, `getWizardSets`, `listComponentItemOptions`, `getWizardItems`, `listProductOptions`, `setItemAttributeValue`, `readVariantRequest`.
+- **Admin lists:** `listCategoryOptions`, `listSubcategoryOptions`, `listProductsForAdmin`, `getUnitsPageItem`, `isUnitStatus`, `compareUnitsByStatus`, `getFileRoot`.
+- **Moderator:** `getPendingRequestRows`, `getOrderDetailByCode`, `getOrderCodeById`.
+- **Formatting:** `formatDateShort`, `formatWeekdayName`, `formatPickupWindow`, `formatAttributes`.
+- **Request helpers:** `parseCartEntryKind`, `cartEntryRef`, `withMessageIdAction`, `saveOr400`.
+- **Browser-side helpers:** `wireActionPopoverConfirm`, `wireMorphAction(s)`, `initOptsFields`, `openPopover`, `wireUnitForms`.
+- **Routes:** only 3 of the API routes have tests (`orders/create`, `cart/update-all`, `moderator/retrieve`). The middleware entry point (`src/middleware/index.ts`) has none; its rule table is tested in `prefixes.test.ts`.
+
+The most valuable additions would be `getShopProductBySlug`/`getShopGridProducts` (what members browse), `validateSession` (every signed-in request), the set-component wizard edits, and `getPendingRequestRows` (the moderator's queue).
+

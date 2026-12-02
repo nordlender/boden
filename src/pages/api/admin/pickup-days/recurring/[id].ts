@@ -14,7 +14,7 @@ export const DELETE: APIRoute = async ({ params, locals }) => {
 	// Cascades to every generated pickup_days row (see schema.ts) — no
 	// separate cleanup needed here. Refused while one of those days is a
 	// scheduled order's confirmed window (#369).
-	const result = await deleteRecurringRule(id);
+	const result = deleteRecurringRule(id);
 	if (!result.ok) {
 		return result.error === 'assigned' ? json(result, 409) : jsonError('not_found', 404);
 	}

@@ -60,7 +60,7 @@ export function windowOffersSlot(window: WindowTimes, time: string): boolean {
 
 /** Every slot the windows offer, de-duplicated and sorted. */
 export function slotsForWindows(windows: readonly WindowTimes[]): string[] {
-	return [...new Set(windows.flatMap(slotsInWindow))].sort();
+	return [...new Set(windows.flatMap(slotsInWindow))].sort((a, b) => a.localeCompare(b));
 }
 
 /** A slot that has started (or a day that is over) can't be chosen any more. */

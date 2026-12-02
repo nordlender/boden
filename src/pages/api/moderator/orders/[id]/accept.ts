@@ -13,7 +13,7 @@ export const POST: APIRoute = async ({ params, locals, redirect }) => {
 
 	// acceptOrder assigns the windows offering the member's chosen times and
 	// re-checks them inside its transaction.
-	const result = await acceptOrder(orderId);
+	const result = acceptOrder(orderId);
 	if (!result.ok) {
 		if (result.error === 'not_pending_review') {
 			// Only reachable via a stale/tampered POST — the review page already

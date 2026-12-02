@@ -151,10 +151,10 @@ describe('single pickup days', () => {
 		await createSingleDays(MODERATOR_A, [{ date: '2026-09-10', startTime: '09:00', endTime: '10:00', where: null }]);
 		const [row] = await listUpcomingPickupDays('2026-01-01');
 
-		expect(await deleteSingleDay(row.id, MODERATOR_B)).toEqual({ ok: false, error: 'not_found' });
+		expect(deleteSingleDay(row.id, MODERATOR_B)).toEqual({ ok: false, error: 'not_found' });
 		expect(await listUpcomingPickupDays('2026-01-01')).toHaveLength(1);
 
-		expect(await deleteSingleDay(row.id, MODERATOR_A)).toEqual({ ok: true });
+		expect(deleteSingleDay(row.id, MODERATOR_A)).toEqual({ ok: true });
 		expect(await listUpcomingPickupDays('2026-01-01')).toHaveLength(0);
 	});
 });
@@ -201,13 +201,13 @@ describe('recurring pickup days', () => {
 		});
 		expect(await listUpcomingPickupDays('2026-01-01')).not.toHaveLength(0);
 
-		expect(await deleteRecurringRule(rule.id)).toEqual({ ok: true });
+		expect(deleteRecurringRule(rule.id)).toEqual({ ok: true });
 		expect(await listUpcomingPickupDays('2026-01-01')).toHaveLength(0);
 		expect(await listRecurringRules()).toHaveLength(0);
 	});
 
 	it('deleting an unknown rule id returns false', async () => {
-		expect(await deleteRecurringRule(999999)).toEqual({ ok: false, error: 'not_found' });
+		expect(deleteRecurringRule(999999)).toEqual({ ok: false, error: 'not_found' });
 	});
 });
 
@@ -331,7 +331,7 @@ describe('deleting windows assigned to orders (#369)', () => {
 		const pickupOrder = await orderUsing('scheduled', { pickupDayId: day.id });
 		const returnOrder = await orderUsing('scheduled', { returnDayId: day.id });
 
-		expect(await deleteSingleDay(day.id, MODERATOR_A)).toEqual({ ok: false, error: 'assigned', orderCodes: [pickupOrder.orderCode, returnOrder.orderCode].sort() });
+		expect(deleteSingleDay(day.id, MODERATOR_A)).toEqual({ ok: false, error: 'assigned', orderCodes: [pickupOrder.orderCode, returnOrder.orderCode].sort() });
 		expect(await listUpcomingPickupDays('2026-01-01')).toHaveLength(1);
 	});
 
@@ -343,9 +343,9 @@ describe('deleting windows assigned to orders (#369)', () => {
 		const [pickupDay, returnDay] = await listUpcomingPickupDays('2026-01-01');
 		const active = await orderUsing('active', { pickupDayId: pickupDay.id, returnDayId: returnDay.id });
 
-		expect(await deleteSingleDay(returnDay.id, MODERATOR_A)).toEqual({ ok: false, error: 'assigned', orderCodes: [active.orderCode] });
+		expect(deleteSingleDay(returnDay.id, MODERATOR_A)).toEqual({ ok: false, error: 'assigned', orderCodes: [active.orderCode] });
 		// Already picked up: its pick-up window is history, so it doesn't block.
-		expect(await deleteSingleDay(pickupDay.id, MODERATOR_A)).toEqual({ ok: true });
+		expect(deleteSingleDay(pickupDay.id, MODERATOR_A)).toEqual({ ok: true });
 		const [row] = await db.select().from(orders).where(eq(orders.id, active.id));
 		expect([row.pickupDayId, row.returnDayId]).toEqual([null, returnDay.id]);
 	});
@@ -356,7 +356,7 @@ describe('deleting windows assigned to orders (#369)', () => {
 		const returned = await orderUsing('returned', { pickupDayId: day.id, returnDayId: day.id });
 		const rejected = await orderUsing('rejected', { pickupDayId: day.id });
 
-		expect(await deleteSingleDay(day.id, MODERATOR_A)).toEqual({ ok: true });
+		expect(deleteSingleDay(day.id, MODERATOR_A)).toEqual({ ok: true });
 		expect(await listUpcomingPickupDays('2026-01-01')).toHaveLength(0);
 		const rows = await db.select().from(orders);
 		expect(rows.filter((o) => o.id === returned.id || o.id === rejected.id).map((o) => [o.pickupDayId, o.returnDayId])).toEqual([
@@ -370,12 +370,12 @@ describe('deleting windows assigned to orders (#369)', () => {
 		const days = await listUpcomingPickupDays('2026-01-01');
 		const order = await orderUsing('scheduled', { returnDayId: days[1].id });
 
-		expect(await deleteRecurringRule(rule.id)).toEqual({ ok: false, error: 'assigned', orderCodes: [order.orderCode] });
+		expect(deleteRecurringRule(rule.id)).toEqual({ ok: false, error: 'assigned', orderCodes: [order.orderCode] });
 		expect(await listUpcomingPickupDays('2026-01-01')).toHaveLength(3);
 		expect(await listRecurringRules()).toHaveLength(1);
 
 		await db.update(orders).set({ status: 'returned' });
-		expect(await deleteRecurringRule(rule.id)).toEqual({ ok: true });
+		expect(deleteRecurringRule(rule.id)).toEqual({ ok: true });
 		expect(await listUpcomingPickupDays('2026-01-01')).toHaveLength(0);
 	});
 
@@ -386,7 +386,7 @@ describe('deleting windows assigned to orders (#369)', () => {
 
 		vi.setSystemTime(new Date('2026-09-08T12:00:00Z'));
 		try {
-			expect(await deleteSingleDay(day.id, MODERATOR_A)).toEqual({ ok: true });
+			expect(deleteSingleDay(day.id, MODERATOR_A)).toEqual({ ok: true });
 		} finally {
 			vi.setSystemTime(new Date('2026-09-01T12:00:00Z'));
 		}

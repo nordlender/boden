@@ -227,7 +227,7 @@ describe('acceptOrder (#343)', () => {
 		expect(getAcceptReadiness(times(order), { date: order.fromDate, time: '18:30' }).blockers).toEqual([
 			{ error: 'time_passed', kind: 'pickup', date: order.fromDate, time: '18:30' },
 		]);
-		expect(await acceptOrder(order.orderId, { date: order.fromDate, time: '19:00' })).toEqual({
+		expect(acceptOrder(order.orderId, { date: order.fromDate, time: '19:00' })).toEqual({
 			ok: false,
 			error: 'time_passed',
 			kind: 'pickup',
@@ -238,7 +238,7 @@ describe('acceptOrder (#343)', () => {
 
 	it('accepts by assigning the windows offering the times, stamping acceptedAt and moving to scheduled', async () => {
 		const order = await seedAcceptable();
-		expect(await acceptOrder(order.orderId)).toEqual({ ok: true });
+		expect(acceptOrder(order.orderId)).toEqual({ ok: true });
 		const { db } = await import('../../db/client');
 		const row = await db.query.orders.findFirst({ where: (t, { eq }) => eq(t.id, order.orderId) });
 		expect(row).toMatchObject({ status: 'scheduled', pickupDayId: order.pickupWindow, returnDayId: order.returnWindow });
@@ -251,23 +251,23 @@ describe('acceptOrder (#343)', () => {
 		const schema = await import('../../db/schema');
 		const { inArray } = await import('drizzle-orm');
 		await db.delete(schema.pickupDays).where(inArray(schema.pickupDays.id, [order.pickupWindow, order.overlappingWindow]));
-		expect(await acceptOrder(order.orderId)).toEqual({ ok: false, error: 'no_window', kind: 'pickup', date: order.fromDate, time: '18:30' });
+		expect(acceptOrder(order.orderId)).toEqual({ ok: false, error: 'no_window', kind: 'pickup', date: order.fromDate, time: '18:30' });
 		expect((await getOrderDetail(order.orderId))?.status).toBe('requested');
 	});
 
 	it('refuses an order whose pick-up date has passed', async () => {
 		const { orderId } = await seedOrder({ itemId: ITEM_AVAILABLE_ID, fromDate: '2026-04-20', toDate: '2026-05-03' });
-		expect(await acceptOrder(orderId)).toEqual({ ok: false, error: 'start_date_passed' });
+		expect(acceptOrder(orderId)).toEqual({ ok: false, error: 'start_date_passed' });
 	});
 
 	it('fails with not_pending_review for an order that is already accepted', async () => {
 		const { orderId } = await seedOrder({ itemId: ITEM_AVAILABLE_ID, status: 'scheduled', acceptedAt: new Date() });
-		expect(await acceptOrder(orderId)).toEqual({ ok: false, error: 'not_pending_review' });
+		expect(acceptOrder(orderId)).toEqual({ ok: false, error: 'not_pending_review' });
 	});
 
 	it('fails with not_pending_review for an order that is already rejected', async () => {
 		const { orderId } = await seedOrder({ itemId: ITEM_AVAILABLE_ID, status: 'rejected', rejectedAt: new Date() });
-		expect(await acceptOrder(orderId)).toEqual({ ok: false, error: 'not_pending_review' });
+		expect(acceptOrder(orderId)).toEqual({ ok: false, error: 'not_pending_review' });
 	});
 });
 

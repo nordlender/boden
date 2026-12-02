@@ -246,7 +246,7 @@ class AcceptRefusedError extends Error {
 // assigns those windows (pickupDayId / returnDayId, which #369 then protects
 // from deletion) and moves the order to 'scheduled'. The moderator doesn't
 // choose a window: the member's time already pins it down.
-export async function acceptOrder(orderId: number, now: OsloNow = timeNowOslo()): Promise<AcceptOrderResult> {
+export function acceptOrder(orderId: number, now: OsloNow = timeNowOslo()): AcceptOrderResult {
 	try {
 		db.transaction((tx) => {
 			const order = tx

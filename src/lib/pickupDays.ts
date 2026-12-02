@@ -5,10 +5,10 @@ import { orders, pickupDays, pickupRecurringRules } from '../db/schema';
 import type { QueryExecutor } from './availability';
 import { PICKUP_WINDOW_HOLDING_STATUSES, RESERVING_STATUSES, RETURN_WINDOW_HOLDING_STATUSES, isPickupPending } from './orderStatus';
 import type { PickupWindowDisplay } from './pickupWindowFormat';
-import { isValidTimeString, windowOffersSlot } from './timeSlots';
+import { windowOffersSlot } from './timeSlots';
 
 // Lives in timeSlots.ts (db-free) now; re-exported for existing callers.
-export { isValidTimeString };
+export { isValidTimeString } from './timeSlots';
 
 export function isValidDateString(value: string): boolean {
 	return isIsoDate(value);
@@ -94,7 +94,7 @@ export interface OrderTimeLeg {
 	where: string | null;
 }
 
-type WindowPlace = { where: string | null } | null | undefined;
+type WindowPlace = { where: string | null } | null;
 
 // The member's pick-up and return times to show on their order
 // (/orders/[code], /checkout/success): pick-up while it's still ahead (see
@@ -111,7 +111,7 @@ export function getOrderTimes(order: {
 	pickupDay?: WindowPlace;
 	returnDay?: WindowPlace;
 }): { pickup: OrderTimeLeg | null; return: OrderTimeLeg | null } {
-	const leg = (date: string, time: string, confirmed: WindowPlace): OrderTimeLeg => ({
+	const leg = (date: string, time: string, confirmed: WindowPlace | undefined): OrderTimeLeg => ({
 		date,
 		time,
 		where: confirmed ? confirmed.where : (findWindowForSlot(date, time)?.where ?? null),
@@ -235,7 +235,7 @@ function releaseNonBlockingReferences(tx: Tx, dayIds: number[]): void {
 // someone else's id too, so the API route can 404 instead of silently
 // no-opping. Refuses with 'assigned' while an order still needs the window
 // as its confirmed time, checked in the same transaction as the delete.
-export async function deleteSingleDay(id: number, userId: string): Promise<DeletePickupDayResult> {
+export function deleteSingleDay(id: number, userId: string): DeletePickupDayResult {
 	return db.transaction((tx): DeletePickupDayResult => {
 		const ownRow = and(eq(pickupDays.id, id), eq(pickupDays.userId, userId), eq(pickupDays.kind, 'single'));
 		const row = tx.select({ id: pickupDays.id }).from(pickupDays).where(ownRow).get();
@@ -324,7 +324,7 @@ export async function createRecurringRule(input: NewRecurringRule): Promise<Pick
 // onDelete: 'cascade' (see schema.ts) — no separate cleanup needed here.
 // Refuses with 'assigned' while any of those generated days is a scheduled
 // order's confirmed window, same as deleteSingleDay.
-export async function deleteRecurringRule(id: number): Promise<DeletePickupDayResult> {
+export function deleteRecurringRule(id: number): DeletePickupDayResult {
 	return db.transaction((tx): DeletePickupDayResult => {
 		const rule = tx.select({ id: pickupRecurringRules.id }).from(pickupRecurringRules).where(eq(pickupRecurringRules.id, id)).get();
 		if (!rule) return { ok: false, error: 'not_found' };

@@ -24,12 +24,21 @@ import { hintClasses, inputSmClasses } from '../../lib/form-styles';
 
 interface Props {
 	productId: number;
+	// The product's title, trimmed off the front of each item's name in the
+	// grid: the header already names the product, so a row shows what sets
+	// the item apart ("Red", "#00").
+	productTitle: string;
 	keys: ReadinessKey[];
 	items: WizardItem[];
 	redirectTo: string;
 }
 
-const { productId, keys, items, redirectTo } = Astro.props;
+const { productId, productTitle, keys, items, redirectTo } = Astro.props;
+const shortName = (name: string) => {
+	if (!name.startsWith(productTitle)) return name;
+	const rest = name.slice(productTitle.length).replace(/^[\s—–\-·,:]+/, '').trim();
+	return rest || name;
+};
 const id = 'attribute-matrix';
 const cellsForm = `${id}-cells`;
 const variantForm = `${id}-variant`;
@@ -52,7 +61,7 @@ const edgeShadow = 'transition-shadow group-data-scrolled/scroll:shadow-[8px_0_1
 // head's "Make variant" pill sets the floor), so a narrow template fits the
 // pane instead of every column claiming the same fixed width.
 const columnWidth = (key: ReadinessKey) => {
-	const chars = Math.max(10, key.name.length, ...items.map((item) => attributeValue(item, key.name).length)) + 1;
+	const chars = Math.max(6, key.name.length, ...items.map((item) => attributeValue(item, key.name).length)) + 1;
 	return `width: calc(${chars}ch + 1.25rem + 2px)`;
 };
 ---
@@ -80,11 +89,11 @@ const columnWidth = (key: ReadinessKey) => {
 		<table class="min-w-full border-collapse text-sm">
 			<thead>
 				<tr class="border-b border-border bg-bg-subtle text-left">
-					<th scope="col" class={`sticky left-0 z-10 min-w-40 max-w-52 bg-bg-subtle px-card py-3 text-xs font-medium text-text-muted ${edgeShadow}`}>
+					<th scope="col" class={`sticky left-0 z-10 min-w-40 bg-bg-subtle px-card py-3 text-xs font-medium text-text-muted ${edgeShadow}`}>
 						Item
 					</th>
 					{keys.map((key) => (
-						<th scope="col" class:list={['px-3 py-3 align-bottom whitespace-nowrap', key.isVariant && 'bg-selected-subtle']}>
+						<th scope="col" class:list={['w-px px-3 py-3 align-bottom whitespace-nowrap', key.isVariant && 'bg-selected-subtle']}>
 							<span class="flex flex-col items-start gap-1.5">
 								<span class="text-sm font-semibold text-text">{key.name}</span>
 								<button
@@ -107,20 +116,19 @@ const columnWidth = (key: ReadinessKey) => {
 							</span>
 						</th>
 					))}
-					<th aria-hidden="true" class="w-full p-0"></th>
 				</tr>
 			</thead>
 			<tbody>
 				{items.map((item) => (
 					<tr class="border-b border-border last:border-0">
-						<th scope="row" class={`sticky left-0 z-10 min-w-40 max-w-52 bg-surface px-card py-2.5 text-left font-normal ${edgeShadow}`}>
+						<th scope="row" class={`sticky left-0 z-10 min-w-40 bg-surface px-card py-2.5 text-left font-normal ${edgeShadow}`}>
 							<span class="flex items-center gap-3">
 								<Thumbnail src={item.imageUrl} alt="" size={32} />
 								<span class="flex min-w-0 flex-col">
-									{/* Wraps rather than truncates: the end of an item's name
-									    (its colour, its size) is what tells the rows apart. */}
-									<span class="font-medium text-pretty break-words text-text">{item.name}</span>
-									<span class="text-xs tabular-nums text-text-muted">
+									{/* Without the product-title prefix ("Red", "#00"), and wrapping
+									    rather than truncating: the end of the name tells rows apart. */}
+									<span class="font-medium text-pretty break-words text-text" title={item.name}>{shortName(item.name)}</span>
+									<span class="text-xs whitespace-nowrap tabular-nums text-text-muted">
 										#{item.id}
 										<span aria-hidden="true"> · </span>
 										<a href={`/admin/items/${item.id}/units`} class="text-accent-text underline-offset-4 hover:underline">
@@ -134,7 +142,7 @@ const columnWidth = (key: ReadinessKey) => {
 							const value = attributeValue(item, key.name);
 							const repeated = key.isVariant && value !== '' && (variantCounts.get(value) ?? 0) > 1;
 							return (
-								<td class:list={['px-3 py-2.5', key.isVariant && 'bg-selected-subtle']}>
+								<td class:list={['w-px px-3 py-2.5', key.isVariant && 'bg-selected-subtle']}>
 									<input type="hidden" name="itemId[]" value={item.id} form={cellsForm} />
 									<input type="hidden" name="key[]" value={key.name} form={cellsForm} />
 									<input
@@ -155,7 +163,6 @@ const columnWidth = (key: ReadinessKey) => {
 								</td>
 							);
 						})}
-						<td aria-hidden="true" class="p-0"></td>
 					</tr>
 				))}
 			</tbody>

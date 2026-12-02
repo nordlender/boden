@@ -90,7 +90,7 @@ const classification = [product.categoryName, product.subcategoryName].filter(Bo
 				</ul>
 			</section>
 		) : product.items.length > 0 ? (
-			<AttributeMatrix productId={product.id} keys={product.keys} items={product.items} redirectTo={here} />
+			<AttributeMatrix productId={product.id} productTitle={product.title} keys={product.keys} items={product.items} redirectTo={here} />
 		) : (
 			<section id="contents" class:list={[cardClasses, 'scroll-mt-6']} aria-labelledby="contents-title">
 				<header class="border-b border-border px-card py-4">

@@ -341,9 +341,10 @@ h3 {
  * The container query (not a viewport media query) drives the two-month row:
  * the card is embedded both full-width and in a ~28rem modal, so it must size
  * off its own inline size. A calendar that shows one month on narrow cards
- * must switch its own `months` attribute to 1 (see PickupDaysCalendar.astro):
- * hiding the second <calendar-month> with CSS alone would leave Cally's
- * heading, aria-live label and keyboard paging still spanning two months.
+ * must set its own `months` attribute to 1 before Cally first renders (see
+ * PickupDaysCalendar.astro): hiding the second <calendar-month> with CSS
+ * alone, or changing `months` after the first render, leaves Cally's
+ * heading, aria-live label and keyboard paging spanning the old page.
  *
  * Every selector is prefixed with `:root` so these rules out-rank the
  * components' scoped `::part()` rules (same selector shape otherwise) no
@@ -391,7 +392,8 @@ h3 {
 	display: none;
 }
 
-/* Two months side by side need roughly 30rem of card width to stay legible. */
+/* Two months side by side need roughly 30rem of card width to stay legible.
+   PickupDaysCalendar.astro's TWO_MONTH_MIN_REM mirrors this breakpoint. */
 @container (min-width: 30rem) {
 	:root .cally-theme :is(calendar-range, calendar-multi)::part(months) {
 		flex-direction: row;

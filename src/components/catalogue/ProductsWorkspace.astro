@@ -55,7 +55,7 @@ const chipClass = (active: boolean) => [
 ];
 const resultSummary = q || show ? `${listed.length} of ${products.length} products` : undefined;
 ---
-<CatalogueShell tab="products" searchPlaceholder="Search products or categories…" resultSummary={resultSummary} keepParams={show ? { show } : {}}>
+<CatalogueShell tab="products" width="full" searchPlaceholder="Search products or categories…" resultSummary={resultSummary} keepParams={show ? { show } : {}}>
 	{chips.length > 1 && (
 		<nav slot="filters" aria-label="Filter products" class="flex flex-wrap gap-2">
 			{chips.map((chip) => (

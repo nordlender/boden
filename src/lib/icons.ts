@@ -33,6 +33,8 @@ export const icons = {
 	edit: 'tabler:pencil',
 	// /admin/items/[id]/units: opens the new-note popover on a unit.
 	messagePlus: 'tabler:message-plus',
+	// /admin/items/[id]/units: opens the "Cut rope" popover on a rope unit.
+	scissors: 'tabler:scissors',
 	// Not one of the doc's named placeholders — added for the main-section
 	// search bar, which the doc calls for but doesn't assign an icon to.
 	search: 'tabler:search',

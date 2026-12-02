@@ -4,6 +4,7 @@
 // - status: hover the status pill for a pencil → popover (UnitStatusControl)
 // - notes: the message-plus button → new-note popover (NewUnitNoteButton);
 //   the latest notes are listed under the row (UnitNoteList)
+// - cut (ropes only, not retired): the scissors button → CutRopeControl
 // - details: the shared DetailsToggle → panel with the unit's editable
 //   fields and extra fields (finds [data-details-row]/[data-details-panel])
 //
@@ -17,6 +18,7 @@ import OptsFields from './OptsFields.astro';
 import UnitNoteList from './UnitNoteList.astro';
 import NewUnitNoteButton from './NewUnitNoteButton.astro';
 import UnitStatusControl from './UnitStatusControl.astro';
+import CutRopeControl from './CutRopeControl.astro';
 import type { Unit, UnitItemRef } from '../../lib/units';
 import type { MessageRow } from '../../lib/messages';
 import { formatIsoDateDdMmYy } from '../../lib/dates';
@@ -32,13 +34,16 @@ interface Props {
 	item?: UnitItemRef;
 	// Newest first (listUnitNotes).
 	notes: MessageRow[];
+	// The rope's length in metres when the unit's item is a rope
+	// (getRopeLengths in src/lib/ropeCut.ts) — shows the "Cut rope" button.
+	ropeLength?: number;
 	currentUserId: string | null;
 	isAdmin: boolean;
 	today: string;
 	redirectTo: string;
 }
 
-const { unit, item, notes, currentUserId, isAdmin, today, redirectTo } = Astro.props;
+const { unit, item, notes, ropeLength, currentUserId, isAdmin, today, redirectTo } = Astro.props;
 const brandModel = [unit.brand, unit.model].filter(Boolean).join(' ');
 const opts = Object.entries(unit.opts);
 ---
@@ -67,6 +72,7 @@ const opts = Object.entries(unit.opts);
 		</span>
 		<UnitStatusControl unit={unit} redirectTo={redirectTo} />
 		<div class="flex items-center justify-end gap-2">
+			{ropeLength !== undefined && unit.status !== 'retired' && <CutRopeControl unitId={unit.id} currentLength={ropeLength} redirectTo={redirectTo} />}
 			<NewUnitNoteButton unitId={unit.id} redirectTo={redirectTo} />
 			<DetailsToggle label={`Edit details of unit #${unit.id}`} />
 		</div>

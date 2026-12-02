@@ -193,6 +193,7 @@ Only files in `src/lib/` touch the stock tables. Pages, API routes and component
 | `src/lib/products.ts` | Product, Item | `createProduct`, `updateProduct`, `getProductForEdit`, `listProductsForAdmin` | `/admin/products/*`, `/api/products/*` |
 | `src/lib/wizard.ts` | Item, Product, Unit | `getWizardItems`, `listProductOptions`, `createItem`, `archiveItems`, `setItemsImage`, `setItemsProduct`, `setItemAttributeValue`, `setBulkAttributeValues` | `/admin/items`, `/api/wizard/*` |
 | `src/lib/units.ts` | Unit, Item | `activeUnitCount`, `itemStockExtras`, `getUnitsPageItem`, `listUnitsForItem`, `listAllUnits`, `getUnit`, `createUnits`, `updateUnit`, `setUnitStatus` | `/admin/units`, `/admin/items/[id]/units`, `/api/wizard/units` |
+| `src/lib/ropeCut.ts` | Unit, Item, Product | `getRopeLengths`, `cutRope`, `parseMetres`, `formatMetres`, `nameForLength` | `/admin/units`, `/admin/items/[id]/units`, `/api/wizard/units` |
 | `src/lib/setWizard.ts` | Set, Item | `getWizardSets`, `listComponentItemOptions`, `createSet`, `archiveSets`, `setSetsImage`, `setSetsProduct`, `setSetLabel`, `addSetComponent`, `updateSetComponentQuantity`, `removeSetComponent` | `/admin/sets`, `/api/wizard/set*` |
 | `src/lib/sets.ts` | Set, Item, Product | `getSetChildrenBulk`, `getSetChildrenDetailedBulk`, `getValidSetIds`, `resolveEntriesToItemQuantities`, `setsThatFit`, `computeSetAvailability`, `getSetComponentDisplayBulk` | cart, orders, shop, reservation, set wizard |
 | `src/lib/shop.ts` | Product, Item, Set | `getShopItems`, `getShopSets`, `getShopGridProducts`, `getShopProductBySlug` | `/`, `/products/[slug]` |
@@ -249,6 +250,8 @@ Only files in `src/lib/` touch the stock tables. Pages, API routes and component
 | `listUnitsForItem` / `listAllUnits` / `getUnit` | Reads units | `units.*`, `items.name/archived` |
 | `createUnits` / `updateUnit` | Adds units in a batch or edits a unit's fields | `units.*` |
 | `setUnitStatus` | Changes a unit's status and logs a note, which changes item stock right away | `units.status`, `messages.unitId` |
+| `getRopeLengths` (`ropeCut.ts`) | Current length of the items that are ropes (Ropes category + Length in metres), for the "Cut rope" button | `items`, `products.categoryId`, `categories.slug`, `productAttributeKeys`, `itemAttributeValues` |
+| `cutRope` (`ropeCut.ts`) | Moves a rope unit to the item for its shorter length, creating that item if needed, and logs a note | `units.itemId`, `items`, `itemAttributeValues`, `messages.unitId` |
 
 **Shop, cart and availability** (`shop.ts`, `cart.ts`, `availability.ts`, `availabilityCalendar.ts`, `reservation.ts`)
 

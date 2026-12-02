@@ -12,6 +12,7 @@ import Page from '../../components/ui/Page.astro';
 import UnitTable from '../../components/units/UnitTable.astro';
 import { listAllUnits, type UnitItemRef } from '../../lib/units';
 import { listUnitNotes } from '../../lib/messages';
+import { getRopeLengths } from '../../lib/ropeCut';
 import { todayIsoInOslo } from '../../lib/dates';
 import { hasRole } from '../../lib/auth';
 
@@ -25,6 +26,8 @@ const retiredUnits = allUnits.filter((unit) => unit.status === 'retired');
 const tableProps = {
 	notesByUnit,
 	itemsById,
+	// Rope units get a "Cut rope" button (src/lib/ropeCut.ts).
+	ropeLengths: getRopeLengths([...itemsById.keys()]),
 	// Message rules for unit notes, same as the hub board (MessageTableRow.astro).
 	currentUserId: Astro.locals.user?.id ?? null,
 	isAdmin: hasRole(Astro.locals.user?.role, 'admin'),

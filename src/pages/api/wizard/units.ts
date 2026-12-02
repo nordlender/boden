@@ -1,7 +1,9 @@
 // Also gated by src/middleware/prefixes.ts's ROUTE_RULES — see items.ts.
 // Every unit write from /admin/items/[id]/units, dispatched on the form's
 // `action`: create (a batch of units sharing fields), update (fields +
-// opts) and status (with an optional reason, posted as a unit note). Plain
+// opts), status (with an optional reason, posted as a unit note) and cut
+// (a rope cut shorter moves to the item for its new length — cutRope in
+// src/lib/ropeCut.ts). Plain
 // notes are messages, posted through /api/messages/add with a unitId.
 //
 // The units page submits these forms with fetch (src/lib/unit-forms.ts,
@@ -20,6 +22,7 @@ import {
 	updateUnit,
 	type UnitFields,
 } from '../../../lib/units';
+import { cutRope } from '../../../lib/ropeCut';
 import { isPositiveInteger, json, requireAdmin, safeRedirectTarget } from '../../../lib/http';
 import { isForeignKeyViolation } from '../../../lib/db-errors';
 
@@ -61,14 +64,16 @@ export const POST: APIRoute = async ({ request, redirect, locals, url }) => {
 			const unitId = Number(form.get('unitId'));
 			if (!isPositiveInteger(unitId)) return fail('Unit not found.', 404);
 			let found: boolean;
+			// requireAdmin above guarantees locals.user is set.
+			const author = () => ({ id: locals.user!.id, name: locals.user!.name ?? locals.user!.email });
 			if (action === 'update') {
 				found = await updateUnit(unitId, readFields(form));
 			} else if (action === 'status') {
 				const status = form.get('status');
 				if (!isUnitStatus(status)) return fail('Unknown status.', 400);
-				// requireAdmin above guarantees locals.user is set.
-				const author = { id: locals.user!.id, name: locals.user!.name ?? locals.user!.email };
-				found = await setUnitStatus(unitId, status, author, form.get('reason')?.toString());
+				found = await setUnitStatus(unitId, status, author(), form.get('reason')?.toString());
+			} else if (action === 'cut') {
+				found = cutRope(unitId, form.get('length')?.toString() ?? '', author(), form.get('reason')?.toString()) !== null;
 			} else {
 				return fail('Unknown action.', 400);
 			}

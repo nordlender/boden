@@ -1,6 +1,6 @@
 import { db, type Tx } from '../db/client';
 import { items, orders, orderItems } from '../db/schema';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, count, eq, inArray } from 'drizzle-orm';
 import type { CartEntry } from './cart';
 import type { Role } from './auth';
 import { getValidSetIds, resolveEntriesToItemQuantities } from './sets';
@@ -273,6 +273,11 @@ export async function getAllOrderRows(status: OrderStatus | null = null): Promis
 		with: { user: true, orderItems: { with: { item: true } } },
 	});
 	return allOrders.map((order) => toOrderRow(order));
+}
+
+// How many orders currently have `status` — the admin hub's Orders tile.
+export function countOrdersWithStatus(status: OrderStatus): number {
+	return db.select({ n: count() }).from(orders).where(eq(orders.status, status)).get()?.n ?? 0;
 }
 
 // Shared by src/pages/moderator/requests.astro (the full queue) and

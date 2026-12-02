@@ -274,6 +274,8 @@ export const moderatorActionIcons = {
 // The three large tiles on the admin index page (components/admin/ActionButton.astro),
 // same pull-from-@iconify-json/tabler approach as moderatorActionIcons above.
 export const adminActionIcons = {
+	// Same calendar pair as the moderator hub's Pickup days tile.
+	pickupDays: moderatorActionIcons.pickupDays,
 	items: {
 		// cube
 		default: [

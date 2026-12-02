@@ -61,6 +61,12 @@ export const icons = {
 	// Product page quantity stepper (VariantPicker.astro).
 	increment: 'tabler:plus',
 	decrement: 'tabler:minus',
+	// Admin hub "Needs attention" panel (components/admin/WarningPanel.astro):
+	// one shape per severity, so it never rests on colour alone.
+	warningUrgent: 'tabler:alert-octagon',
+	warningWarning: 'tabler:alert-triangle',
+	warningNotice: 'tabler:info-circle',
+	allClear: 'tabler:circle-check',
 } as const;
 
 export type IconName = keyof typeof icons;

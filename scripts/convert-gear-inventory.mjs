@@ -169,11 +169,21 @@ const units = records.map((r) => {
   const size = r.Size.replace(/\bcom$/, 'cm');
   const opts = {};
 
+  const checked = checkColumns.map((c) => normEvent(r[c], line)).filter(Boolean);
+  const serviced = serviceColumns.map((c) => normEvent(r[c], line)).filter(Boolean);
+
   let manufactured = '';
+  const notes = [];
   if (/^\d{4}$/.test(r['Prod. year'])) manufactured = r['Prod. year'];
   else if (r['Prod. year']) {
-    // e.g. "2005 - 2019": only a range is known, which a date can't hold.
-    opts.manufactured = r['Prod. year'].replace(/\s*-\s*/, '–');
+    // e.g. "2005 - 2019": only a range is known, which a date can't hold and
+    // which isn't a deviation from the item (an opt). It becomes a note by
+    // whoever first checked or serviced the unit, on that day.
+    const range = r['Prod. year'].replace(/\s*-\s*/, '–');
+    const first = [...checked, ...serviced].sort()[0];
+    if (!first) throw new Error(`line ${line}: production year range "${range}" but no check-up or service to date a note on`);
+    const [date, author] = first.split(' ');
+    notes.push(`${date}${author ? ` ${author}` : ''}: Manufactured ${range}, exact year unknown.`);
   }
 
   let purchased = r['Year of purchase'];
@@ -199,9 +209,9 @@ const units = records.map((r) => {
       purchased,
       status: 'active',
       opts,
-      checked: checkColumns.map((c) => normEvent(r[c], line)).filter(Boolean).join(' | '),
-      serviced: serviceColumns.map((c) => normEvent(r[c], line)).filter(Boolean).join(' | '),
-      notes: '',
+      checked: checked.join(' | '),
+      serviced: serviced.join(' | '),
+      notes: notes.join(' | '),
     },
   };
 });

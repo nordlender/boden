@@ -109,16 +109,25 @@ const ORDER = { check: 0, out: 1, note: 2, back: 3 };
 /**
  * Turns a unit's checked/serviced/notes cells into the dated notes to store.
  * A service is recorded as the unit going out of service at its latest
- * check-up on or before the service date (or on the service date itself if
- * there is none), and back to active on the service date.
+ * check-up on or before the service date and after the previous service (or
+ * on the service date itself if there is none), and back to active on the
+ * service date.
  */
 function buildHistory(checks, services, notes) {
   const history = [];
   for (const c of checks) {
     history.push({ kind: 'check', date: c.date, author: c.author, text: c.author ? `Checked by ${c.author}.` : 'Checked.' });
   }
-  for (const s of services) {
-    const lastCheck = checks.filter((c) => c.date <= s.date).map((c) => c.date).sort().at(-1);
+  // Only check-ups since the previous service can start this one: an earlier
+  // one would date this outage before the unit came back from the last.
+  let previousService = '';
+  for (const s of [...services].sort((a, b) => a.date.localeCompare(b.date))) {
+    const lastCheck = checks
+      .filter((c) => c.date > previousService && c.date <= s.date)
+      .map((c) => c.date)
+      .sort()
+      .at(-1);
+    previousService = s.date;
     history.push({
       kind: 'out',
       date: lastCheck ?? s.date,

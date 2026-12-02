@@ -45,8 +45,8 @@ different item: a purple and a yellow DMM Aether are two items
   another colour than its size's is an item of its own (`stopper12_green`).
 - Carabiners: an item per model and colour (`kestrel_lime`), or per brand,
   gate type and colour when the model isn't known (`bd_snapgate_gold`). A
-  unit whose colour wasn't recorded goes in an item without one
-  (`dmm_snapgate`).
+  unit whose colour wasn't recorded goes in an item without a colour in its
+  name and with Colour `Unknown` (`dmm_snapgate`).
 - Slings and dogbones: an item per length and colour, whatever the brand
   (`sling_60_white_red`).
 - A kit is a set, not an item: each part is an item of its own with its own
@@ -63,7 +63,9 @@ between parts (`volta_70`, `sling_120_white_red`, `rama_orange`; a two-tone
 rope cut shorter than its item's length (`length: 65 m` on a `volta_70`). It
 never holds an option the product varies in (colour, size, length as sold):
 a unit that differs there belongs to another item. Don't repeat the item's
-own attributes either.
+own attributes either. A fact about the unit that fits no column, such as a
+production year only known as a range, goes in `notes`
+(`2025-04-24 TOH: Manufactured 2005–2019, exact year unknown.`).
 
 ## What the history becomes
 
@@ -73,8 +75,8 @@ on its day and written by its initials (or `Import` when there are none):
 - a `checked` entry → `Checked by TOH.`
 - a `serviced` entry → two status-change notes, in the same wording the admin
   UI uses: `Status: Active → Out of service — Sent for service.` on the
-  unit's latest check-up on or before the service date (or the service date
-  itself if there was none), and `Status: Out of service → Active — Serviced by TOH.`
+  unit's latest check-up on or before the service date and after its
+  previous service (or the service date itself if there was none), and `Status: Out of service → Active — Serviced by TOH.`
   on the service date.
 - a `notes` entry → its text as is.
 

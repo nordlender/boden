@@ -85,7 +85,8 @@ function colourPhoto(productSlug, colour) {
 // Carabiners: one product per model, with an item per colour the club has
 // (`aether_purple`). Where the model isn't known, one product per brand and
 // gate type ("Black Diamond Snapgate"). An empty colour is a unit whose
-// colour wasn't recorded: its item has no Colour value.
+// colour wasn't recorded: its item keeps the plain name (`dmm_snapgate`) and
+// has Colour "Unknown", so the colour picker still has a label for it.
 // [product slug, title, item, gate, photo in public/product/ or null, colours]
 const GATES = {
   wire: ['Wiregate', 'Non-locking wiregate carabiner for quickdraws, racking and extending placements.'],
@@ -135,13 +136,13 @@ const carabiners = [
   items: colours.map((colour) => ({
     slug: withColour(item, colour),
     imageUrl: colour ? colourPhoto(slug, colour) : null,
-    values: colour ? { Gate: GATES[gate][0], Colour: colour } : { Gate: GATES[gate][0] },
+    values: { Gate: GATES[gate][0], Colour: colour || 'Unknown' },
   })),
 }));
 
 // `variantKey`: the attribute a shopper picks between on the product page
 // (productAttributeKeys.isVariant). Left out where variants differ in more
-// than one key (the harness: size and colour).
+// than one key (the dogbones and slings: length and colour).
 const products = [
   // Ropes: one product per model, an item per length. A rope cut shorter
   // than its item says has its real length as a unit opt (see the cut

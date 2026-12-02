@@ -87,7 +87,12 @@ export const products = sqliteTable('products', {
   status: text('status', { enum: ['hidden', 'published'] }).notNull().default('hidden'),
   thumbnailImageUrl: text('thumbnail_image_url'),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
-  updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
+  // Set by Drizzle on every update that goes through it ($onUpdate is
+  // app-side, not a DB trigger — raw SQL updates won't touch it).
+  updatedAt: integer('updated_at', { mode: 'timestamp' })
+    .notNull()
+    .default(sql`(unixepoch())`)
+    .$onUpdate(() => new Date()),
 }, (table) => [
   index('products_category_id_idx').on(table.categoryId),
   index('products_subcategory_id_idx').on(table.subcategoryId),
@@ -440,6 +445,9 @@ export const pickupRecurringRules = sqliteTable('pickup_recurring_rules', {
   index('pickup_recurring_rules_created_by_user_id_idx').on(table.createdByUserId),
   check('pickup_recurring_rules_weekday_valid', sql`${table.weekday} BETWEEN 0 AND 6`),
   check('pickup_recurring_rules_date_range_valid', sql`${table.endDate} >= ${table.startDate}`),
+  // No windows past midnight (#390): getUpcomingPickupWindows hides a window
+  // once today's clock passes its endTime, so 22:00-00:00 would never show.
+  check('pickup_recurring_rules_time_range_valid', sql`${table.endTime} > ${table.startTime}`),
 ]);
 
 // One row per individual pick-up day, of either origin:
@@ -496,6 +504,8 @@ export const pickupDays = sqliteTable('pickup_days', {
     .on(table.userId, table.date, table.startTime, table.endTime)
     .where(sql`${table.kind} = 'single'`),
   check('pickup_days_kind_recurring_rule_consistent', sql`(${table.kind} = 'recurring') = (${table.recurringRuleId} IS NOT NULL)`),
+  // Same rule as pickup_recurring_rules_time_range_valid: no overnight windows.
+  check('pickup_days_time_range_valid', sql`${table.endTime} > ${table.startTime}`),
 ]);
 
 // Admin- or moderator-authored messages shown on the moderator hub (see

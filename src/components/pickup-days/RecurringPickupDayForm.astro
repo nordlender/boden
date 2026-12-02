@@ -38,15 +38,31 @@ import { compactLabelClasses, inlineErrorClasses, inputClasses } from '../../lib
 		<input id="recurring-end-date" name="endDate" type="date" required class={inputClasses} />
 	</div>
 	<Button type="submit" variant="primary">Add recurring day</Button>
+	{/* Live: shown as soon as the end time isn't after the start time (#390). */}
+	<p data-recurring-time-range-error hidden role="alert" class:list={['w-full', inlineErrorClasses]}></p>
 	<p data-recurring-pickup-day-error hidden class:list={['w-full', inlineErrorClasses]}></p>
 </form>
 
 <script>
+	import { bindTimeRangeValidation } from '../../lib/timeRange';
+
 	const form = document.querySelector<HTMLFormElement>('[data-recurring-pickup-day-form]');
 	const errorEl = document.querySelector<HTMLElement>('[data-recurring-pickup-day-error]');
+	const startInput = form?.querySelector<HTMLInputElement>('[name="startTime"]');
+	const endInput = form?.querySelector<HTMLInputElement>('[name="endTime"]');
+	const checkTimeRange =
+		startInput && endInput
+			? bindTimeRangeValidation(startInput, endInput, document.querySelector<HTMLElement>('[data-recurring-time-range-error]'))
+			: () => true;
 
 	form?.addEventListener('submit', async (event) => {
 		event.preventDefault();
+		// The end input's customValidity normally blocks submit before this
+		// runs; re-check anyway (and focus it) in case validation is bypassed.
+		if (!checkTimeRange()) {
+			endInput?.focus();
+			return;
+		}
 		const data = new FormData(form);
 		const weekday = Number(data.get('weekday'));
 		const startTime = String(data.get('startTime') ?? '');
@@ -56,13 +72,6 @@ import { compactLabelClasses, inlineErrorClasses, inputClasses } from '../../lib
 
 		errorEl?.setAttribute('hidden', '');
 
-		if (!startTime || !endTime || endTime <= startTime) {
-			if (errorEl) {
-				errorEl.textContent = 'End time must be after start time.';
-				errorEl.removeAttribute('hidden');
-			}
-			return;
-		}
 		if (!startDate || !endDate || endDate < startDate) {
 			if (errorEl) {
 				errorEl.textContent = 'End date must be on or after the start date.';

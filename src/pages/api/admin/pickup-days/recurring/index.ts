@@ -2,7 +2,8 @@
 // ('/api/admin/pickup-days') — defense-in-depth, keep this inline check too.
 
 import type { APIRoute } from 'astro';
-import { createRecurringRule, isValidDateString, isValidTimeString } from '../../../../../lib/pickupDays';
+import { createRecurringRule, isValidDateString } from '../../../../../lib/pickupDays';
+import { isValidTimeRange } from '../../../../../lib/timeRange';
 import { json, jsonError, readJson, requireAdmin } from '../../../../../lib/http';
 
 export const POST: APIRoute = async ({ request, locals }) => {
@@ -20,10 +21,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
 		weekday < 0 ||
 		weekday > 6 ||
 		typeof startTime !== 'string' ||
-		!isValidTimeString(startTime) ||
 		typeof endTime !== 'string' ||
-		!isValidTimeString(endTime) ||
-		endTime <= startTime ||
+		!isValidTimeRange(startTime, endTime) ||
 		typeof startDate !== 'string' ||
 		!isValidDateString(startDate) ||
 		typeof endDate !== 'string' ||

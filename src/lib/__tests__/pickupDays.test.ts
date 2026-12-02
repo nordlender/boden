@@ -212,6 +212,36 @@ describe('recurring pickup days', () => {
 	});
 });
 
+// #390: the API routes already validate, but the DB is the last line of
+// defence — a window past midnight would be hidden all day by
+// getUpcomingPickupWindows (it drops a window once now > endTime).
+describe('overnight windows are rejected by the db', () => {
+	it.each([
+		['22:00', '00:00'],
+		['18:00', '18:00'],
+	])('a single day %s-%s violates pickup_days_time_range_valid', async (startTime, endTime) => {
+		await expect(
+			createSingleDays(MODERATOR_A, [{ date: '2026-09-10', startTime, endTime, where: 'At Vulkan' }]),
+		).rejects.toThrow(/pickup_days_time_range_valid/);
+		expect(await listUpcomingPickupDays('2026-01-01')).toHaveLength(0);
+	});
+
+	it('a recurring rule 22:00-01:00 violates pickup_recurring_rules_time_range_valid', async () => {
+		await expect(
+			createRecurringRule({
+				createdByUserId: ADMIN,
+				weekday: 1,
+				startTime: '22:00',
+				endTime: '01:00',
+				startDate: '2026-09-07',
+				endDate: '2026-09-21',
+			}),
+		).rejects.toThrow(/pickup_recurring_rules_time_range_valid/);
+		expect(await listRecurringRules()).toHaveLength(0);
+		expect(await listUpcomingPickupDays('2026-01-01')).toHaveLength(0);
+	});
+});
+
 describe('single and recurring days union for the reservation calendar', () => {
 	it('upcoming pickup windows includes both kinds, deduplicated', async () => {
 		await createSingleDays(MODERATOR_A, [{ date: '2026-09-07', startTime: '09:00', endTime: '10:00', where: null }]);

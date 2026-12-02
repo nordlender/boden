@@ -5,15 +5,11 @@ import { pickupDays, pickupRecurringRules } from '../db/schema';
 import { isPickupPending } from './orderStatus';
 import type { PickupWindowDisplay } from './pickupWindowFormat';
 
-const TIME_FORMAT = /^([01]\d|2[0-3]):[0-5]\d$/;
-
 export function isValidDateString(value: string): boolean {
 	return isIsoDate(value);
 }
 
-export function isValidTimeString(value: string): boolean {
-	return TIME_FORMAT.test(value);
-}
+export { isValidTimeString } from './timeRange';
 
 // Sunday-first, matching JS Date#getDay() — pickupRecurringRules.weekday and
 // PickupDaysCalendar/RecurringPickupDayForm's <select> values both key off

@@ -5,7 +5,7 @@ import type { APIRoute } from 'astro';
 import { deleteSingleDay } from '../../../../lib/pickupDays';
 import { json, jsonError, parseIdParam, requireModerator } from '../../../../lib/http';
 
-export const DELETE: APIRoute = async ({ params, locals }) => {
+export const DELETE: APIRoute = ({ params, locals }) => {
 	const forbidden = requireModerator(locals);
 	if (forbidden) return forbidden;
 

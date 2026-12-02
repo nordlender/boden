@@ -4,7 +4,7 @@ import type { APIRoute } from 'astro';
 import { deleteRecurringRule } from '../../../../../lib/pickupDays';
 import { json, jsonError, parseIdParam, requireAdmin } from '../../../../../lib/http';
 
-export const DELETE: APIRoute = async ({ params, locals }) => {
+export const DELETE: APIRoute = ({ params, locals }) => {
 	const forbidden = requireAdmin(locals);
 	if (forbidden) return forbidden;
 

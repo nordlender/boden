@@ -2,11 +2,10 @@
 // One period's dial on the admin hub: a ring read as a stacked bar bent
 // round, each segment one event type's share of the period's events
 // (see src/lib/rentalActivity.ts). Segments run clockwise from 12 o'clock in
-// lifecycle order and are drawn in one ink ramp (lighter = earlier in the
-// lifecycle), with a 2px surface gap between them, so they stay apart
-// without relying on hue — the four status hues fail colour-blind
-// separation as a chart palette. Exact counts live in RentalActivity's
-// table; this is the at-a-glance shape.
+// lifecycle order, coloured like the order status badges, with a 2px
+// surface gap between them. Exact counts live in RentalActivity's table
+// (which also names every status), so identity never rests on hue alone;
+// this is the at-a-glance shape.
 import { ACTIVITY_EVENTS, ACTIVITY_EVENT_LABELS, type ActivityPeriod } from '../../lib/rentalActivity';
 
 interface Props {
@@ -72,19 +71,21 @@ const summary =
 </figure>
 
 <style>
-	/* The ramp, shared with RentalActivity's legend swatches: ink mixed into
-	   the surface at 40/60/80/100%, so it follows both themes. */
+	/* Shared with RentalActivity's legend swatches: the same tones as the
+	   order status badges (OrderStatusBadge.astro), so a status reads the
+	   same everywhere. Returned is neutral there, so it takes muted text
+	   here. Colour-blind separation of these hues is tracked in #461. */
 	:global(.activity-requested) {
-		--activity-color: color-mix(in oklab, var(--color-text) 40%, var(--color-surface));
+		--activity-color: var(--color-warning);
 	}
 	:global(.activity-scheduled) {
-		--activity-color: color-mix(in oklab, var(--color-text) 60%, var(--color-surface));
+		--activity-color: var(--color-info);
 	}
 	:global(.activity-active) {
-		--activity-color: color-mix(in oklab, var(--color-text) 80%, var(--color-surface));
+		--activity-color: var(--color-success);
 	}
 	:global(.activity-returned) {
-		--activity-color: var(--color-text);
+		--activity-color: var(--color-text-muted);
 	}
 	.activity-ring-track {
 		stroke: var(--color-border);

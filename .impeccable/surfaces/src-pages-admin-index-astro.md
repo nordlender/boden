@@ -22,7 +22,7 @@ Confirmed answers (2026-12-02):
 
 THESIS: The hub is a desk you sit down at: the way out first, then what is wrong, then how things are moving. It refuses the hero-metric dashboard (big numbers, delta pills, sparkline cards) and the grid of identical stat cards.
 
-OWN-WORLD: Graphite surfaces with hairlines, azure inside `.accent-alt`, Schibsted weight ladder, tabular figures. Rings are drawn in one ink ramp (40/60/80/100% text into surface) ordered along the order lifecycle, 2px surface gaps between segments; status hues appear only as warning severity icons and badges.
+OWN-WORLD: Graphite surfaces with hairlines, azure inside `.accent-alt`, Schibsted weight ladder, tabular figures. Ring segments run in lifecycle order in the order-status badge tones (requested warning, scheduled info, active success, returned muted), 2px surface gaps between segments, exact counts in the table beside them; colour-blind separation of those tones is tracked in #461.
 
 STORY: The admin sees three tiles that each say what is waiting behind them, a severity-sorted list of concrete problems that each link to the fix, and two rings with an aligned count table for week and month; they click through to work.
 

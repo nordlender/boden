@@ -454,7 +454,7 @@ const products = [
     items: [{ slug: 'crampons', imageUrl: '/uploads/crampons.svg', values: { Points: '12', Type: 'Step-in' } }],
   },
   ...carabiners,
-  // Climbing shoes: an item per UK size.
+  // Climbing shoes: an item per EU size.
   ...[
     ['scarpa-instinct-lace', 'Scarpa Instinct Lace', 'instinct', 'Black/Orange', 'Lace-up performance shoe with a downturned, sensitive fit.', 'scarpa-instinct-lace'],
     ['la-sportiva-tarantula', 'La Sportiva Tarantula', 'tarantula', 'Black/Poppy', 'Comfortable all-round shoe with a flat last, good for first pairs.', 'la-sportiva-tarantula-black-poppy'],
@@ -466,7 +466,7 @@ const products = [
     thumbnailImageUrl: `/product/${photo}.webp`,
     attributeKeys: ['Size', 'Colour'],
     variantKey: 'Size',
-    items: ['3', '4', '5', '6', '7', '8'].map((size) => ({ slug: `${prefix}_${size}`, values: { Size: `UK ${size}`, Colour: colour } })),
+    items: ['36', '37', '38', '39', '40', '41'].map((size) => ({ slug: `${prefix}_${size}`, values: { Size: `EU ${size}`, Colour: colour } })),
   })),
 ];
 

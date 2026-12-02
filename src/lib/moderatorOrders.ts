@@ -10,7 +10,7 @@ import { RESERVING_STATUSES, type OrderStatus } from './orderStatus';
 // src/lib/orders.ts (createOrder/deleteOrder/
 // rescheduleOrder), which only ever acts on an order its caller owns.
 // Everything here acts across all members' orders, gated by
-// requireModerator() (src/lib/http.ts) at the API-route layer.
+// withRole('moderator') (src/lib/http.ts) at the API-route layer.
 
 export interface OrderDetailItem {
 	orderItemId: number;
@@ -195,9 +195,9 @@ export async function rejectOrder(orderId: number, reason: string): Promise<Reje
 }
 
 // confirmedByUserId/returnedByUserId below are FK columns sourced from an
-// ambient session id (locals.user!.id) rather than a freshly-looked-up row.
+// ambient session id (the signed-in user's id) rather than a freshly-looked-up row.
 // Not reachable in normal operation — every caller is already
-// requireModerator()-gated, and upsertUser guarantees that row exists — but
+// withRole('moderator')-gated, and upsertUser guarantees that row exists — but
 // isForeignKeyViolation (src/lib/db-errors.ts) is caught defensively below
 // so a bad id surfaces as a clean result instead of an unhandled 500.
 

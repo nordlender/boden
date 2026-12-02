@@ -10,6 +10,7 @@ import Page from '../../../components/ui/Page.astro';
 import BackLink from '../../../components/ui/BackLink.astro';
 import BlindCountList from '../../../components/moderator/BlindCountList.astro';
 import { getOrderDetail } from '../../../lib/moderatorOrders';
+import { readCountLine } from '../../../lib/blindCount';
 
 const idParam = Number(Astro.params.id);
 const order = Number.isInteger(idParam) ? await getOrderDetail(idParam) : null;
@@ -24,22 +25,11 @@ if (order.status !== 'active') {
 const mismatch = Astro.url.searchParams.get('mismatch') === '1';
 
 // Target for a return is each line's retrievedQuantity — what was actually
-// handed out at pickup — never requestedQuantity, and there's no
-// unavailable-line/adjusted-target concept on a return the way there is on
-// retrieval, so this reads straight from the order rather than being
-// threaded through query params from a prior page.
+// handed out at pickup — never requestedQuantity.
 const lines = order.items.map((item) => {
-	const target = item.retrievedQuantity ?? 0;
-	const enteredRaw = Astro.url.searchParams.get(`entered_${item.orderItemId}`);
-	const enteredParsed = enteredRaw !== null ? Number(enteredRaw) : NaN;
-	const entered = mismatch && Number.isFinite(enteredParsed) ? enteredParsed : null;
-	const isMismatched = mismatch && entered !== null && entered !== target;
-	return {
-		...item,
-		target,
-		enteredValue: entered,
-		correction: !isMismatched ? null : entered! < target ? `Collect ${target - entered!} more` : `${entered! - target} too many — double check`,
-	};
+	const { enteredValue, diff } = readCountLine(Astro.url, item.orderItemId, item.retrievedQuantity ?? 0);
+	const correction = diff === null ? null : diff < 0 ? `Collect ${-diff} more` : `${diff} too many — double check`;
+	return { ...item, enteredValue, correction };
 });
 ---
 

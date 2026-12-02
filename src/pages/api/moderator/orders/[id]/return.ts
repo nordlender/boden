@@ -1,5 +1,6 @@
 import { getOrderDetail, markReturned } from '../../../../../lib/moderatorOrders';
 import { parseIdParam, withRole } from '../../../../../lib/http';
+import { checkCounts, mismatchQuery } from '../../../../../lib/blindCount';
 
 export const POST = withRole('moderator', async ({ params, request, redirect }, user) => {
 	const orderId = parseIdParam(params.id);
@@ -14,25 +15,14 @@ export const POST = withRole('moderator', async ({ params, request, redirect }, 
 
 	const form = await request.formData();
 
-	// Never trust a target from the form — there isn't one to thread through
-	// anyway (unlike the confirm-retrieval flow's target_* fields, a return
-	// has no prior page carrying a target forward); the real target is each
-	// line's retrievedQuantity, read fresh from the order.
-	let allMatch = true;
-	const redirectParams = new URLSearchParams();
-	for (const item of order.items) {
-		const target = item.retrievedQuantity ?? 0;
-		const raw = form.get(`qty_${item.orderItemId}`);
-		const qty = Number(raw);
-		if (!Number.isFinite(qty) || qty !== target) {
-			allMatch = false;
-		}
-		redirectParams.set(`entered_${item.orderItemId}`, String(Number.isFinite(qty) ? qty : 0));
-	}
-
+	// The target is what was handed out at pickup (retrievedQuantity), read
+	// fresh from the order — see src/lib/blindCount.ts.
+	const { allMatch, counted } = checkCounts(
+		order.items.map((item) => ({ orderItemId: item.orderItemId, target: item.retrievedQuantity ?? 0 })),
+		form,
+	);
 	if (!allMatch) {
-		redirectParams.set('mismatch', '1');
-		return redirect(`/moderator/return/${orderId}?${redirectParams.toString()}`, 303);
+		return redirect(`/moderator/return/${orderId}?${mismatchQuery(counted)}`, 303);
 	}
 
 	const result = await markReturned(orderId, user.id);

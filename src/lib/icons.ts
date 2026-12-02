@@ -61,6 +61,10 @@ export const icons = {
 	// Product page quantity stepper (VariantPicker.astro).
 	increment: 'tabler:plus',
 	decrement: 'tabler:minus',
+	// Attributes grid column heads (AttributeMatrix.astro): a radio-style
+	// mark on each key name, filled on the one members choose by.
+	variantOn: 'tabler:circle-dot',
+	variantOff: 'tabler:circle',
 } as const;
 
 export type IconName = keyof typeof icons;

@@ -15,6 +15,7 @@
 // in the footer. Without JavaScript every cell is sent, which saves the
 // same values again; the script only trims the request to what changed.
 import Thumbnail from '../ui/Thumbnail.astro';
+import AppIcon from '../icons/AppIcon.astro';
 import Button from '../ui/Button.astro';
 import TextMorphButton from '../ui/TextMorphButton.astro';
 import { attributeValue, type ReadinessKey } from '../../lib/productReadiness';
@@ -57,11 +58,14 @@ const repeatHintId = `${id}-repeat-hint`;
 // The sticky Item column's edge once the grid has scrolled under it.
 const edgeShadow = 'transition-shadow group-data-scrolled/scroll:shadow-[8px_0_12px_-8px_var(--ui-shadow)]';
 
-// Each value column is as wide as its longest value or name (the column
-// head's "Make variant" pill sets the floor), so a narrow template fits the
-// pane instead of every column claiming the same fixed width.
+// Each value column is as wide as its longest value, so a narrow template
+// fits the pane instead of every column claiming the same fixed width.
 const columnWidth = (key: ReadinessKey) => {
-	const chars = Math.max(6, key.name.length, ...items.map((item) => attributeValue(item, key.name).length)) + 1;
+	// Values only: the column head wraps to fit, so "Passive strength" over
+	// "14 kN" doesn't widen the field. Capped so one long value can't take
+	// the row.
+	const longest = Math.max(0, ...items.map((item) => attributeValue(item, key.name).length));
+	const chars = Math.min(24, Math.max(5, longest)) + 1;
 	return `width: calc(${chars}ch + 1.25rem + 2px)`;
 };
 ---
@@ -69,7 +73,7 @@ const columnWidth = (key: ReadinessKey) => {
 	<header class="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border px-card py-4">
 		<h3 id={`${id}-title`} class={sectionTitleClasses}>Attributes</h3>
 		<p class:list={[hintClasses, 'sm:ml-auto']}>
-			{variant ? <>Members choose by <strong class="font-semibold text-selected-text">{variant.name}</strong>.</> : 'No variant yet. Press Make variant on the column members pick by.'}
+			{variant ? <>Members choose by <strong class="font-semibold text-selected-text">{variant.name}</strong>.</> : 'No variant yet. Click the column name members pick by.'}
 		</p>
 		{variant && <span id={repeatHintId} class="sr-only">Another item has the same {variant.name}.</span>}
 	</header>
@@ -93,27 +97,30 @@ const columnWidth = (key: ReadinessKey) => {
 						Item
 					</th>
 					{keys.map((key) => (
-						<th scope="col" class:list={['w-px px-3 py-3 align-bottom whitespace-nowrap', key.isVariant && 'bg-selected-subtle']}>
-							<span class="flex flex-col items-start gap-1.5">
-								<span class="text-sm font-semibold text-text">{key.name}</span>
-								<button
-									type="submit"
-									form={variantForm}
-									name="variantAttributeKey"
-									value={key.isVariant ? '' : key.name}
-									aria-pressed={key.isVariant ? 'true' : 'false'}
-									aria-label={key.isVariant ? `${key.name} is the variant. Unset it` : `Make ${key.name} the variant`}
-									class:list={[
-										// A smaller pill than chipBaseClasses, to sit under a column name.
-										'inline-flex min-h-6 items-center rounded-full border px-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring',
-										key.isVariant
-											? 'border-selected-border bg-selected text-on-selected hover:bg-accent-hover'
-											: 'border-border-strong text-text-muted hover:bg-surface hover:text-text',
-									]}
-								>
-									{key.isVariant ? 'Variant' : 'Make variant'}
-								</button>
-							</span>
+						<th scope="col" class:list={['w-px px-3 py-3 align-bottom', key.isVariant && 'bg-selected-subtle']}>
+							{/* The key name is the variant toggle: a radio-style mark,
+							    filled on the variant column. The name wraps, so the
+							    column is as wide as its values, not its head. */}
+							<button
+								type="submit"
+								form={variantForm}
+								name="variantAttributeKey"
+								value={key.isVariant ? '' : key.name}
+								aria-pressed={key.isVariant ? 'true' : 'false'}
+								aria-label={key.isVariant ? `${key.name}: members choose by this. Unset it` : `Make ${key.name} what members choose by`}
+								title={key.isVariant ? 'Members choose by this. Click to unset' : 'Make this what members choose by'}
+								class:list={[
+									'group/variant -mx-1.5 flex min-h-8 items-start gap-1.5 rounded-md px-1.5 py-1 text-left text-sm font-semibold break-words hyphens-auto transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring',
+									key.isVariant ? 'text-selected-text' : 'text-text',
+								]}
+							>
+								<AppIcon
+									name={key.isVariant ? 'variantOn' : 'variantOff'}
+									size={16}
+									class={`mt-0.5 shrink-0 ${key.isVariant ? 'text-selected-text' : 'text-text-muted group-hover/variant:text-selected-text'}`}
+								/>
+								<span class="min-w-0">{key.name}</span>
+							</button>
 						</th>
 					))}
 				</tr>
@@ -263,7 +270,7 @@ const columnWidth = (key: ReadinessKey) => {
 			});
 		});
 
-		// Leaving with unsaved cells (another product, Make variant, Add key)
+		// Leaving with unsaved cells (another product, a column name's variant toggle, Add key)
 		// asks first.
 		window.addEventListener('beforeunload', (event) => {
 			if (!submitting && changed().length > 0) event.preventDefault();

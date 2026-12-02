@@ -8,13 +8,15 @@
 //    `safeRedirectTarget`.
 //  - fetch() callers: JSON in, JSON out (`json` / `jsonError` / `readJson`),
 //    with the failure encoded in the status code and `{ error: <code> }`.
-//  - Auth gates (`requireUser/requireAdmin/requireModerator`) return a Response
-//    to hand straight back: 401 when anonymous, 403 when signed in without the
-//    needed role. /api/* routes are not covered by the page-route middleware
-//    gate, so every handler that needs auth calls one of these itself.
+//  - Auth: wrap a handler in `withRole(minRole, handler)`. It answers 401 when
+//    anonymous and 403 when signed in below `minRole`, and otherwise passes the
+//    signed-in user to the handler — no `locals.user!` needed. The middleware
+//    (src/middleware/prefixes.ts's ROUTE_RULES) gates most /api/* prefixes
+//    too; the per-route check is defense in depth, so a route that falls
+//    outside every rule still isn't left open.
 
-import type { APIContext } from 'astro';
-import { hasRole } from './auth';
+import type { APIContext, APIRoute } from 'astro';
+import { hasRole, type Role } from './auth';
 
 /**
  * True for a strictly-positive integer. Use this — not bare
@@ -61,40 +63,31 @@ export function parseNamedEntityForm(form: FormData): { name: string; imageUrl: 
 	return { name, imageUrl };
 }
 
+export type SignedInUser = NonNullable<App.Locals['user']>;
+
 /**
- * Returns a 401 Response if the current request isn't from a signed-in user,
- * or `null` if the caller may proceed.
+ * Returns a 401 Response for an anonymous request, a 403 Response if the user
+ * is below `minRole` (see `hasRole`: higher roles pass), or `null` if the
+ * caller may proceed. Prefer `withRole`; this is for helpers that check auth
+ * part-way through (see messages-http.ts, wizardRoutes.ts).
  */
-export function requireUser(locals: APIContext['locals']): Response | null {
-	if (!locals.user) {
-		return new Response('Unauthorized', { status: 401 });
-	}
+export function requireRole(locals: APIContext['locals'], minRole: Role): Response | null {
+	if (!locals.user) return new Response('Unauthorized', { status: 401 });
+	if (!hasRole(locals.user.role, minRole)) return new Response('Forbidden', { status: 403 });
 	return null;
 }
 
-/**
- * Returns a 401 Response for an anonymous request, a 403 Response if the
- * user isn't an admin, or `null` if the caller may proceed.
- */
-export function requireAdmin(locals: APIContext['locals']): Response | null {
-	if (!locals.user) return new Response('Unauthorized', { status: 401 });
-	if (!hasRole(locals.user.role, 'admin')) {
-		return new Response('Forbidden', { status: 403 });
-	}
-	return null;
-}
+export const requireAdmin = (locals: APIContext['locals']) => requireRole(locals, 'admin');
 
 /**
- * Returns a 401 Response for an anonymous request, a 403 Response if the
- * user isn't at least a moderator (board and admins included — see `hasRole`), or
- * `null` if the caller may proceed.
+ * Wraps an API handler behind a minimum role ('member' = any signed-in user).
+ * The handler gets the signed-in user as its second argument.
  */
-export function requireModerator(locals: APIContext['locals']): Response | null {
-	if (!locals.user) return new Response('Unauthorized', { status: 401 });
-	if (!hasRole(locals.user.role, 'moderator')) {
-		return new Response('Forbidden', { status: 403 });
-	}
-	return null;
+export function withRole(
+	minRole: Role,
+	handler: (context: APIContext, user: SignedInUser) => Response | Promise<Response>,
+): APIRoute {
+	return (context) => requireRole(context.locals, minRole) ?? handler(context, context.locals.user!);
 }
 
 /**

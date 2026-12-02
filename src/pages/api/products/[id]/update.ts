@@ -3,16 +3,12 @@ export const prerender = false;
 // Also gated by src/middleware/prefixes.ts's ROUTE_RULES ('/api/products'),
 // but that's defense-in-depth — keep this inline check too (see prefixes.ts).
 
-import type { APIRoute } from 'astro';
 import { updateProduct, getProductForEdit } from '../../../../lib/products';
-import { requireAdmin, safeRedirectTarget, isPositiveInteger } from '../../../../lib/http';
+import { isPositiveInteger, safeRedirectTarget, withRole } from '../../../../lib/http';
 import { parseProductForm } from '../../../../lib/productForm';
 import { saveOr400 } from '../../../../lib/productHttp';
 
-export const POST: APIRoute = async ({ request, redirect, locals, url, params }) => {
-	const forbidden = requireAdmin(locals);
-	if (forbidden) return forbidden;
-
+export const POST = withRole('admin', async ({ request, redirect, url, params }) => {
 	const id = Number(params.id);
 	if (!isPositiveInteger(id)) {
 		return new Response('Invalid product id', { status: 400 });
@@ -32,4 +28,4 @@ export const POST: APIRoute = async ({ request, redirect, locals, url, params })
 	const failed = await saveOr400(() => updateProduct(id, parsed.input));
 	if (failed instanceof Response) return failed;
 	return redirect(safeRedirectTarget(form, url.origin, `/admin/products/${id}/edit`));
-};
+});

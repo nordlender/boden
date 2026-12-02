@@ -17,7 +17,7 @@ so a typo in a header doesn't silently drop data.
 
 | Column          | What goes in it                                                                                       | Example                                    |
 | --------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| `item`          | The item's name (= its slug) — must already exist in the catalog.                                    | `dragon1`, `wiregate`, `belaykit_rama`     |
+| `item`          | The item's name (= its slug) — must already exist in the catalog.                                    | `dragon1`, `kestrel`, `belaykit_rama`      |
 | `brand`         | Manufacturer.                                                                                         | `Black Diamond`                            |
 | `model`         | Model name, without the type or size the item already says.                                          | `Camalot C4`                               |
 | `serial_number` | Serial or batch number as printed on the unit. Kept as text, so leading zeros survive.               | `0321 4031`                                |
@@ -36,11 +36,15 @@ already happened (same rule as the admin UI).
 ### Which item?
 
 An item is one rentable permutation (see `AGENTS.md`), so the `item` column is
-decided by what a member rents, not by brand: every non-locking carabiner is
-`wiregate`, whatever its brand or gate; every 60 cm sling is `sling_60`. Brand
-and model go on the unit. Item names are short lowercase handles: model plus
-size with the dot dropped (`camalot075` = Camalot C4 #0.75), with `_` between
-other parts (`harness_s_green`, `sling_120`, `belaykit_rama`).
+decided by what a member rents. Cams and nuts are an item per model and size
+(`camalot075` = Camalot C4 #0.75); carabiners an item per model (`aether`,
+`kestrel`), or per brand and gate type when the model isn't known
+(`bd_snapgate`); slings and dogbones an item per length, whatever the brand
+(`sling_60`). Brand and model always go on the unit too. Item names are short
+lowercase handles: model plus size with the dot dropped, with `_` between
+other parts (`harness_s_green`, `sling_120`, `belaykit_rama`). A kit is one
+item whose parts are its units: `belaykit_rama` has a Rama unit and a Bora GP
+Screw unit.
 
 Use `opts` only for what varies between units of the same item: a carabiner's
 colour, a rope cut shorter than its item says. Don't repeat the item's own

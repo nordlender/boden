@@ -7,7 +7,8 @@
 // docs/unit-import.md):
 // - units-inventory.csv — the club's real trad gear inventory, converted
 //   from the gear spreadsheet by scripts/convert-gear-inventory.mjs;
-// - units-belaykits.csv — the real Rama belay kit;
+// - units-belaykits.csv — the real Rama belay kit: the device and its
+//   carabiner, one unit each (serials invented);
 // - units-examples.csv — invented units for the example items that aren't
 //   in the inventory (ropes, harnesses, helmets, …).
 //
@@ -62,12 +63,60 @@ const subcategories = [
 // Items of a cam/nut product: one per size, each size with its own colour.
 // `prefix` + size, dots dropped, gives the item's name: dragon + 1 →
 // `dragon1`, camalot + 0.75 → `camalot075`.
-function sizedItems(prefix, sizes, { sizeLabel = (s) => `#${s}` } = {}) {
-  return sizes.map(([size, colour]) => ({
-    slug: prefix + size.replaceAll('.', '').replaceAll('/', '_'),
-    values: { Size: sizeLabel(size), Colour: colour },
-  }));
+// `image(key)`: the item's photo for a size key ("075"), if there is one.
+function sizedItems(prefix, sizes, { sizeLabel = (s) => `#${s}`, image } = {}) {
+  return sizes.map(([size, colour]) => {
+    const key = size.replaceAll('.', '').replaceAll('/', '_');
+    return { slug: prefix + key, imageUrl: image?.(key) ?? null, values: { Size: sizeLabel(size), Colour: colour } };
+  });
 }
+
+// Carabiners: one product per model, each a single item. Where the model
+// isn't known, one per brand and gate type ("Black Diamond Snapgate").
+// [product slug, title, item, gate, photo in public/product/ or null]
+const GATES = {
+  wire: ['Wiregate', 'Non-locking wiregate carabiner for quickdraws, racking and extending placements.'],
+  snap: ['Snapgate', 'Non-locking solid-gate carabiner for racking and extending placements.'],
+  screw: ['Screw lock (HMS)', 'Pear-shaped screw-lock carabiner for belaying, anchors and Munter hitches.'],
+};
+const carabiners = [
+  ['dmm-aether', 'DMM Aether', 'aether', 'wire', 'dmm-aether-blue'],
+  ['dmm-perfecto', 'DMM PerfectO', 'perfecto', 'snap', 'dmm-perfecto-matt-grey'],
+  ['bd-litewire', 'Black Diamond LiteWire', 'litewire', 'wire', null],
+  ['bd-hotwire', 'Black Diamond HotWire', 'hotwire', 'wire', null],
+  ['bd-oval', 'Black Diamond Oval Keylock', 'bd_oval', 'snap', null],
+  ['camp-orbit-wire', 'CAMP Orbit Wire', 'orbitwire', 'wire', null],
+  ['edelrid-mission-wire', 'Edelrid Mission Wire', 'missionwire', 'wire', null],
+  ['edelrid-pure-wire', 'Edelrid Pure Wire', 'purewire', 'wire', 'edelrid-pure-wire-silver'],
+  ['faders-plus', 'Faders Faders-Plus', 'fadersplus', 'snap', null],
+  ['grivel-b', 'Grivel B', 'grivel_b', 'snap', null],
+  ['ocun-kestrel', 'Ocún Kestrel', 'kestrel', 'wire', 'ocun-kestrel-6-pack'],
+  ['rock-empire-swift', 'Rock Empire Swift', 'swift', 'wire', 'rock-empire-swift-purple'],
+  ['wild-country-wildwire', 'Wild Country Wildwire', 'wildwire', 'wire', 'wild-country-wildwire'],
+  ['bd-wiregate', 'Black Diamond Wiregate', 'bd_wiregate', 'wire', null],
+  ['bd-snapgate', 'Black Diamond Snapgate', 'bd_snapgate', 'snap', null],
+  ['dmm-snapgate', 'DMM Snapgate', 'dmm_snapgate', 'snap', null],
+  ['mammut-snapgate', 'Mammut Snapgate', 'mammut_snapgate', 'snap', null],
+  ['wild-country-snapgate', 'Wild Country Snapgate', 'wc_snapgate', 'snap', null],
+  ['cassin-wiregate', 'Cassin Wiregate', 'cassin_wiregate', 'wire', null],
+  ['trango-wiregate', 'Trango Wiregate', 'trango_wiregate', 'wire', null],
+  ['metolius-wiregate', 'Metolius Wiregate', 'metolius_wiregate', 'wire', null],
+  ['petzl-attache', 'Petzl Attache', 'attache', 'screw', 'petzl-attache-yellow'],
+  ['rock-empire-hms-magnum', 'Rock Empire HMS Magnum', 'magnum', 'screw', 'rock-empire-hms-magnum-s'],
+  ['rock-empire-hms-smart', 'Rock Empire HMS Smart', 'smart', 'screw', 'rock-empire-hms-smart-s'],
+  ['bd-hms', 'Black Diamond HMS', 'bd_hms', 'screw', null],
+  ['mammut-hms', 'Mammut HMS', 'mammut_hms', 'screw', null],
+  ['ct-hms', 'Climbing Technology HMS', 'ct_hms', 'screw', null],
+].map(([slug, title, item, gate, photo]) => ({
+  slug,
+  title,
+  description: GATES[gate][1],
+  categorySlug: 'protection',
+  subcategorySlug: 'carabiners',
+  thumbnailImageUrl: photo && `/product/${photo}.webp`,
+  attributeKeys: ['Gate'],
+  items: [{ slug: item, values: { Gate: GATES[gate][0] } }],
+}));
 
 // `variantKey`: the attribute a shopper picks between on the product page
 // (productAttributeKeys.isVariant). Left out where variants differ in more
@@ -115,7 +164,7 @@ const products = [
     title: 'Belay Kit',
     description: 'A belay device with a locking carabiner, ready to clip into your belay loop. Pick a device below.',
     categorySlug: 'harness',
-    thumbnailImageUrl: '/product/rama.webp',
+    thumbnailImageUrl: '/product/singing-rock-rama-set.webp',
     attributeKeys: ['Device', 'Type', 'Carabiner'],
     variantKey: 'Device',
     items: [
@@ -123,7 +172,7 @@ const products = [
         // Specs: singingrock.com/rama (8.7–11 mm single ropes, EN 15151-2)
         // and singingrock.com/bora-gp-screw (HMS, 23/8/8 kN, 64 g).
         slug: 'belaykit_rama',
-        imageUrl: '/product/rama.webp',
+        imageUrl: '/product/singing-rock-rama-set.webp',
         values: { Device: 'Rama', Type: 'Assisted braking, single rope 8.7–11 mm', Carabiner: 'Singing Rock Bora GP Screw (HMS)' },
       },
       { slug: 'belaykit_atc', values: { Device: 'ATC', Type: 'Tube', Carabiner: 'Black Diamond RockLock (HMS)' } },
@@ -156,7 +205,7 @@ const products = [
       'Dual-axle cam with TripleGrip lobes for grip across rock types, plus an integrated extendable sling to cut down on quickdraws. Pick a size below.',
     categorySlug: 'protection',
     subcategorySlug: 'cams',
-    thumbnailImageUrl: '/product/dragon1.webp',
+    thumbnailImageUrl: '/product/dmm-dragon-cam-1.webp',
     attributeKeys: ['Size', 'Colour', 'Active strength', 'Passive strength', 'Weight', 'Range', 'Product code'],
     variantKey: 'Size',
     items: [
@@ -169,8 +218,7 @@ const products = [
       ['5', 'Blue', '14 kN', '14 kN', '208 g', '50-85 mm', 'A7355A'],
     ].map(([size, colour, active, passive, weight, range, code]) => ({
       slug: `dragon${size}`,
-      // No photo of #5 yet: falls back to the product thumbnail.
-      imageUrl: size === '5' ? null : `/product/dragon${size}.webp`,
+      imageUrl: `/product/dmm-dragon-cam-${size}.webp`,
       values: {
         Size: `#${size}`,
         Colour: colour,
@@ -188,7 +236,7 @@ const products = [
     description: 'Black Diamond double-axle cam with a wide expansion range. Pick a size below.',
     categorySlug: 'protection',
     subcategorySlug: 'cams',
-    thumbnailImageUrl: null,
+    thumbnailImageUrl: '/product/bd-camalot-c4-1.webp',
     attributeKeys: ['Size', 'Colour'],
     variantKey: 'Size',
     items: sizedItems('camalot', [
@@ -200,7 +248,7 @@ const products = [
       ['2', 'Yellow'],
       ['3', 'Blue'],
       ['4', 'Grey'],
-    ]),
+    ], { image: (key) => `/product/bd-camalot-c4-${key}.webp` }),
   },
   {
     slug: 'bd-camalot-x4-offset',
@@ -219,7 +267,7 @@ const products = [
     description: 'Rock Empire single-axle cam. Pick a size below.',
     categorySlug: 'protection',
     subcategorySlug: 'cams',
-    thumbnailImageUrl: null,
+    thumbnailImageUrl: '/product/rock-empire-comet-set.webp',
     attributeKeys: ['Size', 'Colour'],
     variantKey: 'Size',
     items: sizedItems('comet', [
@@ -237,10 +285,10 @@ const products = [
     description: 'Wild Country single-axle cam.',
     categorySlug: 'protection',
     subcategorySlug: 'cams',
-    thumbnailImageUrl: null,
+    thumbnailImageUrl: '/product/wild-country-friend-05.webp',
     attributeKeys: ['Size', 'Colour'],
     variantKey: 'Size',
-    items: sizedItems('friend', [['0.5', 'Purple']]),
+    items: sizedItems('friend', [['0.5', 'Purple']], { image: (key) => `/product/wild-country-friend-${key}.webp` }),
   },
   {
     slug: 'bd-stopper',
@@ -248,7 +296,7 @@ const products = [
     description: 'Black Diamond curved nuts on wire. Pick a size below.',
     categorySlug: 'protection',
     subcategorySlug: 'nuts',
-    thumbnailImageUrl: null,
+    thumbnailImageUrl: '/product/bd-stopper-set-4-13.webp',
     attributeKeys: ['Size', 'Colour'],
     variantKey: 'Size',
     items: sizedItems('stopper', [
@@ -273,7 +321,7 @@ const products = [
     description: 'DMM curved nuts on wire. Pick a size below.',
     categorySlug: 'protection',
     subcategorySlug: 'nuts',
-    thumbnailImageUrl: null,
+    thumbnailImageUrl: '/product/dmm-wallnut-set-1-11.webp',
     attributeKeys: ['Size', 'Colour'],
     variantKey: 'Size',
     items: sizedItems('wallnut', [
@@ -288,7 +336,7 @@ const products = [
       ['9', 'Gold'],
       ['10', 'Silver'],
       ['11', 'Green'],
-    ]),
+    ], { image: (key) => `/product/dmm-wallnut-${key}.webp` }),
   },
   {
     slug: 'rock-empire-vector',
@@ -296,7 +344,7 @@ const products = [
     description: 'Rock Empire nuts on wire. Pick a size below.',
     categorySlug: 'protection',
     subcategorySlug: 'nuts',
-    thumbnailImageUrl: null,
+    thumbnailImageUrl: '/product/rock-empire-vector-set.webp',
     attributeKeys: ['Size', 'Colour'],
     variantKey: 'Size',
     items: sizedItems('vector', [
@@ -313,7 +361,7 @@ const products = [
     description: 'Wild Country hexes on sling. Pick a size below.',
     categorySlug: 'protection',
     subcategorySlug: 'nuts',
-    thumbnailImageUrl: null,
+    thumbnailImageUrl: '/product/wild-country-rockcentric.webp',
     attributeKeys: ['Size', 'Colour'],
     variantKey: 'Size',
     items: sizedItems('rockcentric', [
@@ -339,29 +387,9 @@ const products = [
     description: 'For getting stuck nuts and cams back out.',
     categorySlug: 'protection',
     subcategorySlug: 'nuts',
-    thumbnailImageUrl: null,
+    thumbnailImageUrl: '/product/rock-empire-nut-tool.webp',
     attributeKeys: ['Type'],
     items: [{ slug: 'nuttool', values: { Type: 'Nut key' } }],
-  },
-  {
-    slug: 'wiregate-carabiner',
-    title: 'Wiregate Carabiner',
-    description: 'Non-locking carabiner for quickdraws, racking and extending placements.',
-    categorySlug: 'protection',
-    subcategorySlug: 'carabiners',
-    thumbnailImageUrl: null,
-    attributeKeys: ['Gate'],
-    items: [{ slug: 'wiregate', values: { Gate: 'Non-locking' } }],
-  },
-  {
-    slug: 'hms-carabiner',
-    title: 'HMS Locking Carabiner',
-    description: 'Pear-shaped locking carabiner for belaying, anchors and Munter hitches.',
-    categorySlug: 'protection',
-    subcategorySlug: 'carabiners',
-    thumbnailImageUrl: null,
-    attributeKeys: ['Gate', 'Shape'],
-    items: [{ slug: 'hms', values: { Gate: 'Locking', Shape: 'HMS' } }],
   },
   {
     slug: 'dogbone',
@@ -369,10 +397,14 @@ const products = [
     description: 'Quickdraw sling — add two wiregates for a quickdraw.',
     categorySlug: 'protection',
     subcategorySlug: 'slings',
-    thumbnailImageUrl: null,
+    thumbnailImageUrl: '/product/dmm-vari-width-dogbone-12cm.webp',
     attributeKeys: ['Length'],
     variantKey: 'Length',
-    items: ['12', '18'].map((cm) => ({ slug: `dogbone_${cm}`, values: { Length: `${cm} cm` } })),
+    items: ['12', '18'].map((cm) => ({
+      slug: `dogbone_${cm}`,
+      imageUrl: `/product/dmm-vari-width-dogbone-${cm}cm.webp`,
+      values: { Length: `${cm} cm` },
+    })),
   },
   {
     slug: 'dyneema-sling',
@@ -380,7 +412,7 @@ const products = [
     description: 'Sewn sling for alpine draws, extending placements and building anchors.',
     categorySlug: 'protection',
     subcategorySlug: 'slings',
-    thumbnailImageUrl: null,
+    thumbnailImageUrl: '/product/rock-empire-open-sling.webp',
     attributeKeys: ['Length'],
     variantKey: 'Length',
     items: ['60', '120', '240', '400'].map((cm) => ({ slug: `sling_${cm}`, values: { Length: `${cm} cm` } })),
@@ -403,6 +435,7 @@ const products = [
     attributeKeys: ['Points', 'Type'],
     items: [{ slug: 'crampons', imageUrl: '/uploads/crampons.svg', values: { Points: '12', Type: 'Step-in' } }],
   },
+  ...carabiners,
 ];
 
 // Example sets — a product's variant slot can be a set instead of (or
@@ -448,7 +481,7 @@ const setProducts = [
     description: 'A curated 5-piece Dragon Cam rack: sizes #00 and #1 to #4.',
     categorySlug: 'protection',
     subcategorySlug: 'cams',
-    thumbnailImageUrl: '/product/dragon1.webp',
+    thumbnailImageUrl: '/product/dmm-dragon-cam-1.webp',
     sets: [
       {
         slug: 'dragon-cam-rack-set-standard',

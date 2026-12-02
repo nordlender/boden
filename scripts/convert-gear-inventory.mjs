@@ -5,8 +5,9 @@
 // into the unit import format (docs/unit-import.md), cleaning up the data on
 // the way:
 //
-// - picks each unit's item (e.g. a DMM Dragon 2 size 1 → `dragon1`, any
-//   non-locking carabiner → `wiregate`);
+// - picks each unit's item (e.g. a DMM Dragon 2 size 1 → `dragon1`, a DMM
+//   Aether → `aether`, a Black Diamond snapgate of unknown model →
+//   `bd_snapgate`);
 // - fixes spelling (Ocun → Ocún, Yelloe → Yellow, Dynema → Dyneema, …) and
 //   normalises colours, markings and sizes;
 // - turns "TOH, 25.04.24" check-up/service cells (YY.MM.DD) into
@@ -33,14 +34,52 @@ if (!inFile || !outFile) {
 const BRANDS = { Ocun: 'Ocún', CT: 'Climbing Technology' };
 const MODELS = {
   Magmum: 'Magnum',
+  'Oval Carabiner': 'Oval',
+  'Wild Wire': 'Wildwire',
   'Open sling': 'Open Sling',
   'Mission sling': 'Mission Sling',
   "St' Anneau": "St'Anneau",
   // Model names that only repeat the type.
   Dogbone: '',
 };
-// Gate type doesn't split items: every non-locking carabiner is a `wiregate`.
-const TYPES = { Spgate: 'Wiregate', 'HMS Locking': 'HMS Locker', 'Dynema sling': 'Dyneema sling' };
+const TYPES = { Spgate: 'Snapgate', 'HMS Locking': 'HMS Locker', 'Dynema sling': 'Dyneema sling' };
+
+// Carabiners: one item per model ("brand|model" → item). One whose model
+// isn't known gets an item per brand and gate type, e.g. `bd_snapgate`.
+const CARABINER_ITEMS = {
+  'DMM|Aether': 'aether',
+  'DMM|PerfectO': 'perfecto',
+  'Black Diamond|Litewire': 'litewire',
+  'Black Diamond|Hotwire': 'hotwire',
+  'Black Diamond|Oval': 'bd_oval',
+  'Camp|Orbit Wire': 'orbitwire',
+  'Edelrid|Mission Wire': 'missionwire',
+  'Edelrid|Pure Wire': 'purewire',
+  'Faders|Faders-Plus': 'fadersplus',
+  'Grivel|B': 'grivel_b',
+  'Ocún|Kestrel': 'kestrel',
+  'Rock Empire|Swift': 'swift',
+  'Wild Country|Wildwire': 'wildwire',
+  'Petzl|Attache': 'attache',
+  'Rock Empire|Magnum': 'magnum',
+  'Rock Empire|Smart': 'smart',
+};
+const BRAND_KEYS = {
+  'Black Diamond': 'bd',
+  DMM: 'dmm',
+  Mammut: 'mammut',
+  Cassin: 'cassin',
+  Trango: 'trango',
+  Metolius: 'metolius',
+  'Wild Country': 'wc',
+  'Climbing Technology': 'ct',
+};
+const GATE_KEYS = { Wiregate: 'wiregate', Snapgate: 'snapgate', 'HMS Locker': 'hms' };
+
+function carabinerItem(brand, model, type) {
+  if (model) return CARABINER_ITEMS[`${brand}|${model}`];
+  return BRAND_KEYS[brand] && `${BRAND_KEYS[brand]}_${GATE_KEYS[type]}`;
+}
 const COLOUR_WORDS = { yelloe: 'yellow', turqouise: 'turquoise' };
 
 const titleCase = (s) => s.toLowerCase().replace(/(^|[\s/])(\p{L})/gu, (_, sep, c) => sep + c.toUpperCase());
@@ -98,9 +137,9 @@ function itemFor({ brand, model, type, size }, line) {
     case 'Hex':
       return model === 'Rockcentric' && size ? `rockcentric${size}` : fail();
     case 'Wiregate':
-      return 'wiregate';
+    case 'Snapgate':
     case 'HMS Locker':
-      return 'hms';
+      return carabinerItem(brand, model, type) ?? fail();
     case 'Dogbone':
       return `dogbone_${lengthCm(size, line)}`;
     case 'Dyneema sling':
@@ -119,7 +158,7 @@ const serviceColumns = header.filter((h) => /^Serviced\b/i.test(h));
 const units = records.map((r) => {
   const line = r.line;
   const brand = BRANDS[r.Brand] ?? r.Brand;
-  let model = r.Model in MODELS ? MODELS[r.Model] : r.Model;
+  const model = r.Model in MODELS ? MODELS[r.Model] : r.Model;
   const type = TYPES[r.Type] ?? r.Type;
   // Pure Wire is an Edelrid carabiner; one row has it under Rock Empire.
   const fixedBrand = model === 'Pure Wire' ? 'Edelrid' : brand;

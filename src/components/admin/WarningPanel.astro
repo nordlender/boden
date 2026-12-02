@@ -1,0 +1,91 @@
+---
+// Admin hub "Needs attention" panel: every warning from src/lib/warnings.ts,
+// most severe first, each row a link to the page where it gets fixed
+// (WarningRow.astro). The first VISIBLE rows show; the rest fold into a
+// "Show N more" disclosure so a bad week doesn't push the rest of the hub
+// off screen.
+import AppIcon from '../icons/AppIcon.astro';
+import Badge from '../ui/Badge.astro';
+import WarningRow from './WarningRow.astro';
+import { cardClasses } from '../../lib/layout-styles';
+import type { BadgeTone } from '../../lib/badge-styles';
+import { countBySeverity, WARNING_SEVERITIES, type Warning, type WarningSeverity } from '../../lib/warnings';
+
+interface Props {
+	warnings: Warning[];
+	class?: string;
+}
+
+const { warnings, class: className } = Astro.props;
+const VISIBLE = 7;
+const shown = warnings.slice(0, VISIBLE);
+const folded = warnings.slice(VISIBLE);
+const counts = countBySeverity(warnings);
+
+const severityTone: Record<WarningSeverity, BadgeTone> = {
+	urgent: 'error',
+	warning: 'warning',
+	notice: 'info',
+};
+const badgeText = (severity: WarningSeverity, n: number) => `${n} ${severity}${severity !== 'urgent' && n !== 1 ? 's' : ''}`;
+---
+
+<section class:list={[cardClasses, 'flex flex-col overflow-hidden', className]} aria-labelledby="needs-attention-title">
+	<div class="flex flex-wrap items-center justify-between gap-controls border-b border-border px-card py-4">
+		<h2 id="needs-attention-title" class="text-base font-semibold text-text">Needs attention</h2>
+		{
+			warnings.length > 0 && (
+				<div class="flex flex-wrap gap-2">
+					{WARNING_SEVERITIES.filter((severity) => counts[severity] > 0).map((severity) => (
+						<Badge tone={severityTone[severity]} class="tabular-nums">
+							{badgeText(severity, counts[severity])}
+						</Badge>
+					))}
+				</div>
+			)
+		}
+	</div>
+
+	{
+		warnings.length === 0 ? (
+			<div class="flex flex-1 flex-col items-center justify-center gap-2 px-card py-12 text-center">
+				<AppIcon name="allClear" size={28} class="text-success" />
+				<p class="text-sm font-semibold text-text">Nothing needs attention</p>
+				<p class="max-w-xs text-sm text-text-muted">
+					Overdue returns, missed pick-ups and stock problems show up here as they happen.
+				</p>
+			</div>
+		) : (
+			<>
+				<ul class="divide-y divide-border">
+					{shown.map((warning) => (
+						<WarningRow warning={warning} />
+					))}
+				</ul>
+				{folded.length > 0 && (
+					<details class="warning-more border-t border-border">
+						<summary class="flex cursor-pointer list-none items-center px-card py-3 text-sm font-medium text-accent-text hover:bg-bg-subtle">
+							<span class="warning-more-closed">Show {folded.length} more</span>
+							<span class="warning-more-open">Show fewer</span>
+						</summary>
+						<ul class="divide-y divide-border border-t border-border">
+							{folded.map((warning) => (
+								<WarningRow warning={warning} />
+							))}
+						</ul>
+					</details>
+				)}
+			</>
+		)
+	}
+</section>
+
+<style>
+	.warning-more summary::-webkit-details-marker {
+		display: none;
+	}
+	.warning-more[open] .warning-more-closed,
+	.warning-more:not([open]) .warning-more-open {
+		display: none;
+	}
+</style>

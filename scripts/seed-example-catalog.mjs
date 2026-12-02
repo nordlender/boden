@@ -82,8 +82,8 @@ const GATES = {
 const carabiners = [
   ['dmm-aether', 'DMM Aether', 'aether', 'wire', 'dmm-aether-blue'],
   ['dmm-perfecto', 'DMM PerfectO', 'perfecto', 'snap', 'dmm-perfecto-matt-grey'],
-  ['bd-litewire', 'Black Diamond LiteWire', 'litewire', 'wire', null],
-  ['bd-hotwire', 'Black Diamond HotWire', 'hotwire', 'wire', null],
+  ['bd-litewire', 'Black Diamond LiteWire', 'litewire', 'wire', 'bd-litewire-silver'],
+  ['bd-hotwire', 'Black Diamond HotWire', 'hotwire', 'wire', 'bd-hotwire-black'],
   ['bd-oval', 'Black Diamond Oval Keylock', 'bd_oval', 'snap', null],
   ['camp-orbit-wire', 'CAMP Orbit Wire', 'orbitwire', 'wire', null],
   ['edelrid-mission-wire', 'Edelrid Mission Wire', 'missionwire', 'wire', null],

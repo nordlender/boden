@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
+	hasOpenSlot,
 	hasSlotPassed,
+	openSlotsInWindow,
 	orderSlotErrorMessage,
 	parseSlot,
 	slotsForWindows,
@@ -57,6 +59,21 @@ describe('hasSlotPassed', () => {
 	it('keeps a later slot today and any later day', () => {
 		expect(hasSlotPassed('2026-09-10', '19:30', now)).toBe(false);
 		expect(hasSlotPassed('2026-09-11', '08:00', now)).toBe(false);
+	});
+});
+
+describe('openSlotsInWindow / hasOpenSlot', () => {
+	const hour = window('19:00', '20:00');
+
+	it('keeps only the slots that have not started yet', () => {
+		expect(openSlotsInWindow(hour, '2026-09-10', { date: '2026-09-10', time: '19:15' })).toEqual(['19:30', '19:45']);
+		expect(openSlotsInWindow(hour, '2026-09-11', { date: '2026-09-10', time: '19:15' })).toEqual(['19:00', '19:15', '19:30', '19:45']);
+	});
+
+	it('has no open slot once the last slot has started, even before the window ends', () => {
+		expect(hasOpenSlot(hour, '2026-09-10', { date: '2026-09-10', time: '19:44' })).toBe(true);
+		expect(hasOpenSlot(hour, '2026-09-10', { date: '2026-09-10', time: '19:50' })).toBe(false);
+		expect(hasOpenSlot(window('18:10', '18:20'), '2026-09-10', { date: '2026-09-10', time: '18:15' })).toBe(false);
 	});
 });
 

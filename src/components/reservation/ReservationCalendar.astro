@@ -17,9 +17,9 @@ interface Props {
 	// Time + place windows per pick-up date (see src/lib/pickupDays.ts). Every
 	// date that has one is a pick-up day, colored green; only pick-up days can
 	// be chosen, for both ends of the range, since the member then picks a
-	// time slot of that day's windows (TimeSlotPicker.astro). Pass windows
-	// that haven't ended yet (getUpcomingPickupWindows), so a day whose
-	// windows are all over isn't offered.
+	// time slot of that day's windows (TimeSlotPicker.astro). Pass only
+	// windows with a slot left to choose (getUpcomingPickupWindows), so a day
+	// with no time left isn't offered.
 	pickupWindows?: Record<string, PickupWindowDisplay[]>;
 	// Preselects an existing range — "YYYY-MM-DD/YYYY-MM-DD", same shape as
 	// this component's own `change` event value. Used by the reschedule flow

@@ -10,7 +10,7 @@
 import { formatDateDisplay, timeNowOslo } from '../../lib/dates';
 import { formatPickupWindow, type PickupWindowDisplay } from '../../lib/pickupWindowFormat';
 import { chipBaseClasses } from '../../lib/button-styles';
-import { hasSlotPassed, orderSlotErrorMessage, slotsInWindow, validateOrderSlots, type SlotKind } from '../../lib/timeSlots';
+import { openSlotsInWindow, orderSlotErrorMessage, validateOrderSlots, type SlotKind } from '../../lib/timeSlots';
 
 export interface TimeSlotsChangeDetail {
 	valid: boolean;
@@ -102,7 +102,7 @@ export function initTimeSlotPicker(root: HTMLElement): void {
 		const now = timeNowOslo();
 		const shown = new Set<string>();
 		const groups = (windowsByDate[date] ?? []).flatMap((window) => {
-			const slots = slotsInWindow(window).filter((time) => !shown.has(time) && !hasSlotPassed(date, time, now));
+			const slots = openSlotsInWindow(window, date, now).filter((time) => !shown.has(time));
 			if (slots.length === 0) return [];
 			slots.forEach((time) => shown.add(time));
 			const group = document.createElement('div');

@@ -68,6 +68,20 @@ export function hasSlotPassed(date: string, time: string, now: OsloNow): boolean
 	return date < now.date || (date === now.date && time <= now.time);
 }
 
+/** The window's slots on `date` a member can still choose at `now`. */
+export function openSlotsInWindow(window: WindowTimes, date: string, now: OsloNow): string[] {
+	return slotsInWindow(window).filter((time) => !hasSlotPassed(date, time, now));
+}
+
+/**
+ * Whether the window on `date` still has a slot to choose at `now`. Its
+ * last slot starts SLOT_MINUTES before its end, so a window can be open
+ * (not yet ended) with nothing left to pick.
+ */
+export function hasOpenSlot(window: WindowTimes, date: string, now: OsloNow): boolean {
+	return openSlotsInWindow(window, date, now).length > 0;
+}
+
 export type OrderSlotError =
 	| { kind: SlotKind; error: 'missing' }
 	// Not a slot of any window on that day (or the day has no window).

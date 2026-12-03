@@ -1,11 +1,11 @@
-import { and, asc, eq, gt, gte, inArray, or, type SQL } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, or, type SQL } from 'drizzle-orm';
 import { db, type Tx } from '../db/client';
 import { addDaysIso, isIsoDate, todayIsoInOslo } from './dates';
 import { orders, pickupDays, pickupRecurringRules } from '../db/schema';
 import type { QueryExecutor } from './availability';
 import { PICKUP_WINDOW_HOLDING_STATUSES, RESERVING_STATUSES, RETURN_WINDOW_HOLDING_STATUSES, isPickupPending } from './orderStatus';
 import type { PickupWindowDisplay } from './pickupWindowFormat';
-import { windowOffersSlot } from './timeSlots';
+import { hasOpenSlot, windowOffersSlot, type OsloNow } from './timeSlots';
 
 // Lives in timeSlots.ts (db-free) now; re-exported for existing callers.
 export { isValidTimeString } from './timeSlots';
@@ -67,22 +67,19 @@ async function selectWindows(where: SQL | undefined) {
 		.orderBy(asc(pickupDays.date), asc(pickupDays.startTime), asc(pickupDays.id));
 }
 
-// Time + place of every pick-up window that hasn't ended yet, keyed by date.
-// `now` is the Oslo wall clock (see timeNowOslo): a window earlier today whose
-// end time has passed is left out, so it neither lists nor colours today.
-// The /reservation page colours the calendar from the keys (the only signal
-// a member's calendar reads) and lists the selected day's windows under the
-// calendar summary.
-export async function getUpcomingPickupWindows(now: { date: string; time: string }): Promise<Record<string, PickupWindowDisplay[]>> {
-	const rows = await selectWindows(
-		or(gt(pickupDays.date, now.date), and(eq(pickupDays.date, now.date), gt(pickupDays.endTime, now.time))),
-	);
-	return Object.fromEntries(groupWindowsByDate(rows));
+// Time + place of every pick-up window that still has a slot to choose
+// (hasOpenSlot), keyed by date. `now` is the Oslo wall clock (see
+// timeNowOslo): a window today whose last slot has started is left out, so
+// it doesn't colour today. ReservationCalendar colours and enables days
+// from the keys, and TimeSlotPicker lists the chosen days' windows and
+// slots, on /reservation and in the change-order dialog.
+export async function getUpcomingPickupWindows(now: OsloNow): Promise<Record<string, PickupWindowDisplay[]>> {
+	const rows = await selectWindows(gte(pickupDays.date, now.date));
+	return Object.fromEntries(groupWindowsByDate(rows.filter((row) => hasOpenSlot(row, row.date, now))));
 }
 
-// Windows for one exact date, past or future — an order's pick-up day
-// keeps showing its time/place on the order pages, and the
-// /reservation/confirm overview lists the chosen day's windows.
+// Windows for one exact date, past or future. /reservation/confirm uses
+// them to check the member's times and show the place of each.
 export async function getPickupWindowsForDate(date: string): Promise<PickupWindowDisplay[]> {
 	const rows = await selectWindows(eq(pickupDays.date, date));
 	return groupWindowsByDate(rows).get(date) ?? [];

@@ -133,7 +133,7 @@ describe('single pickup days', () => {
 		expect(await getPickupWindowsForDate('2026-09-02')).toEqual([]);
 	});
 
-	it('upcoming pickup windows drop today\'s windows that have already ended', async () => {
+	it('upcoming pickup windows drop today\'s windows with no slot left to choose', async () => {
 		await createSingleDays(MODERATOR_A, [
 			{ date: '2026-09-10', startTime: '12:00', endTime: '14:00', where: null },
 			{ date: '2026-09-10', startTime: '18:00', endTime: '20:00', where: null },
@@ -143,8 +143,10 @@ describe('single pickup days', () => {
 			'2026-09-10': [{ startTime: '18:00', endTime: '20:00', where: null }],
 			'2026-09-11': [{ startTime: '09:00', endTime: '10:00', where: null }],
 		});
-		// Once the last window of today has ended, today no longer colours.
-		expect(Object.keys(await getUpcomingPickupWindows({ date: '2026-09-10', time: '20:00' }))).toEqual(['2026-09-11']);
+		// The 18:00-20:00 window's last slot (19:45) has started: it hasn't
+		// ended, but nothing is left to pick, so today no longer colours.
+		expect(Object.keys(await getUpcomingPickupWindows({ date: '2026-09-10', time: '19:50' }))).toEqual(['2026-09-11']);
+		expect(Object.keys(await getUpcomingPickupWindows({ date: '2026-09-10', time: '19:44' }))).toEqual(['2026-09-10', '2026-09-11']);
 	});
 
 	it('a moderator can only delete their own single day', async () => {

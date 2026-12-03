@@ -9,7 +9,7 @@ import { hintClasses, inlineErrorClasses, labelClasses } from '../../lib/form-st
 import type { PickupWindowDisplay } from '../../lib/pickupWindowFormat';
 
 interface Props {
-	// Pick-up windows that haven't ended yet, keyed by date and already
+	// Pick-up windows with a slot left to choose, keyed by date and already
 	// de-duplicated (getUpcomingPickupWindows).
 	windows: Record<string, PickupWindowDisplay[]>;
 	// Preselects the times while the chosen dates still match (the reschedule

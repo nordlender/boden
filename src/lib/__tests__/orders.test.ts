@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { cancelOrder, createOrder, deleteOrder, getMemberOrder, getMemberOrderRows, rescheduleOrder } from '../orders';
+import { cancelOrder, createOrder, deleteOrder, getMemberOrder, getMemberOrderRows, getModeratorTileCounts, rescheduleOrder } from '../orders';
 import type { CartEntry } from '../cart';
 
 // rescheduleOrder calls isValidDateRange (src/lib/reservation.ts), which
@@ -505,5 +505,28 @@ describe('getMemberOrderRows', () => {
 
 	it('returns an empty list for a member with no orders', async () => {
 		expect(await getMemberOrderRows('')).toEqual([]);
+	});
+});
+
+describe('getModeratorTileCounts', () => {
+	it("counts today's pick-ups, rentals out and overdue returns", async () => {
+		const { db } = await import('../../db/client');
+		const schema = await import('../../db/schema');
+		const today = '2030-06-15';
+		const before = getModeratorTileCounts(today);
+		await db.insert(schema.orders).values([
+			{ orderCode: 'TILE01', userId: 'member-1', status: 'scheduled', fromDate: today, toDate: '2030-06-16' },
+			{ orderCode: 'TILE02', userId: 'member-1', status: 'scheduled', fromDate: '2030-06-20', toDate: '2030-06-21' },
+			{ orderCode: 'TILE03', userId: 'member-1', status: 'active', fromDate: '2030-06-10', toDate: '2030-06-14' },
+			{ orderCode: 'TILE04', userId: 'member-1', status: 'active', fromDate: '2030-06-10', toDate: today },
+			{ orderCode: 'TILE05', userId: 'member-1', status: 'requested', fromDate: today, toDate: '2030-06-16' },
+		]);
+		const after = getModeratorTileCounts(today);
+		// Deltas, since earlier tests in this file leave their own orders behind.
+		expect({
+			pickupToday: after.pickupToday - before.pickupToday,
+			outNow: after.outNow - before.outNow,
+			overdue: after.overdue - before.overdue,
+		}).toEqual({ pickupToday: 1, outNow: 2, overdue: 1 });
 	});
 });

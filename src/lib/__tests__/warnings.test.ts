@@ -84,6 +84,17 @@ describe('listWarnings', () => {
 		expect(byId.get('empty-product')?.detail).toBe('Empty');
 		expect(byId.get('no-image:product:1')?.href).toBe('/admin/products/1/edit');
 	});
+
+	it('gives moderators only the order rules, linked to the step that fixes each', async () => {
+		const warnings = await listWarnings(TODAY, 'moderator');
+		expect(warnings.map((w) => [w.id, w.href])).toEqual([
+			['return-overdue:order:1', '/moderator/return/1'],
+			['pickup-missed:order:3', '/moderator/retrieve/3'],
+			['request-unreviewed:order:4', '/moderator/review/TODAY'],
+			['handed-out-short:order:2', '/moderator/return/2'],
+			['member-status:order:4', '/moderator/review/TODAY'],
+		]);
+	});
 });
 
 describe('sortWarnings', () => {

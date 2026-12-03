@@ -8,7 +8,6 @@ vi.mock('../../db/client', async () => {
 const { db } = await import('../../db/client');
 const { users } = await import('../../db/schema');
 const {
-	isValidDateString,
 	isValidTimeString,
 	getUpcomingPickupWindows,
 	getPickupWindowsForDate,
@@ -39,15 +38,6 @@ beforeEach(async () => {
 			.values({ id, email: `${id}@example.com`, name: id })
 			.onConflictDoNothing();
 	}
-});
-
-describe('isValidDateString', () => {
-	it('accepts YYYY-MM-DD and rejects everything else', () => {
-		expect(isValidDateString('2026-09-06')).toBe(true);
-		expect(isValidDateString('not-a-date')).toBe(false);
-		expect(isValidDateString('2026-9-6')).toBe(false);
-		expect(isValidDateString('')).toBe(false);
-	});
 });
 
 describe('isValidTimeString', () => {

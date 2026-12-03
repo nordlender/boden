@@ -7,10 +7,6 @@ import type { PickupWindowDisplay } from './pickupWindowFormat';
 
 const TIME_FORMAT = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-export function isValidDateString(value: string): boolean {
-	return isIsoDate(value);
-}
-
 export function isValidTimeString(value: string): boolean {
 	return TIME_FORMAT.test(value);
 }
@@ -123,7 +119,7 @@ export interface NewSingleDay {
 // date they already offered hits pickup_days_single_user_date_unique and is
 // silently ignored too (onConflictDoNothing), rather than erroring.
 export async function createSingleDays(userId: string, days: NewSingleDay[]): Promise<void> {
-	const valid = days.filter((day) => isValidDateString(day.date));
+	const valid = days.filter((day) => isIsoDate(day.date));
 	if (valid.length === 0) return;
 	await db
 		.insert(pickupDays)

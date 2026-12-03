@@ -54,9 +54,14 @@ export function getRole(userId: string): Role {
 // this decodes the JWT directly. Uses @auth/core/jwt's getToken() rather than
 // auth-astro's getSession(): getSession() returns the same shape served to
 // client JS via /api/auth/session, which must never carry the raw bloc access
-// token — getToken() decodes the cookie server-side only.
+// token — getToken() decodes the cookie server-side only. Every server-side
+// read of the session goes through here (validateSession, lib/bloc.ts).
+export function readSessionToken(request: Request) {
+  return getToken({ req: request, secret: import.meta.env.AUTH_SECRET });
+}
+
 export async function validateSession(request: Request): Promise<App.Locals['user']> {
-  const token = await getToken({ req: request, secret: import.meta.env.AUTH_SECRET });
+  const token = await readSessionToken(request);
   if (!token?.sub || typeof token.email !== 'string') return null;
   if (isStaleDevUserId(token.sub)) return null;
 

@@ -1,8 +1,6 @@
-import { getToken } from '@auth/core/jwt';
+import { BLOC_ORIGIN, readBlocSession } from './bloc';
 import { DEV_MODE } from './devMode';
 import { json } from './http';
-
-const BLOC_BASE_URL = 'https://rest.bloc.net';
 
 /**
  * Shared plumbing for the permanent live-test routes under
@@ -32,10 +30,8 @@ export async function callBlocAsSelf(
     return new Response(null, { status: 404 });
   }
 
-  const token = await getToken({ req: request, secret: import.meta.env.AUTH_SECRET });
-  const accessToken = typeof token?.accessToken === 'string' ? token.accessToken : undefined;
-
-  if (!accessToken) {
+  const session = await readBlocSession(request);
+  if (!session) {
     return json({ error: 'Not logged in (no session access token found).' }, 401);
   }
 
@@ -43,15 +39,15 @@ export async function callBlocAsSelf(
   if (typeof pathOrBuilder === 'string') {
     path = pathOrBuilder;
   } else {
-    if (!token?.sub || !/^\d+$/.test(token.sub)) {
+    if (!/^\d+$/.test(session.userId)) {
       return json({ error: 'No bloc user id in session.' }, 401);
     }
-    path = pathOrBuilder(token.sub);
+    path = pathOrBuilder(session.userId);
   }
 
   try {
-    const res = await fetch(`${BLOC_BASE_URL}${path}`, {
-      headers: { Authorization: `Bearer ${accessToken}` },
+    const res = await fetch(`${BLOC_ORIGIN}${path}`, {
+      headers: { Authorization: `Bearer ${session.accessToken}` },
     });
     const bodyText = await res.text();
     return json({ status: res.status, ok: res.ok, body: safeJsonParse(bodyText) }, 200);

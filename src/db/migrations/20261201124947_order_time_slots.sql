@@ -43,10 +43,14 @@ INSERT INTO `__new_orders`("id", "order_code", "user_id", "status", "from_date",
 -- Hand-edited: drizzle's migrator runs inside a transaction, where the
 -- PRAGMA foreign_keys=OFF above is a no-op, so dropping `orders` cascades to
 -- `order_items` (ON DELETE cascade). Keep a copy of the lines across the
--- rebuild and put them back once the new `orders` has the same ids.
+-- rebuild and put them back once the new `orders` has the same ids. The
+-- DELETE makes the restore work either way: run with foreign keys really off
+-- (e.g. the sqlite3 CLI), the drop leaves `order_items` untouched and the
+-- copy would otherwise collide with the rows still there.
 CREATE TABLE `__order_items_backup` AS SELECT * FROM `order_items`;--> statement-breakpoint
 DROP TABLE `orders`;--> statement-breakpoint
 ALTER TABLE `__new_orders` RENAME TO `orders`;--> statement-breakpoint
+DELETE FROM `order_items`;--> statement-breakpoint
 INSERT INTO `order_items` SELECT * FROM `__order_items_backup`;--> statement-breakpoint
 DROP TABLE `__order_items_backup`;--> statement-breakpoint
 PRAGMA foreign_keys=ON;--> statement-breakpoint

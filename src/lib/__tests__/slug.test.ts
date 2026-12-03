@@ -7,9 +7,20 @@ describe('slugify', () => {
 		expect(slugify('--a__b--', 'x')).toBe('a-b');
 	});
 
+	it('spells out Norwegian letters instead of dropping them', () => {
+		expect(slugify('Grønn sele', 'x')).toBe('gronn-sele');
+		expect(slugify('Åre Ærfugl', 'x')).toBe('are-aerfugl');
+		expect(slugify('ÆØÅ', 'x')).toBe('aeoa');
+	});
+
+	it('drops accents and spells out other non-ASCII letters', () => {
+		expect(slugify('Café Crème', 'x')).toBe('cafe-creme');
+		expect(slugify('Größe Ł', 'x')).toBe('grosse-l');
+	});
+
 	it('falls back when nothing alphanumeric is left', () => {
 		expect(slugify('!!!', 'item')).toBe('item');
-		expect(slugify('æøå', 'set')).toBe('set');
+		expect(slugify('登山 🧗', 'set')).toBe('set');
 	});
 });
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # One-shot dev environment bootstrap for a fresh worktree: copies .env from
 # the main checkout (worktrees don't inherit untracked files), runs pending
-# Drizzle migrations, then seeds the example catalog (including the units
-# behind every item, since an item's stock is its number of active units)
-# and example orders, pick-up days and messages. Only runs with DEV_MODE=true
+# Drizzle migrations, downloads the example product photos, then seeds the
+# example catalog (including the units behind every item, since an item's
+# stock is its number of active units) and example orders, pick-up days and messages. Only runs with DEV_MODE=true
 # (in .env or exported), the same flag that enables dev mode in the app.
 #
 # Usage: npm run dev-setup
@@ -51,6 +51,11 @@ mkdir -p "$root_dir/data"
 # can't upgrade in place (see the script's header).
 node scripts/check-db-baseline.mjs
 npx drizzle-kit migrate
+
+# The photos aren't committed (see the script's header). A failed download
+# only costs a product its photo, so it doesn't stop the setup.
+echo "Downloading example product photos..."
+node scripts/fetch-product-photos.mjs || echo "Some product photos could not be downloaded; re-run \`npm run photos:fetch\` later." >&2
 
 echo "Seeding example catalog (items and their units)..."
 node scripts/seed-example-catalog.mjs

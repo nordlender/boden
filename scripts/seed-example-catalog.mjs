@@ -32,6 +32,7 @@ import Database from 'better-sqlite3';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseCsvRecords } from './lib/csv.mjs';
 import { colourKey, withColour } from './lib/item-names.mjs';
 import { formatErrors, insertUnits, parseUnitsCsv } from './lib/unit-import.mjs';
 
@@ -75,11 +76,15 @@ function sizedItems(prefix, sizes, { sizeLabel = (s) => `#${s}`, image } = {}) {
   });
 }
 
-// The photo of a product in one colour, if public/product/ has one
-// (`dmm-aether-purple.webp`).
+// The photo of a product in one colour (`dmm-aether-purple.webp`), if
+// product-photos.csv lists one. Read from the list rather than the disk, so
+// the seed is the same whether or not `npm run photos:fetch` has run yet.
+const listedPhotos = new Set(
+  parseCsvRecords(readFileSync(path.join(scriptDir, 'seed-data', 'product-photos.csv'), 'utf8')).records.map((r) => r.file),
+);
 function colourPhoto(productSlug, colour) {
-  const file = `${productSlug}-${colourKey(colour).replaceAll('_', '-')}.webp`;
-  return existsSync(path.join(rootDir, 'public', 'product', file)) ? `/product/${file}` : null;
+  const file = `${productSlug}-${colourKey(colour).replaceAll('_', '-')}`;
+  return listedPhotos.has(file) ? `/product/${file}.webp` : null;
 }
 
 // Carabiners: one product per model, with an item per colour the club has
@@ -204,9 +209,9 @@ const products = [
     title: 'Singing Rock Rama',
     description: 'Assisted-braking belay device for single ropes.',
     categorySlug: 'harness',
-    thumbnailImageUrl: null,
+    thumbnailImageUrl: '/product/singing-rock-rama-orange.webp',
     attributeKeys: ['Type', 'Rope', 'Colour'],
-    items: [{ slug: 'rama_orange', values: { Type: 'Assisted braking', Rope: 'Single, 8.7–11 mm', Colour: 'Orange' } }],
+    items: [{ slug: 'rama_orange', imageUrl: '/product/singing-rock-rama-orange.webp', values: { Type: 'Assisted braking', Rope: 'Single, 8.7–11 mm', Colour: 'Orange' } }],
   },
   {
     slug: 'climbing-helmet',

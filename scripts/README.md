@@ -47,7 +47,8 @@ npm run worktrees:prune -- --yes   # actually remove them
 ## `dev-setup.sh` — `npm run dev-setup`
 
 Bootstraps a fresh worktree: copies `.env` from the main checkout, runs
-Drizzle migrations (creating `data/` if needed) and seeds example data via
+Drizzle migrations (creating `data/` if needed), downloads the example
+product photos (`fetch-product-photos.mjs`, below) and seeds example data via
 `seed-example-catalog.mjs` then `seed-example-orders.mjs`. `check-db-baseline.mjs` runs first and moves a
 local db that predates the current migration baseline aside to
 `data/backups/stale-<timestamp>/` instead of letting the migration fail.
@@ -108,3 +109,14 @@ format, picking each unit's item and cleaning up the data (spelling, colours,
 node scripts/convert-gear-inventory.mjs dev/bodengear.csv scripts/seed-data/units-inventory.csv
 ```
 
+
+## `fetch-product-photos.mjs` — `npm run photos:fetch [-- --force]`
+
+Downloads the example catalog's product photos into `public/product/`. They
+belong to their manufacturers and retailers, so they aren't committed (only
+the original Dragon Cam photos are): `seed-data/product-photos.csv` lists
+each file (`brand-model[-size|-colour]`) with the URL it comes from. Fetches
+whichever are missing (`--force`: all of them) and converts each to a square,
+white-padded webp of at most 1000 px. `dev-setup` runs it; a source that has
+moved fails only that photo. To add a photo, add its row to the CSV and run
+this.

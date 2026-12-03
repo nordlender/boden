@@ -190,7 +190,7 @@ Only files in `src/lib/` touch the stock tables. Pages, API routes and component
 
 | File | Stock types | Functions | Used by |
 |---|---|---|---|
-| `src/lib/products.ts` | Product, Item | `createProduct`, `updateProduct`, `getProductForEdit`, `listProductsForAdmin` | `/admin/products/*`, `/api/products/*` |
+| `src/lib/products.ts` | Product, Item | `createProduct`, `updateProduct`, `getProductForEdit`, `setProductVariantKey`, `addProductAttributeKeys` | `/admin/products/*`, `/api/products/*` |
 | `src/lib/wizard.ts` | Item, Product, Unit | `getWizardItems`, `listProductOptions`, `createItem`, `archiveItems`, `setItemsImage`, `setItemsProduct`, `setItemAttributeValue`, `setBulkAttributeValues` | `/admin/items`, `/api/wizard/*` |
 | `src/lib/units.ts` | Unit, Item | `activeUnitCount`, `itemStockExtras`, `getUnitsPageItem`, `listUnitsForItem`, `listAllUnits`, `getUnit`, `createUnits`, `updateUnit`, `setUnitStatus` | `/admin/units`, `/admin/items/[id]/units`, `/api/wizard/units` |
 | `src/lib/setWizard.ts` | Set, Item | `getWizardSets`, `listComponentItemOptions`, `createSet`, `archiveSets`, `setSetsImage`, `setSetsProduct`, `setSetLabel`, `addSetComponent`, `updateSetComponentQuantity`, `removeSetComponent` | `/admin/sets`, `/api/wizard/set*` |

@@ -2,17 +2,16 @@
 export const prerender = false;
 
 // Gated by src/middleware/prefixes.ts (ROUTE_RULES via /admin).
-import AdminLayout from '../../../layouts/AdminLayout.astro';
-import Page from '../../../components/ui/Page.astro';
+// Add → Product: the create form in the Products tab's pane, beside the
+// docked list. Saving opens the new product's page, where its items get
+// their attributes once they're assigned to it.
+import ProductsWorkspace from '../../../components/catalogue/ProductsWorkspace.astro';
 import ProductForm from '../../../components/wizard/ProductForm.astro';
+import { getProductOverviews } from '../../../lib/productAdmin';
 import { listCategoryOptions, listSubcategoryOptions } from '../../../lib/products';
 
-const [categories, subcategories] = await Promise.all([listCategoryOptions(), listSubcategoryOptions()]);
+const [products, categories, subcategories] = await Promise.all([getProductOverviews(), listCategoryOptions(), listSubcategoryOptions()]);
 ---
-
-<AdminLayout title="New product">
-	<Page width="medium" title="New product" description="Items get assigned to this product afterward, from /admin/items.">
-
-		<ProductForm mode="create" categories={categories} subcategories={subcategories} redirectTo="/admin/products" />
-	</Page>
-</AdminLayout>
+<ProductsWorkspace products={products} paneOpen>
+	<ProductForm mode="create" categories={categories} subcategories={subcategories} />
+</ProductsWorkspace>

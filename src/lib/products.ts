@@ -162,6 +162,25 @@ export async function updateProduct(id: number, input: ProductInput): Promise<vo
 	});
 }
 
+// The product page's attributes matrix: make one key the variant (or none,
+// with null), without resubmitting the rest of the product.
+export async function setProductVariantKey(productId: number, name: string | null): Promise<void> {
+	db.transaction((tx) => applyVariantKeys(tx, productId, name ? [name] : []));
+}
+
+// The product page's attributes matrix: add keys to the template (same
+// additive-only, blank-value fan-out rules as updateProduct). Names already
+// on the product are skipped.
+export async function addProductAttributeKeys(productId: number, names: string[]): Promise<void> {
+	const wanted = dedupeKeyNames(names);
+	db.transaction((tx) => {
+		const existing = new Set(
+			tx.select({ name: productAttributeKeys.name }).from(productAttributeKeys).where(eq(productAttributeKeys.productId, productId)).all().map((k) => k.name),
+		);
+		insertAttributeKeys(tx, productId, wanted.filter((name) => !existing.has(name)));
+	});
+}
+
 // Unlike adding keys, flagging is freely reversible (no item data is
 // touched), so this runs on edit too: exactly the named keys end up flagged.
 function applyVariantKeys(tx: Tx, productId: number, names: string[] | undefined): void {
@@ -259,26 +278,4 @@ export async function getProductForEdit(id: number): Promise<ProductForEdit | nu
 		links: product.links.map((link) => ({ id: link.id, label: link.label, url: link.url })),
 		attributeKeys: product.attributeKeys.map((key) => ({ id: key.id, name: key.name, isVariant: key.isVariant })),
 	};
-}
-
-export interface ProductListRow {
-	id: number;
-	title: string;
-	status: 'hidden' | 'published';
-	categoryName: string | null;
-	subcategoryName: string | null;
-}
-
-export async function listProductsForAdmin(): Promise<ProductListRow[]> {
-	const rows = await db.query.products.findMany({
-		orderBy: (t, { asc }) => asc(t.title),
-		with: { category: true, subcategory: true },
-	});
-	return rows.map((row) => ({
-		id: row.id,
-		title: row.title,
-		status: row.status,
-		categoryName: row.category?.name ?? null,
-		subcategoryName: row.subcategory?.name ?? null,
-	}));
 }

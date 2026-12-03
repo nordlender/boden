@@ -14,6 +14,7 @@ import Page from '../ui/Page.astro';
 import AppIcon from '../icons/AppIcon.astro';
 import AddMenu from './AddMenu.astro';
 import { inputClasses } from '../../lib/form-styles';
+import type { PageWidth } from '../../lib/layout-styles';
 import { getCatalogueCounts, listItemPickerOptions, readSearchQuery, type CatalogueTab } from '../../lib/catalogue';
 
 interface Props {
@@ -25,9 +26,11 @@ interface Props {
 	// Extra query params (besides `q`) that the search form should keep, e.g.
 	// the Items tab's active filter chip.
 	keepParams?: Record<string, string>;
+	// Page width; Products widens to "full" so the attributes grid fits.
+	width?: PageWidth;
 }
 
-const { tab, searchPlaceholder, resultSummary, keepParams = {} } = Astro.props;
+const { tab, searchPlaceholder, resultSummary, keepParams = {}, width = 'wide' } = Astro.props;
 const q = readSearchQuery(Astro.url);
 const counts = getCatalogueCounts();
 const itemOptions = await listItemPickerOptions();
@@ -42,7 +45,7 @@ const withQuery = (href: string) => (q ? `${href}?q=${encodeURIComponent(q)}` : 
 const titles: Record<CatalogueTab, string> = { items: 'Items', products: 'Products', sets: 'Sets', units: 'Units' };
 ---
 <AdminLayout title={`${titles[tab]} · Catalogue`}>
-	<Page width="wide" title="Catalogue">
+	<Page width={width} title="Catalogue">
 		<AddMenu slot="actions" itemOptions={itemOptions} />
 
 		<div class="flex flex-col gap-stack">

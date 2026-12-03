@@ -2,27 +2,7 @@
 export const prerender = false;
 
 // Gated by src/middleware/prefixes.ts (ROUTE_RULES via /admin).
-import AdminLayout from '../../../../layouts/AdminLayout.astro';
-import Page from '../../../../components/ui/Page.astro';
-import ProductForm from '../../../../components/wizard/ProductForm.astro';
-import { listCategoryOptions, listSubcategoryOptions, getProductForEdit } from '../../../../lib/products';
-
+// The old edit-only page: editing now happens on the product's own page.
 const id = Number(Astro.params.id);
-if (!Number.isInteger(id) || id <= 0) {
-	return Astro.redirect('/admin/products');
-}
-
-const product = await getProductForEdit(id);
-if (!product) {
-	return Astro.redirect('/admin/products');
-}
-
-const [categories, subcategories] = await Promise.all([listCategoryOptions(), listSubcategoryOptions()]);
+return Astro.redirect(Number.isInteger(id) && id > 0 ? `/admin/products/${id}#details` : '/admin/products', 301);
 ---
-
-<AdminLayout title={`Edit ${product.title}`}>
-	<Page width="medium" title="Edit product" description={`/${product.slug}`}>
-
-		<ProductForm mode="edit" product={product} categories={categories} subcategories={subcategories} redirectTo="/admin/products" />
-	</Page>
-</AdminLayout>

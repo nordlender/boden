@@ -1,0 +1,288 @@
+---
+// A product's attribute template as one editable grid, on the admin product
+// page: its items down the side, its keys (Size, Color…) across the top.
+// Every value is a field, so blank cells show at once and a whole column
+// can be filled in one go; Save sends only the cells that changed.
+//
+// The variant (the key members choose by on the shop page) is picked on
+// the column head and saves on its own (POST /api/products/[id]/variant);
+// its column is tinted with the selection colour. New keys are added from
+// the footer (POST /api/products/[id]/attribute-keys) — additive only, like
+// the product form; renaming or removing a key is out of scope.
+//
+// Three forms, none nested: the grid's cells point at #<id>-cells with
+// form=, the column heads submit #<id>-variant, and the add-key form sits
+// in the footer. Without JavaScript every cell is sent, which saves the
+// same values again; the script only trims the request to what changed.
+import Thumbnail from '../ui/Thumbnail.astro';
+import AppIcon from '../icons/AppIcon.astro';
+import Button from '../ui/Button.astro';
+import TextMorphButton from '../ui/TextMorphButton.astro';
+import { attributeValue, type ReadinessKey } from '../../lib/productReadiness';
+import type { WizardItem } from '../../lib/wizard';
+import { cardClasses, sectionTitleClasses } from '../../lib/layout-styles';
+import { hintClasses, inputSmClasses } from '../../lib/form-styles';
+
+interface Props {
+	productId: number;
+	// The product's title, trimmed off the front of each item's name in the
+	// grid: the header already names the product, so a row shows what sets
+	// the item apart ("Red", "#00").
+	productTitle: string;
+	keys: ReadinessKey[];
+	items: WizardItem[];
+	redirectTo: string;
+}
+
+const { productId, productTitle, keys, items, redirectTo } = Astro.props;
+const shortName = (name: string) => {
+	if (!name.startsWith(productTitle)) return name;
+	const rest = name.slice(productTitle.length).replace(/^[\s—–\-·,:]+/, '').trim();
+	return rest || name;
+};
+const id = 'attribute-matrix';
+const cellsForm = `${id}-cells`;
+const variantForm = `${id}-variant`;
+const variant = keys.find((key) => key.isVariant);
+
+// Variant values two items share, so the "<Variant> repeats" issue points
+// at its cells. Same rule as productReadiness: trimmed, exact match.
+const variantCounts = new Map<string, number>();
+if (variant) {
+	for (const item of items) {
+		const value = attributeValue(item, variant.name);
+		if (value) variantCounts.set(value, (variantCounts.get(value) ?? 0) + 1);
+	}
+}
+const repeatHintId = `${id}-repeat-hint`;
+// The sticky Item column's edge once the grid has scrolled under it.
+const edgeShadow = 'transition-shadow group-data-scrolled/scroll:shadow-[8px_0_12px_-8px_var(--ui-shadow)]';
+
+// Each value column is as wide as its longest value, so a narrow template
+// fits the pane instead of every column claiming the same fixed width.
+const columnWidth = (key: ReadinessKey) => {
+	// Values only: the column head wraps to fit, so "Passive strength" over
+	// "14 kN" doesn't widen the field. Capped so one long value can't take
+	// the row.
+	const longest = Math.max(0, ...items.map((item) => attributeValue(item, key.name).length));
+	const chars = Math.min(24, Math.max(5, longest)) + 1;
+	return `width: calc(${chars}ch + 1.25rem + 2px)`;
+};
+---
+<section id="attributes" class:list={[cardClasses, 'scroll-mt-6 overflow-hidden']} aria-labelledby={`${id}-title`} data-attribute-matrix>
+	<header class="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border px-card py-4">
+		<h3 id={`${id}-title`} class={sectionTitleClasses}>Attributes</h3>
+		<p class:list={[hintClasses, 'sm:ml-auto']}>
+			{variant ? <>Members choose by <strong class="font-semibold text-selected-text">{variant.name}</strong>.</> : 'No variant yet. Click the column name members pick by.'}
+		</p>
+		{variant && <span id={repeatHintId} class="sr-only">Another item has the same {variant.name}.</span>}
+	</header>
+
+	<form id={cellsForm} method="post" action={`/api/products/${productId}/attributes`} hidden>
+		<input type="hidden" name="redirectTo" value={`${redirectTo}#attributes`} />
+	</form>
+	<form id={variantForm} method="post" action={`/api/products/${productId}/variant`} hidden>
+		<input type="hidden" name="redirectTo" value={`${redirectTo}#attributes`} />
+	</form>
+
+	{/* data-scrolled / data-more are set by the script when the grid is wider
+	    than the card: the sticky Item column casts an edge shadow once the
+	    grid has scrolled, and a fade on the right says there is more. */}
+	<div class="group/scroll relative" data-scroll-edges>
+	<div class="overflow-x-auto" data-scroller>
+		<table class="min-w-full border-collapse text-sm">
+			<thead>
+				<tr class="border-b border-border bg-bg-subtle text-left">
+					<th scope="col" class={`sticky left-0 z-10 min-w-40 bg-bg-subtle px-card py-3 text-xs font-medium text-text-muted ${edgeShadow}`}>
+						Item
+					</th>
+					{keys.map((key) => (
+						<th scope="col" class:list={['w-px px-3 py-3 align-bottom', key.isVariant && 'bg-selected-subtle']}>
+							{/* The key name is the variant toggle: a radio-style mark,
+							    filled on the variant column. The name wraps, so the
+							    column is as wide as its values, not its head. */}
+							<button
+								type="submit"
+								form={variantForm}
+								name="variantAttributeKey"
+								value={key.isVariant ? '' : key.name}
+								aria-pressed={key.isVariant ? 'true' : 'false'}
+								aria-label={key.isVariant ? `${key.name}: members choose by this. Unset it` : `Make ${key.name} what members choose by`}
+								title={key.isVariant ? 'Members choose by this. Click to unset' : 'Make this what members choose by'}
+								class:list={[
+									'group/variant -mx-1.5 flex min-h-8 items-start gap-1.5 rounded-md px-1.5 py-1 text-left text-sm font-semibold break-words hyphens-auto transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring',
+									key.isVariant ? 'text-selected-text' : 'text-text',
+								]}
+							>
+								<AppIcon
+									name={key.isVariant ? 'variantOn' : 'variantOff'}
+									size={16}
+									class={`mt-0.5 shrink-0 ${key.isVariant ? 'text-selected-text' : 'text-text-muted group-hover/variant:text-selected-text'}`}
+								/>
+								<span class="min-w-0">{key.name}</span>
+							</button>
+						</th>
+					))}
+				</tr>
+			</thead>
+			<tbody>
+				{items.map((item) => (
+					<tr class="border-b border-border last:border-0">
+						<th scope="row" class={`sticky left-0 z-10 min-w-40 bg-surface px-card py-2.5 text-left font-normal ${edgeShadow}`}>
+							<span class="flex items-center gap-3">
+								<Thumbnail src={item.imageUrl} alt="" size={32} />
+								<span class="flex min-w-0 flex-col">
+									{/* Without the product-title prefix ("Red", "#00"), and wrapping
+									    rather than truncating: the end of the name tells rows apart. */}
+									<span class="font-medium text-pretty break-words text-text" title={item.name}>{shortName(item.name)}</span>
+									<span class="text-xs whitespace-nowrap tabular-nums text-text-muted">
+										#{item.id}
+										<span aria-hidden="true"> · </span>
+										<a href={`/admin/items/${item.id}/units`} class="text-accent-text underline-offset-4 hover:underline">
+											{item.inStock}/{item.totalStock} on shelf
+										</a>
+									</span>
+								</span>
+							</span>
+						</th>
+						{keys.map((key) => {
+							const value = attributeValue(item, key.name);
+							const repeated = key.isVariant && value !== '' && (variantCounts.get(value) ?? 0) > 1;
+							return (
+								<td class:list={['w-px px-3 py-2.5', key.isVariant && 'bg-selected-subtle']}>
+									<input type="hidden" name="itemId[]" value={item.id} form={cellsForm} />
+									<input type="hidden" name="key[]" value={key.name} form={cellsForm} />
+									<input
+										type="text"
+										name="value[]"
+										value={value}
+										form={cellsForm}
+										placeholder="Blank"
+										aria-label={`${key.name} for ${item.name}`}
+										data-original={value}
+										data-cell
+										data-variant-cell={key.isVariant ? '' : undefined}
+										aria-invalid={repeated ? 'true' : undefined}
+										aria-describedby={repeated ? repeatHintId : undefined}
+										style={columnWidth(key)}
+										class:list={[inputSmClasses, 'tabular-nums placeholder:text-warning-text', (!value || repeated) && 'border-warning-border']}
+									/>
+								</td>
+							);
+						})}
+					</tr>
+				))}
+			</tbody>
+		</table>
+		{keys.length === 0 && (
+			<p class="px-card py-6 text-sm text-text-muted">
+				No attribute keys yet. Add the ones that tell its items apart, like Size or Color.
+			</p>
+		)}
+	</div>
+	<div aria-hidden="true" class="pointer-events-none absolute inset-y-0 right-0 w-10 bg-linear-to-l from-surface to-transparent opacity-0 transition-opacity group-data-more/scroll:opacity-100"></div>
+	</div>
+
+	<footer class="flex flex-wrap items-center gap-controls border-t border-border bg-bg-subtle px-card py-3">
+		<form method="post" action={`/api/products/${productId}/attribute-keys`} class="flex min-w-0 items-center gap-2">
+			<input type="hidden" name="redirectTo" value={`${redirectTo}#attributes`} />
+			<input type="text" name="attributeKey[]" required placeholder="New key, e.g. Weight" aria-label="New attribute key" class:list={['w-48 min-w-0', inputSmClasses]} />
+			<TextMorphButton type="submit" action="add" size="sm">Add key</TextMorphButton>
+		</form>
+		{keys.length > 0 && items.length > 0 && (
+			<div class="ml-auto flex items-center gap-controls">
+				<p class={hintClasses} aria-live="polite" data-dirty-status></p>
+				<Button type="submit" variant="primary" size="sm" form={cellsForm} data-cells-save>Save values</Button>
+			</div>
+		)}
+	</footer>
+</section>
+
+<script>
+	document.querySelectorAll<HTMLElement>('[data-attribute-matrix]').forEach((matrix) => {
+		const cells = [...matrix.querySelectorAll<HTMLInputElement>('[data-cell]')];
+		const variantCells = cells.filter((cell) => cell.hasAttribute('data-variant-cell'));
+		const repeatHint = matrix.querySelector<HTMLElement>('[id$="-repeat-hint"]');
+
+		// Scroll edges: runs even when there is nothing to save.
+		const edges = matrix.querySelector<HTMLElement>('[data-scroll-edges]');
+		const scroller = matrix.querySelector<HTMLElement>('[data-scroller]');
+		if (edges && scroller) {
+			const updateEdges = () => {
+				const max = scroller.scrollWidth - scroller.clientWidth;
+				edges.toggleAttribute('data-scrolled', scroller.scrollLeft > 1);
+				edges.toggleAttribute('data-more', scroller.scrollLeft < max - 1);
+			};
+			scroller.addEventListener('scroll', updateEdges, { passive: true });
+			new ResizeObserver(updateEdges).observe(scroller);
+			updateEdges();
+		}
+
+		const save = matrix.querySelector<HTMLButtonElement>('[data-cells-save]');
+		const status = matrix.querySelector<HTMLElement>('[data-dirty-status]');
+		const form = save?.form;
+		if (!save || !form) return;
+
+		const changed = () => cells.filter((cell) => cell.value.trim() !== (cell.dataset.original ?? ''));
+		let submitting = false;
+
+		function sync() {
+			const count = changed().length;
+			save!.disabled = count === 0;
+			if (status) status.textContent = count === 0 ? '' : `${count} unsaved ${count === 1 ? 'change' : 'changes'}`;
+			// Flag blank cells and variant values another item shares, the same
+			// rule the "<Variant> repeats" issue uses.
+			const counts = new Map<string, number>();
+			variantCells.forEach((cell) => {
+				const value = cell.value.trim();
+				if (value) counts.set(value, (counts.get(value) ?? 0) + 1);
+			});
+			cells.forEach((cell) => {
+				const value = cell.value.trim();
+				const repeated = variantCells.includes(cell) && value !== '' && (counts.get(value) ?? 0) > 1;
+				cell.classList.toggle('border-warning-border', value === '' || repeated);
+				if (repeated) {
+					cell.setAttribute('aria-invalid', 'true');
+					if (repeatHint) cell.setAttribute('aria-describedby', repeatHint.id);
+				} else {
+					cell.removeAttribute('aria-invalid');
+					cell.removeAttribute('aria-describedby');
+				}
+			});
+		}
+
+		matrix.addEventListener('input', (event) => {
+			if ((event.target as Element).matches('[data-cell]')) sync();
+		});
+
+		// Send only changed cells: disable each unchanged value and the two
+		// hidden fields (item, key) rendered just before it.
+		form.addEventListener('submit', () => {
+			submitting = true;
+			const edited = new Set(changed());
+			cells.forEach((cell) => {
+				if (edited.has(cell)) return;
+				cell.disabled = true;
+				const key = cell.previousElementSibling as HTMLInputElement | null;
+				const item = key?.previousElementSibling as HTMLInputElement | null;
+				if (key) key.disabled = true;
+				if (item) item.disabled = true;
+			});
+		});
+
+		// Leaving with unsaved cells (another product, a column name's variant toggle, Add key)
+		// asks first.
+		window.addEventListener('beforeunload', (event) => {
+			if (!submitting && changed().length > 0) event.preventDefault();
+		});
+		// Back/forward cache can restore the page with the fields still
+		// disabled from the submit above.
+		window.addEventListener('pageshow', () => {
+			submitting = false;
+			matrix.querySelectorAll<HTMLInputElement>('input:disabled').forEach((input) => (input.disabled = false));
+			sync();
+		});
+
+		sync();
+	});
+</script>

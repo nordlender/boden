@@ -1,0 +1,107 @@
+---
+export const prerender = false;
+
+// Gated by src/middleware/prefixes.ts (ROUTE_RULES via /admin).
+//
+// One product in the Catalogue's Products tab, beside the docked list
+// (catalogue/ProductsWorkspace.astro): what it looks like and what's under
+// it, what its listing is missing (To fix), its attributes as an editable
+// items × keys grid with the variant picked on a column, and its details
+// form. /admin/products/[id]/edit redirects here.
+import ProductsWorkspace from '../../../components/catalogue/ProductsWorkspace.astro';
+import ListingIssues from '../../../components/catalogue/ListingIssues.astro';
+import AttributeMatrix from '../../../components/catalogue/AttributeMatrix.astro';
+import ProductForm from '../../../components/wizard/ProductForm.astro';
+import Thumbnail from '../../../components/ui/Thumbnail.astro';
+import Badge from '../../../components/ui/Badge.astro';
+import TextIconButton from '../../../components/ui/TextIconButton.astro';
+import { getProductOverviews } from '../../../lib/productAdmin';
+import { getProductForEdit, listCategoryOptions, listSubcategoryOptions } from '../../../lib/products';
+import { cardClasses, emptyStateClasses, sectionTitleClasses } from '../../../lib/layout-styles';
+import { hintClasses } from '../../../lib/form-styles';
+
+const id = Number(Astro.params.id);
+if (!Number.isInteger(id) || id <= 0) return Astro.redirect('/admin/products');
+
+const [products, editable, categories, subcategories] = await Promise.all([
+	getProductOverviews(),
+	getProductForEdit(id),
+	listCategoryOptions(),
+	listSubcategoryOptions(),
+]);
+const product = products.find((candidate) => candidate.id === id);
+if (!product || !editable) return Astro.redirect('/admin/products');
+
+const here = Astro.url.pathname + Astro.url.search;
+const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+const classification = [product.categoryName, product.subcategoryName].filter(Boolean).join(' › ') || 'No category';
+---
+<ProductsWorkspace products={products} selectedId={id} paneOpen>
+	<article class="flex flex-col gap-region" aria-labelledby="product-title">
+		<header class="flex flex-wrap items-center gap-stack">
+			<Thumbnail src={product.thumbnailImageUrl} alt="" size={72} />
+			{/* min-w-48: on a phone the status and View in shop wrap below
+			    instead of squeezing the meta line to one word per line. */}
+			<div class="flex min-w-48 flex-1 flex-col gap-1">
+				<h2 id="product-title" class="text-2xl font-extrabold tracking-[-0.02em] text-balance text-text">{product.title}</h2>
+				<p class="text-sm text-text-muted">
+					{classification}
+					<span aria-hidden="true"> · </span>
+					<span class="tabular-nums">
+						{product.sets.length > 0 ? plural(product.sets.length, 'set') : plural(product.items.length, 'item')}
+						{product.items.length > 0 && (
+							<>
+								<span aria-hidden="true"> · </span>
+								<a href={`/admin/units?q=${encodeURIComponent(product.title)}`} class="text-accent-text underline-offset-4 hover:underline">{plural(product.unitCount, 'unit')}</a>
+							</>
+						)}
+					</span>
+				</p>
+			</div>
+			<div class="flex items-center gap-controls">
+				<Badge tone={product.status === 'published' ? 'success' : 'neutral'}>{product.status === 'published' ? 'Published' : 'Hidden'}</Badge>
+				{product.status === 'published' && (
+					<TextIconButton icon="view" size="sm" href={`/products/${product.slug}`}>View in shop</TextIconButton>
+				)}
+			</div>
+		</header>
+
+		<ListingIssues issues={product.issues} status={product.status} />
+
+		{product.sets.length > 0 ? (
+			<section id="contents" class:list={[cardClasses, 'scroll-mt-6 overflow-hidden']} aria-labelledby="sets-title">
+				<header class="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border px-card py-4">
+					<h3 id="sets-title" class={sectionTitleClasses}>Sets</h3>
+					<p class:list={[hintClasses, 'sm:ml-auto']}>Members choose between these sets. Edit them on the Sets tab.</p>
+				</header>
+				<ul class="divide-y divide-border">
+					{product.sets.map((set) => (
+						<li>
+							<a href={`/admin/sets?q=${encodeURIComponent(set.name)}`} class="flex items-center gap-3 px-card py-3 hover:bg-bg-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring">
+								<Thumbnail src={set.imageUrl} alt="" size={40} />
+								<span class="flex min-w-0 flex-1 flex-col">
+									<span class="truncate text-sm font-semibold text-text">{set.label ?? set.name}</span>
+									<span class="truncate text-xs text-text-muted">{plural(set.components.length, 'component')}</span>
+								</span>
+								<span class="text-xs tabular-nums text-text-muted">{set.inStock}/{set.totalStock} on shelf</span>
+							</a>
+						</li>
+					))}
+				</ul>
+			</section>
+		) : product.items.length > 0 ? (
+			<AttributeMatrix productId={product.id} productTitle={product.title} keys={product.keys} items={product.items} redirectTo={here} />
+		) : (
+			<section id="contents" class:list={[cardClasses, 'scroll-mt-6']} aria-labelledby="contents-title">
+				<header class="border-b border-border px-card py-4">
+					<h3 id="contents-title" class={sectionTitleClasses}>Items and sets</h3>
+				</header>
+				<p class={emptyStateClasses}>
+					Nothing is listed under this product yet. Select items on the <a href="/admin/items" class="font-medium text-accent-text underline-offset-4 hover:underline">Items tab</a> and choose Set product, or give a set this product on the <a href="/admin/sets" class="font-medium text-accent-text underline-offset-4 hover:underline">Sets tab</a>.
+				</p>
+			</section>
+		)}
+
+		<ProductForm mode="edit" product={editable} categories={categories} subcategories={subcategories} redirectTo={`${here}#details`} />
+	</article>
+</ProductsWorkspace>

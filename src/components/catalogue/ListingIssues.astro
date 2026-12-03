@@ -1,0 +1,37 @@
+---
+// The "To fix" card at the top of an admin product page: what this listing
+// is missing (lib/productReadiness.ts), each one a jump link to the part of
+// the page where it's fixed. With nothing missing it says so — published
+// and ready, or ready to publish.
+import Callout from '../ui/Callout.astro';
+import type { ListingIssue, ListingSection } from '../../lib/productReadiness';
+
+interface Props {
+	issues: ListingIssue[];
+	status: 'hidden' | 'published';
+}
+
+const { issues, status } = Astro.props;
+const anchors: Record<ListingSection, string> = { contents: '#contents', attributes: '#attributes', details: '#details' };
+const title = `${issues.length} ${issues.length === 1 ? 'thing' : 'things'} to fix`;
+---
+{issues.length > 0 ? (
+	<Callout variant="warning" title={title} live={false}>
+		<ul class="flex flex-col gap-1.5">
+			{issues.map((issue) => (
+				<li>
+					<a href={anchors[issue.section]} class="font-semibold underline decoration-warning-border underline-offset-4 hover:decoration-current">{issue.label}</a>
+					<span class="text-text-muted"> · {issue.detail}</span>
+				</li>
+			))}
+		</ul>
+	</Callout>
+) : status === 'published' ? (
+	<Callout variant="success" title="Ready for the shop" live={false}>
+		<p class="text-text-muted">Nothing is missing from this listing.</p>
+	</Callout>
+) : (
+	<Callout variant="info" title="Ready to publish" live={false}>
+		<p class="text-text-muted">Nothing is missing. Members can't see it until Shop visibility under <a href="#details" class="font-semibold text-text underline underline-offset-4">Details</a> is Published.</p>
+	</Callout>
+)}

@@ -14,7 +14,7 @@ vi.mock('../../db/client', () => ({
 	},
 }));
 
-const { createProduct, updateProduct, getProductForEdit, ProductInputError } = await import('../products');
+const { createProduct, updateProduct, getProductForEdit, ProductInputError, setProductVariantKey, addProductAttributeKeys } = await import('../products');
 
 describe('products', () => {
 	beforeEach(() => {
@@ -48,6 +48,23 @@ describe('products', () => {
 
 			await updateProduct(id, { title: 'Cams', links: [], attributeKeys: [], variantAttributeKeys: [] });
 			expect(flags(id)).toEqual({ Size: false, Weight: false, Color: false });
+		});
+
+		it('sets or clears the variant on its own with setProductVariantKey', async () => {
+			const id = await createProduct({ title: 'Cams', links: [], attributeKeys: ['Size', 'Weight'] });
+
+			await setProductVariantKey(id, 'Weight');
+			expect(flags(id)).toEqual({ Size: false, Weight: true });
+
+			await setProductVariantKey(id, null);
+			expect(flags(id)).toEqual({ Size: false, Weight: false });
+		});
+
+		it('adds only new keys with addProductAttributeKeys', async () => {
+			const id = await createProduct({ title: 'Cams', links: [], attributeKeys: ['Size'] });
+
+			await addProductAttributeKeys(id, ['Size', ' Color ', 'Color', '']);
+			expect(flags(id)).toEqual({ Size: false, Color: false });
 		});
 	});
 

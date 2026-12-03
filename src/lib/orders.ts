@@ -8,6 +8,8 @@ import { isForeignKeyViolation, isUniqueConstraintViolation } from './db-errors'
 import { getReservationAvailability, isValidDateRange } from './reservation';
 import { MEMBER_CANCELLABLE_STATUS, MEMBER_DELETABLE_STATUS, type OrderStatus } from './orderStatus';
 import { generateOrderCode } from './orderCode';
+import { toOrderItemView } from './orderItemView';
+import { formatAttributes } from './attributes';
 
 const MAX_ORDER_CODE_ATTEMPTS = 5;
 
@@ -300,13 +302,31 @@ export function toOrderRow(order: OrderRowSource, { withCustomer = true }: { wit
   };
 }
 
+// Member-facing line label: the product title plus the variant values, e.g.
+// "Edelrid Harness (Green / M)". items.name is an internal/admin-only label
+// (see src/db/schema.ts), so it must never reach the member's own list.
+function memberItemLabel(source: Parameters<typeof toOrderItemView>[0]): string {
+  const { itemName, attributes } = toOrderItemView(source);
+  return attributes.length ? `${itemName} (${formatAttributes(attributes)})` : itemName;
+}
+
 export async function getMemberOrderRows(userId: string): Promise<OrderRow[]> {
   const memberOrders = await db.query.orders.findMany({
     where: (t, { eq: eqCol }) => eqCol(t.userId, userId),
     orderBy: (t, { desc }) => [desc(t.createdAt)],
-    with: { orderItems: { with: { item: true } } },
+    with: {
+      orderItems: {
+        with: { item: { with: { product: true, attributeValues: { with: { attribute: true } } } } },
+      },
+    },
   });
-  return memberOrders.map((order) => toOrderRow(order, { withCustomer: false }));
+  return memberOrders.map((order) => ({
+    ...toOrderRow(order, { withCustomer: false }),
+    items: order.orderItems.map((oi) => ({
+      itemName: memberItemLabel(oi),
+      requestedQuantity: oi.requestedQuantity,
+    })),
+  }));
 }
 
 export interface PendingRequestRow extends OrderRow {

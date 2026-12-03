@@ -68,8 +68,10 @@ export type SignedInUser = NonNullable<App.Locals['user']>;
 /**
  * Returns a 401 Response for an anonymous request, a 403 Response if the user
  * is below `minRole` (see `hasRole`: higher roles pass), or `null` if the
- * caller may proceed. Prefer `withRole`; this is for helpers that check auth
- * part-way through (see messages-http.ts, wizardRoutes.ts).
+ * caller may proceed. Prefer `withRole`; this is for checks that run part-way
+ * through a request: wizardRoutes.ts's readVariantRequest, and (as
+ * `requireAdmin`) the `authorize` callback messages/pin.ts and unpin.ts pass
+ * to withMessageIdAction.
  */
 export function requireRole(locals: APIContext['locals'], minRole: Role): Response | null {
 	if (!locals.user) return new Response('Unauthorized', { status: 401 });

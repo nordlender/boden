@@ -2,7 +2,7 @@
 // set-product) — kept out of wizardVariants.ts so that file stays a pure
 // data layer with no URL segments, form field names or page paths.
 import type { APIContext } from 'astro';
-import type { VariantKind } from './wizardVariants';
+import type { VariantKind } from './variants';
 import { requireAdmin, isPositiveInteger } from './http';
 
 interface VariantRoute {

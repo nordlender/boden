@@ -15,16 +15,17 @@
 import { hideRow, renderRow, setSubmitEnabled, setSubmitHint, type LineAvailability } from './reservationFormRender';
 import { daysInclusive } from '../../lib/dates';
 import { deriveReservationStatus, type ReservationStatusInput } from '../../lib/reservationStatus';
-import { entryKey, type CartEntry, type CartSnapshot } from '../../lib/cartEntries';
+import type { CartEntry, CartSnapshot } from '../../lib/cartEntries';
+import { variantKey } from '../../lib/variants';
 import { CART_VIEW_CHANGE, getCartView } from '../cart/cartView';
 
-// A cart line's reservation-relevant shape — `key` is cartEntries.ts's
-// entryKey ('item:<id>' or 'set:<id>'), matching the row's `[data-line-key]`
+// A cart line's reservation-relevant shape — `key` is variants.ts's
+// variantKey ('item:<id>' or 'set:<id>'), matching the row's `[data-line-key]`
 // attribute (CartLineRow.astro) and what POST /api/reservation/availability
 // expects per line.
 type ReservationCartLineRef = CartEntry & { key: string };
 
-const toLineRefs = (entries: CartEntry[]): ReservationCartLineRef[] => entries.map((entry) => ({ ...entry, key: entryKey(entry) }));
+const toLineRefs = (entries: CartEntry[]): ReservationCartLineRef[] => entries.map((entry) => ({ ...entry, key: variantKey(entry) }));
 
 export function initReservationForm(cartView: HTMLElement, maxRentalDays: number): void {
 	// Replaced whenever the CartView re-renders (after "Update cart", or

@@ -10,9 +10,10 @@
 // autoincrement PK only advances on a committed INSERT, so there's no safe
 // way to preview the exact id in advance.
 import { compactLabelClasses, inputClasses } from '../../lib/form-styles';
+import type { VariantKind } from '../../lib/variants';
 
 interface Props {
-	noun: 'item' | 'set';
+	noun: VariantKind;
 }
 
 const { noun } = Astro.props;

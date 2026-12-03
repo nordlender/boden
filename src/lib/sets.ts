@@ -5,6 +5,7 @@
 // availability, shop.ts's catalogue) needs the same thing: a set's
 // composition, expanded/merged down to real item quantities.
 import { and, eq, inArray } from 'drizzle-orm';
+import type { VariantEntry } from './variants';
 import { db } from '../db/client';
 import { sets } from '../db/schema';
 import { itemStockExtras } from './units';
@@ -100,8 +101,6 @@ export async function getValidSetIds(setIds: number[]): Promise<Set<number>> {
 	);
 }
 
-export type ResolvableEntry = { itemId: number; quantity: number } | { setId: number; quantity: number };
-
 // Shared by src/lib/cart.ts (computing a cart's total demand per item, e.g.
 // for the reservation-availability check) and src/lib/orders.ts (what
 // actually gets inserted as orderItems at checkout — see schema.ts's note
@@ -113,7 +112,7 @@ export type ResolvableEntry = { itemId: number; quantity: number } | { setId: nu
 // set) correctly counted once against real stock, rather than checked twice
 // against the same stock independently.
 export async function resolveEntriesToItemQuantities(
-	entries: ResolvableEntry[],
+	entries: VariantEntry[],
 ): Promise<{ itemId: number; quantity: number }[]> {
 	const setIds = entries.filter((entry): entry is { setId: number; quantity: number } => 'setId' in entry).map((entry) => entry.setId);
 	const childrenBySet = await getSetChildrenBulk(setIds);

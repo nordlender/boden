@@ -7,6 +7,7 @@
 // attributeKeys, join items -> attributeValues -> attribute), but is scoped
 // to what a shopper should see rather than the admin wizard's full set.
 import { db } from '../db/client';
+import type { VariantKind } from './variants';
 import { getOccupiedToday } from './availability';
 import { itemStockExtras } from './units';
 import { computeSetAvailability, getSetChildrenDetailedBulk, getSetComponentDisplayBulk, type SetChildDetail, type SetComponentDisplay } from './sets';
@@ -369,7 +370,7 @@ export async function getShopProductBySlug(slug: string): Promise<ShopProduct | 
 // it has no items (a product's variants are never a mix — see
 // VariantPicker.astro). The single source of this rule for both the page's
 // initial selection (pickInitialVariant) and the picker's buttons.
-export function productVariantKind(product: Pick<ShopProduct, 'items'>): 'item' | 'set' {
+export function productVariantKind(product: Pick<ShopProduct, 'items'>): VariantKind {
 	return product.items.length > 0 ? 'item' : 'set';
 }
 
@@ -381,7 +382,7 @@ export function productVariantKind(product: Pick<ShopProduct, 'items'>): 'item' 
 // productVariantKind (or an unknown/archived id) falls back to the first
 // variant. `?set=` wins if both are given. Null when there are none.
 export interface InitialVariant {
-	kind: 'item' | 'set';
+	kind: VariantKind;
 	id: number;
 	imageUrl: string | null;
 }

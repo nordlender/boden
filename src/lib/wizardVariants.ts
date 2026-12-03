@@ -6,8 +6,8 @@
 import { db, type Tx } from '../db/client';
 import { items, sets } from '../db/schema';
 import { and, eq, inArray } from 'drizzle-orm';
+import type { VariantKind } from './variants';
 
-export type VariantKind = 'item' | 'set';
 
 const tables = { item: items, set: sets } as const;
 const otherKind = { item: 'set', set: 'item' } as const;

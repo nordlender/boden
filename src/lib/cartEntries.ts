@@ -1,15 +1,11 @@
 // The cart's plain-data shapes and their validation. No db or Astro imports,
 // so the browser (src/components/cart/cartView.ts) can use the same parsing
 // and comparison as the server (src/lib/cart.ts, the order routes).
+import { variantKey, type VariantEntry } from './variants';
 
-// A cart line either points at one item or at one set — see docs/schema.md
-// (or src/db/schema.ts's `sets` comment) for why a set is a second, bundled
-// alternative to an item rather than a variant of it.
-export type CartEntry = { itemId: number; quantity: number } | { setId: number; quantity: number };
-
-// A cart line's identity: CartEntry minus `quantity`. A CartEntry satisfies
-// it too (structural typing), so callers can pass either.
-export type EntryRef = { itemId: number } | { setId: number };
+// A cart line: one item or one set, and how many (see variants.ts). Its
+// identity is the VariantRef part, keyed by variantKey.
+export type CartEntry = VariantEntry;
 
 // What a cart page shows and later submits: which cart (its id, see
 // src/lib/cart.ts's Cart) and the lines on screen. The next step compares
@@ -19,11 +15,6 @@ export type EntryRef = { itemId: number } | { setId: number };
 export interface CartSnapshot {
 	cartId: string | null;
 	entries: CartEntry[];
-}
-
-// 'item:<id>' / 'set:<id>' — keeps an item and a set sharing a numeric id apart.
-export function entryKey(ref: EntryRef): string {
-	return 'itemId' in ref ? `item:${ref.itemId}` : `set:${ref.setId}`;
 }
 
 // Cart ids are crypto.randomUUID() values (src/lib/cart.ts's newCartId).
@@ -50,7 +41,7 @@ export function toCartEntries(value: unknown): CartEntry[] | null {
 	for (const e of value) {
 		const entry = toCartEntry(e);
 		if (entry === null) return null;
-		const key = entryKey(entry);
+		const key = variantKey(entry);
 		if (seen.has(key)) return null;
 		seen.add(key);
 		entries.push(entry);
@@ -85,8 +76,8 @@ export function parseCartEntries(raw: string): CartEntry[] | null {
 // detail, not a change to what would be ordered.
 export function sameEntries(a: CartEntry[], b: CartEntry[]): boolean {
 	if (a.length !== b.length) return false;
-	const quantities = new Map(a.map((entry) => [entryKey(entry), entry.quantity]));
-	return b.every((entry) => quantities.get(entryKey(entry)) === entry.quantity);
+	const quantities = new Map(a.map((entry) => [variantKey(entry), entry.quantity]));
+	return b.every((entry) => quantities.get(variantKey(entry)) === entry.quantity);
 }
 
 // Same cart (id) with the same lines. A different id means the cart was

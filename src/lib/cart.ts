@@ -2,7 +2,8 @@ import type { AstroCookies } from 'astro';
 import { db } from '../db/client';
 import { sortAttributes } from './shop';
 import { getSetChildrenDetailedBulk } from './sets';
-import { entryKey, isCartId, toCartEntries, type CartEntry, type CartSnapshot, type EntryRef } from './cartEntries';
+import { isCartId, toCartEntries, type CartEntry, type CartSnapshot } from './cartEntries';
+import { variantKey, type VariantRef } from './variants';
 
 // The cart lives only in the `cart` cookie, as JSON `{ id, entries }` — no
 // database row exists until checkout (docs/rental-shop.md §5).
@@ -78,8 +79,8 @@ export function wipeCart(cookies: AstroCookies) {
 
 export function addToCart(cookies: AstroCookies, entry: CartEntry) {
 	const cart = getCart(cookies);
-	const key = entryKey(entry);
-	const existing = cart.entries.find((e) => entryKey(e) === key);
+	const key = variantKey(entry);
+	const existing = cart.entries.find((e) => variantKey(e) === key);
 	if (existing) {
 		existing.quantity += entry.quantity;
 	} else {
@@ -92,13 +93,13 @@ export function addToCart(cookies: AstroCookies, entry: CartEntry) {
 // is already there). A quantity <= 0 removes the line. One cookie write for
 // all updates, so a cart page's "Update cart" applies every changed field
 // at once.
-export function setCartQuantities(cookies: AstroCookies, updates: { ref: EntryRef; quantity: number }[]) {
+export function setCartQuantities(cookies: AstroCookies, updates: { ref: VariantRef; quantity: number }[]) {
 	const cart = getCart(cookies);
 	for (const { ref, quantity } of updates) {
-		const key = entryKey(ref);
-		const existing = cart.entries.find((e) => entryKey(e) === key);
+		const key = variantKey(ref);
+		const existing = cart.entries.find((e) => variantKey(e) === key);
 		if (quantity <= 0) {
-			cart.entries = cart.entries.filter((e) => entryKey(e) !== key);
+			cart.entries = cart.entries.filter((e) => variantKey(e) !== key);
 		} else if (existing) {
 			existing.quantity = quantity;
 		} else {
@@ -157,7 +158,7 @@ export function lineToEntry(line: CartLine): CartEntry {
 }
 
 export function lineKey(line: CartLine): string {
-	return entryKey(lineToEntry(line));
+	return variantKey(lineToEntry(line));
 }
 
 async function buildItemLines(entries: { itemId: number; quantity: number }[]): Promise<CartItemLine[]> {
@@ -241,7 +242,7 @@ export async function getCartLines(entries: CartEntry[]): Promise<CartLine[]> {
 	const [itemLines, setLines] = await Promise.all([buildItemLines(itemEntries), buildSetLines(setEntries)]);
 
 	const linesByKey = new Map<string, CartLine>([...itemLines, ...setLines].map((line) => [lineKey(line), line]));
-	return entries.map((entry) => linesByKey.get(entryKey(entry))).filter((line): line is CartLine => line !== undefined);
+	return entries.map((entry) => linesByKey.get(variantKey(entry))).filter((line): line is CartLine => line !== undefined);
 }
 
 // The cart as a cart page shows it: its lines, plus the snapshot (id and

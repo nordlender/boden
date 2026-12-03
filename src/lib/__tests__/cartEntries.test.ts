@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { entryKey, isCartId, parseCartEntries, sameEntries, sameSnapshot, toCartEntries } from '../cartEntries';
+import { isCartId, parseCartEntries, sameEntries, sameSnapshot, toCartEntries } from '../cartEntries';
 
 const ID = '0b6f8c1e-2f5a-4c3d-9e8b-7a6f5e4d3c2b';
 
@@ -47,13 +47,6 @@ describe('parseCartEntries', () => {
     expect(toCartEntries([{ itemId: 1, quantity: 1 }])).toEqual([{ itemId: 1, quantity: 1 }]);
     expect(toCartEntries([{ itemId: 1, quantity: 0 }])).toBeNull();
     expect(toCartEntries(undefined)).toBeNull();
-  });
-});
-
-describe('entryKey', () => {
-  it('keeps an item and a set sharing an id apart', () => {
-    expect(entryKey({ itemId: 1 })).toBe('item:1');
-    expect(entryKey({ setId: 1 })).toBe('set:1');
   });
 });
 

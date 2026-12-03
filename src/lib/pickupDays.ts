@@ -109,11 +109,12 @@ export async function listUpcomingPickupDays(fromDate: string): Promise<PickupDa
 		.orderBy(asc(pickupDays.date), asc(pickupDays.startTime));
 }
 
-// The hubs' Pickup days tile line: the next window that hasn't ended yet
-// (today's windows that already closed don't count), from
-// listUpcomingPickupDays(now.date). Shared by /admin and /moderator.
+// The hubs' Pickup days tile line: the next window that hasn't ended yet,
+// from days sorted by date and start time (listUpcomingPickupDays). Past
+// days and today's windows that already closed don't count, so the input
+// may hold earlier dates. Shared by /admin and /moderator.
 export function nextPickupLabel(days: Pick<PickupDayRow, 'date' | 'startTime' | 'endTime'>[], now: { date: string; time: string }): string {
-	const next = days.find((day) => day.date > now.date || day.endTime > now.time);
+	const next = days.find((day) => day.date > now.date || (day.date === now.date && day.endTime > now.time));
 	if (!next) return 'None coming up';
 	const weekday = new Date(`${next.date}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' });
 	const when = next.date === now.date ? 'today' : `${weekday} ${formatDateShort(next.date)}`;

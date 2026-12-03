@@ -36,6 +36,11 @@ describe('nextPickupLabel', () => {
 		expect(nextPickupLabel(days, { date: '2026-12-03', time: '18:00' })).toBe('Next: Mon 07/12, 18:00–20:00');
 	});
 
+	it('skips earlier days even when their window ends later in the day', () => {
+		const withPast = [{ date: '2026-12-01', startTime: '18:00', endTime: '20:00' }, ...days];
+		expect(nextPickupLabel(withPast, { date: '2026-12-03', time: '12:00' })).toBe('Next: today, 16:00–18:00');
+	});
+
 	it('says so when nothing is coming up', () => {
 		expect(nextPickupLabel([], { date: '2026-12-03', time: '12:00' })).toBe('None coming up');
 	});

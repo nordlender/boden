@@ -63,15 +63,17 @@ export type WarningAudience = 'admin' | 'moderator';
 type OrderRef = { id: number; orderCode: string };
 
 // Where an order rule's warning gets fixed. Moderators land on the step
-// that fixes it: review a request, hand out a missed pick-up, take back an
-// overdue or short rental. Admins always get the order detail.
+// that fixes it: review a request, take back an overdue rental, or the
+// order page (/moderator/retrieve/[id]) for a missed pick-up or a rental
+// handed out short, which isn't due back yet. Admins always get the order
+// detail.
 function orderHref(rule: string, order: OrderRef, audience: WarningAudience): string {
 	if (audience === 'admin') return `/admin/orders/${order.orderCode}`;
 	switch (rule) {
 		case 'pickup-missed':
+		case 'handed-out-short':
 			return `/moderator/retrieve/${order.id}`;
 		case 'return-overdue':
-		case 'handed-out-short':
 			return `/moderator/return/${order.id}`;
 		default:
 			return `/moderator/review/${order.orderCode}`;

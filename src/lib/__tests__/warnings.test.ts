@@ -91,7 +91,7 @@ describe('listWarnings', () => {
 			['return-overdue:order:1', '/moderator/return/1'],
 			['pickup-missed:order:3', '/moderator/retrieve/3'],
 			['request-unreviewed:order:4', '/moderator/review/TODAY'],
-			['handed-out-short:order:2', '/moderator/return/2'],
+			['handed-out-short:order:2', '/moderator/retrieve/2'],
 			['member-status:order:4', '/moderator/review/TODAY'],
 		]);
 	});

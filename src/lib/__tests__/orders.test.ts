@@ -545,7 +545,8 @@ describe('getMemberOrderRows', () => {
 
 		const rows = await getMemberOrderRows('member-1');
 		const row = rows.find((r) => r.orderCode === result.orderCode);
-		expect(row).toMatchObject({ items: [{ itemName: 'Item B', requestedQuantity: 1 }] });
+		// Product title, not the internal items.name ('Item B').
+		expect(row).toMatchObject({ items: [{ itemName: 'Test Rope', requestedQuantity: 1 }] });
 		expect(row).not.toHaveProperty('customerName');
 		expect(rows.map((r) => r.orderCode)).not.toContain('AAAAAA');
 	});

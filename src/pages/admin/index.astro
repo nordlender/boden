@@ -27,8 +27,8 @@ import { listMessages } from '../../lib/messages';
 import { getRentalActivity } from '../../lib/rentalActivity';
 import { listWarnings } from '../../lib/warnings';
 import { getCatalogueCounts } from '../../lib/catalogue';
-import { listUpcomingPickupDays } from '../../lib/pickupDays';
-import { formatDateShort, nowInOslo } from '../../lib/dates';
+import { listUpcomingPickupDays, nextPickupLabel } from '../../lib/pickupDays';
+import { nowInOslo } from '../../lib/dates';
 import { countOrdersWithStatus } from '../../lib/orders';
 
 const redirectTo = Astro.url.pathname;
@@ -49,12 +49,7 @@ const outNow = countOrdersWithStatus('active');
 // The tiles' live line: what's waiting behind each one.
 const ordersMeta = `${toReview} to review · ${outNow} out now`;
 const catalogueMeta = `${catalogue.items} items · ${catalogue.units} units`;
-// Today's windows that already ended don't count as "next".
-const nextPickup = upcomingPickups.find((day) => day.date > now.date || day.endTime > now.time);
-const weekday = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' });
-const pickupMeta = nextPickup
-	? `Next: ${nextPickup.date === now.date ? 'today' : `${weekday(nextPickup.date)} ${formatDateShort(nextPickup.date)}`}, ${nextPickup.startTime}–${nextPickup.endTime}`
-	: 'None coming up';
+const pickupMeta = nextPickupLabel(upcomingPickups, now);
 ---
 
 <AdminLayout title="Admin">

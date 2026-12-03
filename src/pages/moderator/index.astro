@@ -1,13 +1,23 @@
 ---
 // Moderator hub — landing page for the /moderator/* section. Gated by
-// src/middleware/prefixes.ts (ROUTE_RULES via /moderator). The message
-// board is the same shared MessageTable the admin hub renders (see issue
-// #151) — moderators can now post their own messages here too, and delete
-// only the ones they authored (see issue #225); admin-authored messages,
-// and pinning, stay admin-only, enforced again server-side in
-// src/pages/api/messages/{add,delete,pin,unpin}.ts. The requests list
-// reuses the same query/shape as requests.astro via getPendingRequestRows
-// so the two never drift apart.
+// src/middleware/prefixes.ts (ROUTE_RULES via /moderator). Same desk as the
+// admin hub (src/pages/admin/index.astro): the way out first, then what is
+// wrong, then the queue and the board.
+//
+// - Tiles: Retrieve / Return / Pickup days, each with a live line of what's
+//   waiting behind it (getModeratorTileCounts, nextPickupLabel).
+// - Needs attention: the order warnings a moderator can act on
+//   (listWarnings(…, 'moderator'), linked into the moderator flow). Unit,
+//   item and product warnings stay admin-only; see issue #445.
+// - Upcoming requests: a preview of the review queue, same query/shape as
+//   requests.astro via getPendingRequestRows so the two never drift apart.
+// - Messages: the shared MessageTable (see issue #151). Moderators post here
+//   and delete only their own messages (issue #225); pinning and deleting
+//   admin messages stay admin-only, enforced again server-side in
+//   src/pages/api/messages/{add,delete,pin,unpin}.ts.
+//
+// Desktop puts warnings and requests (3/5) beside the board (2/5); phones
+// stack tiles, warnings, requests, messages.
 import ModeratorLayout from '../../layouts/ModeratorLayout.astro';
 import Page from '../../components/ui/Page.astro';
 import Callout from '../../components/ui/Callout.astro';
@@ -15,37 +25,39 @@ import { actionRowClasses, emptyStateFramedClasses, sectionTitleClasses } from '
 import { formClasses, textareaClasses } from '../../lib/form-styles';
 import MessageTable from '../../components/messages/MessageTable.astro';
 import ActionButton from '../../components/moderator/ActionButton.astro';
+import WarningPanel from '../../components/admin/WarningPanel.astro';
 import OrdersTableRow from '../../components/orders/OrdersTableRow.astro';
 import Modal from '../../components/ui/Modal.astro';
 import Button from '../../components/ui/Button.astro';
 import TextMorphButton from '../../components/ui/TextMorphButton.astro';
-import { getPendingRequestRows } from '../../lib/orders';
+import { getModeratorTileCounts, getPendingRequestRows } from '../../lib/orders';
 import { listMessages } from '../../lib/messages';
+import { listWarnings } from '../../lib/warnings';
+import { listUpcomingPickupDays, nextPickupLabel } from '../../lib/pickupDays';
+import { nowInOslo } from '../../lib/dates';
 
-// This is a preview, not the full queue (see the "See all" link to
-// /moderator/requests below) — capped and compact-only (no item contents),
-// so it doesn't grow the hub page unbounded. Rendered directly via
-// OrdersTableRow rather than the OrdersTable wrapper, since that wrapper
-// also builds a hidden detailed-layout copy (with item contents) for its
-// layout toggle, which we don't want here at all, not even off-screen.
-const MAX_PREVIEW_REQUESTS = 8;
-const pendingRequests = await getPendingRequestRows();
+// A preview, not the full queue (see the "See all" link to
+// /moderator/requests below): capped and compact-only (no item contents).
+// Rendered directly via OrdersTableRow rather than the OrdersTable wrapper,
+// since that wrapper also builds a hidden detailed-layout copy for its
+// layout toggle, which we don't want here at all.
+const MAX_PREVIEW_REQUESTS = 5;
+const now = nowInOslo();
+const [pendingRequests, messages, warnings, upcomingPickups] = await Promise.all([
+	getPendingRequestRows(),
+	listMessages(),
+	listWarnings(now.date, 'moderator'),
+	listUpcomingPickupDays(now.date),
+]);
 const previewRequests = pendingRequests.slice(0, MAX_PREVIEW_REQUESTS);
-const messages = await listMessages();
+const hiddenRequests = pendingRequests.length - previewRequests.length;
 
-// The requests preview sits between the message board and the action tiles,
-// so the board's scroll cap (MessageTable `scrollable`) has to leave room for
-// it: gap to the block, its header row (2rem), gap under it, then the list.
-// Row heights are the compact OrdersTableRow card (4.5rem in one line from
-// `sm`, 8.5rem in the stacked mobile layout) plus 0.75rem between rows; the
-// empty state is one framed message (~7.5rem). With a full preview the board
-// just sits at its 10rem floor and the page scrolls.
-const requestsBlockReserve = (rowRem: number, emptyRem: number) => {
-	const n = previewRequests.length;
-	const listRem = n === 0 ? emptyRem : n * rowRem + (n - 1) * 0.75;
-	return `calc(var(--ui-space-region) + var(--ui-space-stack) + ${2 + listRem}rem)`;
-};
-const extraReserve = { base: requestsBlockReserve(8.5, 7.5), sm: requestsBlockReserve(4.5, 7.5) };
+// The tiles' live line: what's waiting behind each one.
+const tiles = getModeratorTileCounts(now.date);
+const retrieveMeta = tiles.pickupToday === 0 ? 'No pick-ups today' : `${tiles.pickupToday} to hand out today`;
+const returnMeta = `${tiles.outNow} out now${tiles.overdue > 0 ? ` · ${tiles.overdue} overdue` : ''}`;
+const pickupMeta = nextPickupLabel(upcomingPickups, now);
+
 const redirectTo = Astro.url.pathname;
 const error = Astro.url.searchParams.get('error');
 const modalId = 'add-message-modal';
@@ -60,61 +72,77 @@ const modalId = 'add-message-modal';
 				</Callout>
 			)
 		}
-		<MessageTable messages={messages} currentUserId={Astro.locals.user?.id ?? null} redirectTo={redirectTo} scrollable extraReserve={extraReserve}>
-			<TextMorphButton
-				slot="actions"
-				action="message"
-				variant="primary"
-				data-modal-open
-				data-modal-target={modalId}
-			/>
-		</MessageTable>
-
-		<div class="flex flex-col gap-stack">
-			<div class="flex items-center justify-between gap-stack">
-				<h2 class={sectionTitleClasses}>Upcoming requests</h2>
-				<TextMorphButton action="next" href="/moderator/requests" variant="secondary" size="sm">See all</TextMorphButton>
-			</div>
-
-			{
-				previewRequests.length === 0 ? (
-					<p class={emptyStateFramedClasses}>No orders are waiting for review.</p>
-				) : (
-					<div class="flex flex-col gap-3">
-						{previewRequests.map((order) => (
-							<OrdersTableRow
-								orderCode={order.orderCode}
-								status={order.status}
-								fromDate={order.fromDate}
-								toDate={order.toDate}
-								customerName={order.customerName}
-								viewHref={`/moderator/review/${order.orderCode}`}
-							/>
-						))}
-					</div>
-				)
-			}
-		</div>
-
-		<div class="flex flex-col gap-stack sm:flex-row">
+		<nav aria-label="Moderator tasks" class="grid gap-stack sm:grid-cols-3">
 			<ActionButton
 				href="/moderator/retrieve"
 				iconKey="retrieve"
 				label="Retrieve"
 				description="Look up an order and hand out gear."
+				meta={retrieveMeta}
 			/>
 			<ActionButton
 				href="/moderator/retrieve"
 				iconKey="return"
 				label="Return"
 				description="Look up an order and take gear back."
+				meta={returnMeta}
 			/>
 			<ActionButton
 				href="/moderator/pickup-days"
 				iconKey="pickupDays"
 				label="Pickup days"
 				description="Register your availability for pickup."
+				meta={pickupMeta}
 			/>
+		</nav>
+
+		<div class="grid items-start gap-region lg:grid-cols-5">
+			<div class="flex min-w-0 flex-col gap-region lg:col-span-3">
+				<WarningPanel warnings={warnings} />
+
+				<section class="flex flex-col gap-stack" aria-labelledby="upcoming-requests-title">
+					<div class="flex items-center justify-between gap-stack">
+						<h2 id="upcoming-requests-title" class={sectionTitleClasses}>
+							Upcoming requests
+							{pendingRequests.length > 0 && <span class="font-normal tabular-nums text-text-muted"> ({pendingRequests.length})</span>}
+						</h2>
+						<TextMorphButton action="next" href="/moderator/requests" variant="secondary" size="sm">
+							{hiddenRequests > 0 ? `See all ${pendingRequests.length}` : 'See all'}
+						</TextMorphButton>
+					</div>
+
+					{
+						previewRequests.length === 0 ? (
+							<p class={emptyStateFramedClasses}>No orders are waiting for review.</p>
+						) : (
+							<div class="flex flex-col gap-3">
+								{previewRequests.map((order) => (
+									<OrdersTableRow
+										orderCode={order.orderCode}
+										status={order.status}
+										fromDate={order.fromDate}
+										toDate={order.toDate}
+										customerName={order.customerName}
+										viewHref={`/moderator/review/${order.orderCode}`}
+									/>
+								))}
+							</div>
+						)
+					}
+				</section>
+			</div>
+
+			<div class="min-w-0 lg:col-span-2">
+				<MessageTable messages={messages} currentUserId={Astro.locals.user?.id ?? null} redirectTo={redirectTo} scrollable>
+					<TextMorphButton
+						slot="actions"
+						action="message"
+						variant="primary"
+						data-modal-open
+						data-modal-target={modalId}
+					/>
+				</MessageTable>
+			</div>
 		</div>
 	</Page>
 

@@ -49,13 +49,40 @@ export interface Warning {
 	area: WarningArea;
 	title: string;
 	detail: string;
-	/** Where the admin fixes it. */
+	/** Where the reader fixes it — admin or moderator pages, per `WarningAudience`. */
 	href: string;
+}
+
+/**
+ * Who the list is for. Admins get every rule, linked to /admin pages.
+ * Moderators get only the order rules (pick-up, return and review problems
+ * are theirs to act on), linked to the /moderator flow; see issue #445.
+ */
+export type WarningAudience = 'admin' | 'moderator';
+
+type OrderRef = { id: number; orderCode: string };
+
+// Where an order rule's warning gets fixed. Moderators land on the step
+// that fixes it: review a request, take back an overdue rental, or the
+// order page (/moderator/retrieve/[id]) for a missed pick-up or a rental
+// handed out short, which isn't due back yet. Admins always get the order
+// detail.
+function orderHref(rule: string, order: OrderRef, audience: WarningAudience): string {
+	if (audience === 'admin') return `/admin/orders/${order.orderCode}`;
+	switch (rule) {
+		case 'pickup-missed':
+		case 'handed-out-short':
+			return `/moderator/retrieve/${order.id}`;
+		case 'return-overdue':
+			return `/moderator/return/${order.id}`;
+		default:
+			return `/moderator/review/${order.orderCode}`;
+	}
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-async function orderWarnings(today: string): Promise<Warning[]> {
+async function orderWarnings(today: string, audience: WarningAudience): Promise<Warning[]> {
 	const rows = await db.query.orders.findMany({
 		where: inArray(orders.status, ['requested', 'scheduled', 'active']),
 		// Earliest pick-up first, so within a severity the longest-standing
@@ -80,8 +107,7 @@ async function orderWarnings(today: string): Promise<Warning[]> {
 	const warnings: Warning[] = [];
 	for (const order of rows) {
 		const who = order.user?.name || order.contactName || 'Unknown member';
-		const href = `/admin/orders/${order.orderCode}`;
-		const base = (rule: string) => ({ id: `${rule}:order:${order.id}`, rule, area: 'orders' as const, href });
+		const base = (rule: string) => ({ id: `${rule}:order:${order.id}`, rule, area: 'orders' as const, href: orderHref(rule, order, audience) });
 
 		if (order.status === 'active' && order.toDate < today) {
 			warnings.push({
@@ -249,8 +275,9 @@ export function countBySeverity(warnings: Warning[]): Record<WarningSeverity, nu
 	return counts;
 }
 
-export async function listWarnings(today: string = todayIsoInOslo()): Promise<Warning[]> {
-	const groups = await Promise.all([orderWarnings(today), unitWarnings(), itemWarnings(), productWarnings()]);
+export async function listWarnings(today: string = todayIsoInOslo(), audience: WarningAudience = 'admin'): Promise<Warning[]> {
+	if (audience === 'moderator') return sortWarnings(await orderWarnings(today, 'moderator'));
+	const groups = await Promise.all([orderWarnings(today, 'admin'), unitWarnings(), itemWarnings(), productWarnings()]);
 	return sortWarnings(groups.flat());
 }
 

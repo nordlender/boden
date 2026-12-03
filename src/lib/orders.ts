@@ -1,6 +1,6 @@
 import { db, type Tx } from '../db/client';
 import { items, orders, orderItems } from '../db/schema';
-import { and, count, eq, inArray } from 'drizzle-orm';
+import { and, count, eq, inArray, sql } from 'drizzle-orm';
 import type { CartEntry } from './cart';
 import type { Role } from './auth';
 import { getValidSetIds, resolveEntriesToItemQuantities } from './sets';
@@ -278,6 +278,22 @@ export async function getAllOrderRows(status: OrderStatus | null = null): Promis
 // How many orders currently have `status` — the admin hub's Orders tile.
 export function countOrdersWithStatus(status: OrderStatus): number {
 	return db.select({ n: count() }).from(orders).where(eq(orders.status, status)).get()?.n ?? 0;
+}
+
+// The moderator hub's tile lines (src/pages/moderator/index.astro):
+// accepted orders picked up today, orders out with members, and how many of
+// those are past their return date. `today` is the Oslo date.
+export function getModeratorTileCounts(today: string): { pickupToday: number; outNow: number; overdue: number } {
+	const row = db
+		.select({
+			pickupToday: sql<number>`coalesce(sum(${orders.status} = 'scheduled' and ${orders.fromDate} = ${today}), 0)`,
+			outNow: sql<number>`coalesce(sum(${orders.status} = 'active'), 0)`,
+			overdue: sql<number>`coalesce(sum(${orders.status} = 'active' and ${orders.toDate} < ${today}), 0)`,
+		})
+		.from(orders)
+		.where(inArray(orders.status, ['scheduled', 'active']))
+		.get();
+	return { pickupToday: row?.pickupToday ?? 0, outNow: row?.outNow ?? 0, overdue: row?.overdue ?? 0 };
 }
 
 // Shared by src/pages/moderator/requests.astro (the full queue) and

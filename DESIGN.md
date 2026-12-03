@@ -199,6 +199,22 @@ components:
     backgroundColor: "{colors.graphite-surface}"
     rounded: "{rounded.xl}"
     padding: "12px 16px"
+  filter-chip:
+    backgroundColor: "transparent"
+    textColor: "{colors.frost-text-muted}"
+    rounded: "{rounded.full}"
+    padding: "0 16px"
+    height: "32px"
+  filter-chip-current:
+    backgroundColor: "{colors.graphite-surface}"
+    textColor: "{colors.frost-text}"
+  product-list-row:
+    backgroundColor: "transparent"
+    textColor: "{colors.frost-text}"
+    rounded: "{rounded.lg}"
+    padding: "8px 10px"
+  product-list-row-hover:
+    backgroundColor: "{colors.graphite-ground-subtle}"
 ---
 
 # Design System: Boden
@@ -260,6 +276,8 @@ The direction contract named a mint accent; at the user's request the shipped sy
 
 **The Red Voice, Azure Hand Rule.** Org red is the club speaking: the one primary action, the current page, links. Azure is the user's hand on the interface: focus and selection, always, so nothing focused or selected can read as an error. A screen has at most one filled accent button; everything else is secondary, ghost or text.
 
+**The Missing Is Amber Rule.** In the admin, the warning hue marks only what a product listing is missing: the "To fix" card, the docked list's count badge, the digest's issue line, and blank or repeated cells in the Attributes matrix. A complete listing shows no amber at all, so amber on screen is always a to-do.
+
 **The No Red Beside Red Rule.** Wherever a primary action shares the screen with a `danger` or `danger-filled` button or with red availability states, wrap that content in `.accent-alt` so the accent turns azure. Red then means only "destructive" or "unavailable" on that screen. The navbar never goes inside the scope.
 
 ## Typography
@@ -292,7 +310,9 @@ Pages sit in `src/components/ui/Page.astro` with a responsive side gutter and th
 
 The shop wall stacks category rows a section apart. Each rail is a horizontally snap-scrolling grid that shows a fractional tile count so the next tile peeks: 2.35 tiles on phones, 3.35 from 40rem, 4.35 from 48rem, 5.35 from 64rem, with 12/16/20px gaps. On phones the rail bleeds under the gutter; from 48rem it bleeds to the viewport edge while its first tile stays aligned with the page content. "See all" turns the same rail into a wrapping grid of 2/3/4/5 columns. The category chip bar sticks under the navbar.
 
-The admin Catalogue (`/admin/items`, `/admin/products`, `/admin/sets`, `/admin/units`) is one wide page with four tabs: the page title and the Add menu, a tab row on a hairline, then the search box with filter chips beside it, then the tab's content a region apart. On the Items tab one surface card holds a header strip and product groups stacked edge to edge; extra cards appear only when they have content (the "Needs a product" card above it, nothing at all when empty). The bottom of the page keeps 64px of room so the floating selection bar never covers the last row.
+The admin Catalogue (`/admin/items`, `/admin/products`, `/admin/sets`, `/admin/units`) is one wide page with four tabs: the page title and the Add menu, a tab row on a hairline, then the search box with filter chips beside it, then the tab's content a region apart. On the Items tab one surface card holds a header strip and product groups stacked edge to edge; extra cards appear only when they have content (the "Needs a product" card above it, nothing at all when empty). The bottom of the page keeps 64px of room so the floating selection bar never covers the last row. The Products tab alone widens the shell to the full width (72rem, via the shell's optional `width`; the other tabs stay wide) so the Attributes matrix fits beside the list.
+
+The Products tab is master–detail: from 64rem (`lg`) a 20rem docked product list sits left of a flexible pane, a region apart; the list sticks a 24px inset from the top and scrolls on its own within the viewport. With no product open the pane is the Needs work digest. On a phone the list is the index page; opening a product hides it, and the pane leads with an "All products" back link. A product page stacks header, "To fix" card, contents (Attributes matrix or Sets card) and the Details form a region apart; in the header the title block keeps a 12rem minimum so the status badge and View in shop wrap below it on a phone rather than crushing the meta line.
 
 The product page is a two-column grid from 48rem: a sticky square photo plate on the left (full-bleed 4:3 on phones), the title, meta line, description, variant picker and availability on the right, with the quantity stepper and the large primary button closing the form behind a hairline.
 
@@ -305,6 +325,7 @@ Flat by default, layered by tone: ground, surface and plate are close graphite s
 - **Tile focus** (`box-shadow: 0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-focus-ring), 0 14px 28px -12px var(--ui-shadow)`): keyboard focus on a tile; a transparent 2px outline backs it up in forced-colours mode.
 - **Floating panel** (Tailwind `shadow-xl` tinted with `--ui-shadow`): dropdown menus, popovers, floating forms, and the admin Catalogue's selection bar.
 - **Sheet** (Tailwind `shadow-2xl` tinted with `--ui-shadow`): the cart sidebar.
+- **Sticky column edge** (`box-shadow: 8px 0 12px -8px var(--ui-shadow)`): the Attributes matrix's sticky Item column, only once the grid has scrolled under it; paired with a 40px right-edge fade from the surface colour while more columns lie off-screen. Both are state, not resting depth.
 
 ### Named Rules
 **The Lift Is Earned Rule.** Nothing on the page casts a shadow at rest. Depth is a response to focus, hover or floating, and it comes with motion.
@@ -328,7 +349,7 @@ Calm, compact and press-responsive.
 ### Chips
 - **Category chip:** pill, 36px tall, surface fill, strong-border outline, 600 weight, with its muted tabular count inside; hover fills ground-subtle. Lives in the sticky jump bar above the rows.
 - **Variant chip:** pill, 44px tall (touch target), interactive-border outline; selected (`aria-pressed`) fills org red with white on-accent text; out-of-stock variants use the strong border, disabled text and a strike-through.
-- **Filter chip** (admin): pill, 32px, 500 weight, selected colours set by the caller.
+- **Filter chip** (admin): pill, 32px, 0.75rem/500, a muted tabular count after the label. On the Products tab the current chip (`aria-current`) takes the surface fill, strong border and full text; the rest sit on a hairline in muted text and fill ground-subtle on hover. Chips render only when they would narrow the list (All · Needs work n · Hidden n).
 
 ### Badges
 Pill, 1px border, 0.75rem/600 text, tone fill from the status `-subtle`/`-border`/`-text` steps (neutral, success, info, warning, error). The "Set" marker on a tile is a ground-filled pill at 0.6875rem/700 in the plate's top-left corner.
@@ -364,6 +385,19 @@ The admin's catalogue reads the way the shop is organised: products as the spine
 - **Needs a product:** the same card with a warning-border outline and a warning-subtle header strip plus a warning badge count. It renders only when such items exist.
 - **Selection bar:** a surface panel with a strong-border hairline, 12px radius and the floating-panel shadow, pinned to the bottom of the window. It appears only while rows are checked, sliding up 12px and fading in over `--dur-quick` on `--ease-out-expo` (instant under reduced motion), and carries the selected count, Clear, the bulk-action dropdowns opening upward, and an outlined danger Delete. Checked rows take a 60% selected-subtle fill.
 
+- **Products workspace:** the docked list is one surface card (12px radius, 6px inner padding) of 8px-radius rows: a 40px plate thumbnail, the title in 600 weight, category and a tabular item/set count in muted 0.75rem (both truncate), and on the right a neutral "Hidden" badge and an amber warning badge with the listing's issue count. Rows fill ground-subtle on hover; the open product (`aria-current="page"`) takes a selected-subtle fill and a selected-border outline, the same azure as every other selection. The Needs work digest is a divided surface card of the same rows with the issues as a warning-text line and a chevron; when nothing needs work it is a success callout.
+- **Product page header:** a 72px plate thumbnail, the product title at 1.5rem/800 (-0.02em, balanced), then category › sub-category · item or set count · a unit-count link in muted text; on the right a status badge (success Published, neutral Hidden) and an outlined View in shop.
+- **To fix card:** a warning callout titled "N things to fix", each issue a bold link (warning-border underline, current colour on hover) that jumps to the section that fixes it, with a muted detail after a middot. With nothing missing it becomes a success callout ("Ready for the shop") or, for a hidden product, an info callout ("Ready to publish").
+
+### Signature: Attributes Matrix
+A product's whole attribute template as one editable grid inside a surface card: items down the side, keys across the top, every value a small field, so blank cells show at once and a column can be filled in one pass.
+- **Header and footer:** an Attributes section title with a muted hint on the right ("Members choose by **Size**", the key name in selected text); a ground-subtle footer with the New key field and outlined Add key on the left, and the unsaved-change count and a small primary Save values on the right, disabled until something changes. Save sends only changed cells.
+- **Item column:** sticky on the left on the surface colour (header row on ground-subtle), at least 10rem and taking the slack. A 32px thumbnail, then the item name without the product-title prefix (full name in the tooltip) in 500 weight, wrapping rather than truncating, over a one-line tabular `#id · in/total on shelf` with the stock figure as an accent-text link to the units.
+- **Value columns:** shrink-wrapped (`w-px`) and sized from their longest value, clamped between 5 and 24 characters plus one, so a narrow template fits the pane; values set in tabular figures. Column heads wrap instead of widening the column.
+- **Variant pick:** the key name itself is the toggle, a 600-weight button with a 16px radio-style mark (an empty circle, a dotted circle on the variant) and `aria-pressed`. The variant column is tinted selected-subtle top to bottom with its name and mark in selected text; other marks are muted and turn selected text on hover. One click sets or unsets it and saves on its own.
+- **Flags:** a blank cell, or a variant value another item repeats, takes the warning border with an amber "Blank" placeholder; repeats also carry `aria-invalid` and a described-by hint. The flags update live as the admin types.
+- **Overflow:** see the sticky column edge in Elevation & Depth.
+
 ### Order code header
 "Order" in muted 600 weight beside the code at Order Code size, then a status badge; below, pick-up and return dates in bold tabular `<time>` separated by a strong-border slash.
 
@@ -376,6 +410,8 @@ The admin's catalogue reads the way the shop is organised: products as the spine
 - **Do** use the shared motion tokens (`--ease-out-expo`, `--dur-move` 220ms, `--dur-quick` 160ms) on transform and opacity only, and disable them under `prefers-reduced-motion`.
 - **Do** set counts, dates, quantities and codes in tabular figures.
 - **Do** keep tile metadata visible under the plate; hover adds the lift, never the information.
+- **Do** mark what a listing is missing in the warning hue only, and keep a complete listing free of it (The Missing Is Amber Rule).
+- **Do** let the open row, the variant column and every other "this one" in the admin share the selected azure (selected-subtle fill, selected-border, selected text).
 - **Do** author both theme values together as one `light-dark()` pair in `global.css`, and check the dark theme first: it is the native one.
 
 ### Don't:

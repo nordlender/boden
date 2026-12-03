@@ -11,7 +11,8 @@
 
 // Max content width for ui/Page.astro. narrow: single forms/confirmations;
 // medium: reading-width flows (cart review, order detail); wide: admin and
-// moderator tools with tables; full: the shop grid.
+// moderator tools with tables; full: the shop grid and the
+// Catalogue's Products workspace (docked list + product pane).
 export type PageWidth = 'narrow' | 'medium' | 'wide' | 'full';
 
 export const pageWidthClasses: Record<PageWidth, string> = {

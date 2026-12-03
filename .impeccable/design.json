@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-30T18:19:27+00:00",
+  "generatedAt": "2026-12-03T12:00:00+00:00",
   "title": "Design System: Boden",
   "extensions": {
     "colorMeta": {
@@ -680,6 +680,11 @@
         "name": "shadow-tint",
         "value": "light-dark(rgb(12 15 20 / 0.28), rgb(0 0 0 / 0.6))",
         "purpose": "The only shadow colour; never derived from text."
+      },
+      {
+        "name": "sticky-column-edge",
+        "value": "8px 0 12px -8px var(--ui-shadow)",
+        "purpose": "Attributes matrix: the sticky Item column's edge, only once the grid has scrolled under it."
       }
     ],
     "motion": [
@@ -885,6 +890,22 @@
       "description": "Admin Catalogue: floating bulk-action bar that appears only while rows are checked.",
       "html": "<div class=\"ds-selbar\" role=\"region\" aria-label=\"Selected items\"><p class=\"ds-selbar-count\"><b>2</b> selected</p><button class=\"ds-selbar-clear\" type=\"button\">Clear</button><span class=\"ds-selbar-spacer\"></span><button class=\"ds-selbar-btn\" type=\"button\">Set product</button><button class=\"ds-selbar-btn\" type=\"button\">Image</button><button class=\"ds-selbar-btn\" type=\"button\">Attributes</button><button class=\"ds-selbar-danger\" type=\"button\" aria-label=\"Delete selected items\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3\"/></svg></button></div>",
       "css": ".ds-selbar { font-family: 'Schibsted Grotesk Variable', ui-sans-serif, system-ui, sans-serif; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 16px; border: 1px solid var(--ui-border-strong); border-radius: 12px; background: var(--ui-surface); box-shadow: 0 20px 25px -5px var(--ui-shadow), 0 8px 10px -6px var(--ui-shadow); animation: ds-selbar-in 160ms cubic-bezier(0.16, 1, 0.3, 1); } @keyframes ds-selbar-in { from { opacity: 0; transform: translateY(12px); } } @media (prefers-reduced-motion: reduce) { .ds-selbar { animation: none; } } .ds-selbar-count { margin: 0; font-size: 0.875rem; color: var(--ui-text); } .ds-selbar-count b { font-weight: 700; font-variant-numeric: tabular-nums; } .ds-selbar-clear { padding: 4px 8px; border: 0; border-radius: 6px; background: none; font: inherit; font-size: 0.875rem; color: var(--ui-text-muted); cursor: pointer; } .ds-selbar-clear:hover { background: var(--ui-bg-subtle); color: var(--ui-text); } .ds-selbar-spacer { flex: 1; } .ds-selbar-btn { min-height: 40px; padding: 0 20px; border: 1px solid var(--ui-border-strong); border-radius: 8px; background: transparent; font: inherit; font-size: 0.875rem; font-weight: 500; color: var(--ui-text); cursor: pointer; transition: background-color 150ms ease-out, border-color 150ms ease-out; } .ds-selbar-btn:hover { border-color: var(--ui-border-interactive); background: var(--ui-bg-subtle); } .ds-selbar-btn:focus-visible, .ds-selbar-danger:focus-visible { outline: 2px solid var(--ui-focus-ring); outline-offset: 2px; } .ds-selbar-danger { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--ui-error-border); border-radius: 8px; background: transparent; color: var(--ui-error-text); cursor: pointer; } .ds-selbar-danger:hover { background: var(--ui-error-subtle); }"
+    },
+    {
+      "name": "Product List",
+      "kind": "nav",
+      "refersTo": "product-list-row",
+      "description": "Admin Products tab: the docked 20rem list; the open product is marked in selection azure, incomplete listings carry an amber count.",
+      "html": "<ul class=\"ds-plist\"><li><a class=\"ds-prow\" href=\"#\"><span class=\"ds-pthumb\"></span><span class=\"ds-ptext\"><span class=\"ds-ptitle\">Climbing Harness</span><span class=\"ds-pmeta\">Harness · <span class=\"ds-num\">5 items</span></span></span><span class=\"ds-pbadge\">1</span></a></li><li><a class=\"ds-prow\" href=\"#\" aria-current=\"page\"><span class=\"ds-pthumb\"></span><span class=\"ds-ptext\"><span class=\"ds-ptitle\">Dragon Cam</span><span class=\"ds-pmeta\">Cams · <span class=\"ds-num\">6 items</span></span></span></a></li></ul>",
+      "css": ".ds-plist { font-family: 'Schibsted Grotesk Variable', ui-sans-serif, system-ui, sans-serif; list-style: none; margin: 0; width: 20rem; display: flex; flex-direction: column; gap: 2px; padding: 6px; border: 1px solid var(--ui-border); border-radius: 12px; background: var(--ui-surface); } .ds-prow { display: grid; grid-template-columns: 2.5rem minmax(0,1fr) auto; align-items: center; gap: 12px; padding: 8px 10px; border: 1px solid transparent; border-radius: 8px; text-decoration: none; } .ds-prow:hover { background: var(--ui-bg-subtle); } .ds-prow:focus-visible { outline: 2px solid var(--ui-focus-ring); outline-offset: -2px; } .ds-prow[aria-current=page] { background: var(--ui-selected-subtle); border-color: var(--ui-selected-border); } .ds-pthumb { width: 40px; height: 40px; border-radius: 8px; background: var(--ui-plate); } .ds-ptext { display: flex; flex-direction: column; min-width: 0; } .ds-ptitle { font-size: 0.875rem; font-weight: 600; color: var(--ui-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .ds-pmeta { font-size: 0.75rem; color: var(--ui-text-muted); } .ds-num { font-variant-numeric: tabular-nums; } .ds-pbadge { padding: 2px 8px; border: 1px solid var(--ui-warning-border); border-radius: 9999px; background: var(--ui-warning-subtle); color: var(--ui-warning-text); font-size: 0.75rem; font-weight: 600; font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "Attributes Matrix",
+      "kind": "custom",
+      "refersTo": "card",
+      "description": "Admin product page signature: items as rows, keys as columns; the key name picks the variant, whose column is tinted azure; blank and repeated cells take the warning border.",
+      "html": "<div class=\"ds-matrix\"><table><thead><tr><th class=\"ds-mitem ds-mhead\">Item</th><th class=\"ds-mvar\"><button class=\"ds-mkey\" aria-pressed=\"true\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><circle cx=\"12\" cy=\"12\" r=\"1\" fill=\"currentColor\"/></svg>Size</button></th><th><button class=\"ds-mkey\" aria-pressed=\"false\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"9\"/></svg>Colour</button></th></tr></thead><tbody><tr><th class=\"ds-mitem\"><span class=\"ds-mname\">#00</span><span class=\"ds-mstock\">#11 · <a href=\"#\">2/2 on shelf</a></span></th><td class=\"ds-mvar\"><input class=\"ds-mcell\" value=\"#00\" style=\"width:calc(6ch + 1.25rem + 2px)\"></td><td><input class=\"ds-mcell ds-mblank\" placeholder=\"Blank\" style=\"width:calc(7ch + 1.25rem + 2px)\"></td></tr></tbody></table></div>",
+      "css": ".ds-matrix { font-family: 'Schibsted Grotesk Variable', ui-sans-serif, system-ui, sans-serif; border: 1px solid var(--ui-border); border-radius: 12px; overflow-x: auto; background: var(--ui-surface); } .ds-matrix table { border-collapse: collapse; min-width: 100%; font-size: 0.875rem; } .ds-matrix thead tr { background: var(--ui-bg-subtle); border-bottom: 1px solid var(--ui-border); } .ds-matrix th, .ds-matrix td { padding: 10px 12px; text-align: left; vertical-align: bottom; } .ds-matrix td, .ds-matrix thead th:not(.ds-mitem) { width: 1px; } .ds-mitem { position: sticky; left: 0; min-width: 10rem; padding: 10px 20px; background: var(--ui-surface); font-weight: 400; } .ds-mhead { background: var(--ui-bg-subtle); font-size: 0.75rem; font-weight: 500; color: var(--ui-text-muted); } .ds-mvar { background: var(--ui-selected-subtle); } .ds-mkey { display: flex; align-items: flex-start; gap: 6px; padding: 4px 6px; margin: 0 -6px; border: 0; border-radius: 6px; background: none; font: inherit; font-weight: 600; color: var(--ui-text); cursor: pointer; transition: background-color 150ms ease-out; } .ds-mkey svg { color: var(--ui-text-muted); margin-top: 2px; flex-shrink: 0; } .ds-mkey:hover { background: var(--ui-surface); } .ds-mkey:hover svg, .ds-mkey[aria-pressed=true], .ds-mkey[aria-pressed=true] svg { color: var(--ui-selected-text); } .ds-mkey:focus-visible { outline: 2px solid var(--ui-focus-ring); outline-offset: 2px; } .ds-mname { display: block; font-weight: 500; color: var(--ui-text); } .ds-mstock { font-size: 0.75rem; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--ui-text-muted); } .ds-mstock a { color: var(--ui-accent-text); text-decoration: none; } .ds-mcell { height: 32px; padding: 0 10px; border: 1px solid var(--ui-border-interactive); border-radius: 8px; background: var(--ui-surface); color: var(--ui-text); font: inherit; font-variant-numeric: tabular-nums; } .ds-mcell:focus-visible { outline: none; border-color: var(--ui-focus-ring); box-shadow: 0 0 0 2px color-mix(in oklab, var(--ui-focus-ring) 25%, transparent); } .ds-mblank { border-color: var(--ui-warning-border); } .ds-mblank::placeholder { color: var(--ui-warning-text); }"
     }
   ],
   "narrative": {
@@ -906,6 +927,11 @@
       {
         "name": "The Red Voice, Azure Hand Rule",
         "body": "Org red is the club speaking: the one primary action, the current page, links. Azure is the user's hand on the interface: focus and selection, always, so nothing focused or selected can read as an error. A screen has at most one filled accent button; everything else is secondary, ghost or text.",
+        "section": "colors"
+      },
+      {
+        "name": "The Missing Is Amber Rule",
+        "body": "In the admin, the warning hue marks only what a product listing is missing: the \"To fix\" card, the docked list's count badge, the digest's issue line, and blank or repeated cells in the Attributes matrix. A complete listing shows no amber at all, so amber on screen is always a to-do.",
         "section": "colors"
       },
       {
@@ -936,6 +962,8 @@
       "**Do** use the shared motion tokens (`--ease-out-expo`, `--dur-move` 220ms, `--dur-quick` 160ms) on transform and opacity only, and disable them under `prefers-reduced-motion`.",
       "**Do** set counts, dates, quantities and codes in tabular figures.",
       "**Do** keep tile metadata visible under the plate; hover adds the lift, never the information.",
+      "**Do** mark what a listing is missing in the warning hue only, and keep a complete listing free of it (The Missing Is Amber Rule).",
+      "**Do** let the open row, the variant column and every other \"this one\" in the admin share the selected azure (selected-subtle fill, selected-border, selected text).",
       "**Do** author both theme values together as one `light-dark()` pair in `global.css`, and check the dark theme first: it is the native one."
     ],
     "donts": [

@@ -285,8 +285,16 @@ type OrderRowSource = Pick<OrderRow, 'orderCode' | 'status' | 'fromDate' | 'toDa
 };
 
 // `withCustomer: false` leaves customerName out — for the member's own list,
-// where it would only repeat their own name.
-export function toOrderRow(order: OrderRowSource, { withCustomer = true }: { withCustomer?: boolean } = {}): OrderRow {
+// where it would only repeat their own name. `itemLabel` names each line; it
+// defaults to the internal items.name, which only the admin/moderator lists
+// should use — the member's list passes memberItemLabel.
+export function toOrderRow<S extends OrderRowSource>(
+  order: S,
+  {
+    withCustomer = true,
+    itemLabel = (oi) => oi.item.name,
+  }: { withCustomer?: boolean; itemLabel?: (oi: S['orderItems'][number]) => string } = {},
+): OrderRow {
   return {
     orderCode: order.orderCode,
     status: order.status,
@@ -296,7 +304,7 @@ export function toOrderRow(order: OrderRowSource, { withCustomer = true }: { wit
     // back to the checkout-time contact name snapshot.
     ...(withCustomer && { customerName: order.user?.name || order.contactName }),
     items: order.orderItems.map((oi) => ({
-      itemName: oi.item.name,
+      itemName: itemLabel(oi),
       requestedQuantity: oi.requestedQuantity,
     })),
   };
@@ -304,7 +312,8 @@ export function toOrderRow(order: OrderRowSource, { withCustomer = true }: { wit
 
 // Member-facing line label: the product title plus the variant values, e.g.
 // "Edelrid Harness (Green / M)". items.name is an internal/admin-only label
-// (see src/db/schema.ts), so it must never reach the member's own list.
+// (see src/db/schema.ts); toOrderItemView falls back to it only for an item
+// with no product, where it's still more useful than a generic placeholder.
 function memberItemLabel(source: Parameters<typeof toOrderItemView>[0]): string {
   const { itemName, attributes } = toOrderItemView(source);
   return attributes.length ? `${itemName} (${formatAttributes(attributes)})` : itemName;
@@ -316,17 +325,24 @@ export async function getMemberOrderRows(userId: string): Promise<OrderRow[]> {
     orderBy: (t, { desc }) => [desc(t.createdAt)],
     with: {
       orderItems: {
-        with: { item: { with: { product: true, attributeValues: { with: { attribute: true } } } } },
+        columns: { requestedQuantity: true },
+        with: {
+          item: {
+            columns: { name: true, imageUrl: true },
+            with: {
+              // Only what memberItemLabel → toOrderItemView reads.
+              product: { columns: { slug: true, title: true, thumbnailImageUrl: true } },
+              attributeValues: {
+                columns: { value: true },
+                with: { attribute: { columns: { name: true, sortOrder: true } } },
+              },
+            },
+          },
+        },
       },
     },
   });
-  return memberOrders.map((order) => ({
-    ...toOrderRow(order, { withCustomer: false }),
-    items: order.orderItems.map((oi) => ({
-      itemName: memberItemLabel(oi),
-      requestedQuantity: oi.requestedQuantity,
-    })),
-  }));
+  return memberOrders.map((order) => toOrderRow(order, { withCustomer: false, itemLabel: memberItemLabel }));
 }
 
 export interface PendingRequestRow extends OrderRow {

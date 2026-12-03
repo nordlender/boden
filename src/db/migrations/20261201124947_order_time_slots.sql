@@ -33,7 +33,7 @@ CREATE TABLE `__new_orders` (
 	FOREIGN KEY (`pickup_day_id`) REFERENCES `pickup_days`(`id`) ON UPDATE no action ON DELETE no action,
 	FOREIGN KEY (`return_day_id`) REFERENCES `pickup_days`(`id`) ON UPDATE no action ON DELETE no action,
 	CONSTRAINT "order_date_range_valid" CHECK("__new_orders"."to_date" >= "__new_orders"."from_date"),
-	CONSTRAINT "orders_time_format" CHECK("__new_orders"."pickup_time" GLOB '[0-2][0-9]:[0-5][0-9]' AND "__new_orders"."return_time" GLOB '[0-2][0-9]:[0-5][0-9]'),
+	CONSTRAINT "orders_time_format" CHECK(("__new_orders"."pickup_time" GLOB '[01][0-9]:[0-5][0-9]' OR "__new_orders"."pickup_time" GLOB '2[0-3]:[0-5][0-9]') AND ("__new_orders"."return_time" GLOB '[01][0-9]:[0-5][0-9]' OR "__new_orders"."return_time" GLOB '2[0-3]:[0-5][0-9]')),
 	CONSTRAINT "orders_return_after_pickup" CHECK("__new_orders"."to_date" > "__new_orders"."from_date" OR "__new_orders"."return_time" > "__new_orders"."pickup_time")
 );
 --> statement-breakpoint

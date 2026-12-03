@@ -32,7 +32,11 @@ What's new here relative to that terminology note:
 ```ts
 import { sql } from 'drizzle-orm';
 import { relations } from 'drizzle-orm';
-import { sqliteTable, text, integer, index, uniqueIndex, check } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, index, uniqueIndex, check, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
+
+// An HH:MM time from 00:00 to 23:59, the same rule as isValidTimeString
+// (src/lib/timeSlots.ts). GLOB has no alternation, so the hours take two.
+const isHhMm = (column: AnySQLiteColumn) => sql`(${column} GLOB '[01][0-9]:[0-5][0-9]' OR ${column} GLOB '2[0-3]:[0-5][0-9]')`;
 
 // ---------------------------------------------------------------------------
 // Categories (unchanged from v1/v2)
@@ -427,7 +431,7 @@ export const orders = sqliteTable('orders', {
   index('orders_date_range_idx').on(table.fromDate, table.toDate),
   uniqueIndex('orders_cart_id_unique').on(table.cartId),
   check('order_date_range_valid', sql`${table.toDate} >= ${table.fromDate}`),
-  check('orders_time_format', sql`${table.pickupTime} GLOB '[0-2][0-9]:[0-5][0-9]' AND ${table.returnTime} GLOB '[0-2][0-9]:[0-5][0-9]'`),
+  check('orders_time_format', sql`${isHhMm(table.pickupTime)} AND ${isHhMm(table.returnTime)}`),
   // Same-day rental: the return slot comes after the pick-up slot.
   check('orders_return_after_pickup', sql`${table.toDate} > ${table.fromDate} OR ${table.returnTime} > ${table.pickupTime}`),
 ]);

@@ -734,7 +734,7 @@
         },
         "orders_time_format": {
           "name": "orders_time_format",
-          "value": "\"orders\".\"pickup_time\" GLOB '[0-2][0-9]:[0-5][0-9]' AND \"orders\".\"return_time\" GLOB '[0-2][0-9]:[0-5][0-9]'"
+          "value": "(\"orders\".\"pickup_time\" GLOB '[01][0-9]:[0-5][0-9]' OR \"orders\".\"pickup_time\" GLOB '2[0-3]:[0-5][0-9]') AND (\"orders\".\"return_time\" GLOB '[01][0-9]:[0-5][0-9]' OR \"orders\".\"return_time\" GLOB '2[0-3]:[0-5][0-9]')"
         },
         "orders_return_after_pickup": {
           "name": "orders_return_after_pickup",

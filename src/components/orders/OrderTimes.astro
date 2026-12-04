@@ -2,7 +2,7 @@
 // The member's pick-up and return time (and place) on their order — see
 // getOrderTimes in src/lib/pickupDays.ts for which legs show and where the
 // place comes from. Renders nothing when neither leg is ahead.
-import { formatDateDisplay } from '../../lib/dates';
+import TimeLegList from './TimeLegList.astro';
 import type { OrderTimeLeg } from '../../lib/pickupDays';
 
 interface Props {
@@ -22,17 +22,7 @@ const legs = [
 	legs.length > 0 && (
 		<div class="rounded-lg bg-bg-subtle p-card text-sm">
 			<p class="font-bold text-text">{status === 'requested' ? 'Requested times' : 'Pick-up & return times'}</p>
-			<dl class="mt-1.5 grid grid-cols-[auto_1fr] gap-x-stack gap-y-1 text-text">
-				{legs.map(({ label, leg }) => (
-					<>
-						<dt class="font-medium">{label}</dt>
-						<dd class="tabular">
-							{formatDateDisplay(leg.date, { weekday: true })} · {leg.time}
-							{leg.where && <span class="text-text-muted"> · {leg.where}</span>}
-						</dd>
-					</>
-				))}
-			</dl>
+			<TimeLegList class="mt-1.5" rows={legs.map(({ label, leg }) => ({ label, date: leg.date, time: leg.time, detail: leg.where }))} />
 			{status === 'requested' && <p class="mt-1.5 text-text-muted">A moderator will confirm your request.</p>}
 		</div>
 	)

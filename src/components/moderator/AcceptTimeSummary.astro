@@ -3,7 +3,7 @@
 // the pick-up window that offers it — the window accepting assigns (see
 // getAcceptReadiness / acceptOrder). A time no window offers any more is
 // flagged; the page's "Can't accept yet" callout says what to do.
-import { formatDateDisplay } from '../../lib/dates';
+import TimeLegList from '../orders/TimeLegList.astro';
 import { eyebrowClasses } from '../../lib/layout-styles';
 import type { AcceptTimeSide } from '../../lib/moderatorOrders';
 
@@ -16,27 +16,16 @@ const { sides } = Astro.props;
 
 <section class="flex flex-col gap-snug">
 	<h2 class={eyebrowClasses}>Member's times</h2>
-	<dl class="grid grid-cols-[auto_1fr] gap-x-stack gap-y-1 text-sm text-text">
-		{
-			sides.map((side) => (
-				<>
-					<dt class="font-medium">{side.kind === 'pickup' ? 'Pick-up' : 'Return'}</dt>
-					<dd>
-						<span class="tabular">
-							{formatDateDisplay(side.date, { weekday: true })} · {side.time}
-						</span>
-						{side.window ? (
-							<span class="text-text-muted">
-								{' '}
-								· window {side.window.startTime}–{side.window.endTime}
-								{side.window.where && ` · ${side.window.where}`}
-							</span>
-						) : (
-							<span class="text-warning-text"> · no window offers this time any more</span>
-						)}
-					</dd>
-				</>
-			))
-		}
-	</dl>
+	<TimeLegList
+		class="text-sm"
+		rows={sides.map((side) => ({
+			label: side.kind === 'pickup' ? 'Pick-up' : 'Return',
+			date: side.date,
+			time: side.time,
+			detail: side.window
+				? `window ${side.window.startTime}–${side.window.endTime}${side.window.where ? ` · ${side.window.where}` : ''}`
+				: 'no window offers this time any more',
+			warning: !side.window,
+		}))}
+	/>
 </section>

@@ -1,0 +1,39 @@
+---
+// Label · date · time rows for an order's pick-up and return times, with an
+// optional detail after them: the place (OrderTimes), or the window on the
+// review page (AcceptTimeSummary).
+import { formatDateDisplay } from '../../lib/dates';
+
+export interface TimeLegRow {
+	label: string;
+	date: string;
+	time: string;
+	// Shown muted after the time.
+	detail?: string | null;
+	// Show the detail in the warning colour instead.
+	warning?: boolean;
+}
+
+interface Props {
+	rows: TimeLegRow[];
+	class?: string;
+}
+
+const { rows, class: className } = Astro.props;
+---
+
+<dl class:list={['grid grid-cols-[auto_1fr] gap-x-stack gap-y-1 text-text', className]}>
+	{
+		rows.map((row) => (
+			<>
+				<dt class="font-medium">{row.label}</dt>
+				<dd>
+					<span class="tabular">
+						{formatDateDisplay(row.date, { weekday: true })} · {row.time}
+					</span>
+					{row.detail && <span class={row.warning ? 'text-warning-text' : 'text-text-muted'}> · {row.detail}</span>}
+				</dd>
+			</>
+		))
+	}
+</dl>

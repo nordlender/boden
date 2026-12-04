@@ -32,7 +32,7 @@ import Database from 'better-sqlite3';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseCsvRecords } from './lib/csv.mjs';
+import { parsePhotoList } from './lib/product-photos.mjs';
 import { colourKey, withColour } from './lib/item-names.mjs';
 import { formatErrors, insertUnits, parseUnitsCsv } from './lib/unit-import.mjs';
 
@@ -80,7 +80,7 @@ function sizedItems(prefix, sizes, { sizeLabel = (s) => `#${s}`, image } = {}) {
 // product-photos.csv lists one. Read from the list rather than the disk, so
 // the seed is the same whether or not `npm run photos:fetch` has run yet.
 const listedPhotos = new Set(
-  parseCsvRecords(readFileSync(path.join(scriptDir, 'seed-data', 'product-photos.csv'), 'utf8')).records.map((r) => r.file),
+  parsePhotoList(readFileSync(path.join(scriptDir, 'seed-data', 'product-photos.csv'), 'utf8')).photos.map((p) => p.file),
 );
 function colourPhoto(productSlug, colour) {
   const file = `${productSlug}-${colourKey(colour).replaceAll('_', '-')}`;

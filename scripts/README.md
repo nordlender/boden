@@ -115,8 +115,24 @@ node scripts/convert-gear-inventory.mjs dev/bodengear.csv scripts/seed-data/unit
 Downloads the example catalog's product photos into `public/product/`. They
 belong to their manufacturers and retailers, so they aren't committed (only
 the original Dragon Cam photos are): `seed-data/product-photos.csv` lists
-each file (`brand-model[-size|-colour]`) with the URL it comes from. Fetches
-whichever are missing (`--force`: all of them) and converts each to a square,
-white-padded webp of at most 1000 px. `dev-setup` runs it; a source that has
-moved fails only that photo. To add a photo, add its row to the CSV and run
-this.
+each file (`brand-model[-size|-colour]`) with the URL it comes from and the
+sha256 of the image there. Fetches whichever are missing (`--force`: all of
+them) and converts each to a square, white-padded webp of at most 1000 px.
+`dev-setup` runs it; a source that has moved or changed fails only that
+photo.
+
+It's guarded, since it downloads into the served `public/` dir:
+
+- Dev mode only: it refuses unless `DEV_MODE=true` (exported or in `.env`),
+  and always with `NODE_ENV=production` (`lib/dev-mode.mjs`).
+- The whole list is refused if any row is invalid (`lib/product-photos.mjs`):
+  a file name that isn't a lowercase slug, a source that isn't `https` on one
+  of `ALLOWED_HOSTS`, or a malformed hash. A test checks the committed list,
+  so a bad row fails CI.
+- Redirects are only followed to allowed hosts. Only an `image/*` response of
+  at most 15 MB whose sha256 matches the list is used, and it's always
+  re-encoded to webp.
+
+To add a photo: add its row with the sha256 of the source's bytes
+(`curl -s <url> | sha256sum`), and its host to `ALLOWED_HOSTS` if it's a new
+site, then run this.

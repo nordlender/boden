@@ -9,9 +9,10 @@ import BackLink from '../../../../components/ui/BackLink.astro';
 import BlindCountList from '../../../../components/moderator/BlindCountList.astro';
 import { getOrderDetail } from '../../../../lib/moderatorOrders';
 import { readCountLine } from '../../../../lib/blindCount';
+import { parseIdParam } from '../../../../lib/http';
 
-const idParam = Number(Astro.params.id);
-const order = Number.isInteger(idParam) ? await getOrderDetail(idParam) : null;
+const orderId = parseIdParam(Astro.params.id);
+const order = orderId === null ? null : await getOrderDetail(orderId);
 
 if (!order) {
 	return Astro.redirect('/moderator/retrieve');

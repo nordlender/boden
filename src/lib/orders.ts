@@ -8,6 +8,8 @@ import { isForeignKeyViolation, isUniqueConstraintViolation } from './db-errors'
 import { getReservationAvailability, isValidDateRange } from './reservation';
 import { MEMBER_CANCELLABLE_STATUS, MEMBER_DELETABLE_STATUS, type OrderStatus } from './orderStatus';
 import { generateOrderCode } from './orderCode';
+import { toOrderItemView } from './orderItemView';
+import { formatAttributes } from './attributes';
 
 const MAX_ORDER_CODE_ATTEMPTS = 5;
 
@@ -232,7 +234,7 @@ export async function createOrder(input: CreateOrderInput): Promise<CreateOrderR
       return { ok: false, error: 'unavailable', unavailableItemIds: err.itemIds };
     }
     // orders.userId is a FK sourced from the checkout route's ambient
-    // session id (locals.user!.id) rather than a freshly-looked-up row —
+    // session id (the signed-in user's id) rather than a freshly-looked-up row —
     // same defensive-only case as moderatorOrders.ts's confirmRetrieval.
     if (isForeignKeyViolation(err)) {
       return { ok: false, error: 'user_not_found' };
@@ -283,8 +285,16 @@ type OrderRowSource = Pick<OrderRow, 'orderCode' | 'status' | 'fromDate' | 'toDa
 };
 
 // `withCustomer: false` leaves customerName out — for the member's own list,
-// where it would only repeat their own name.
-export function toOrderRow(order: OrderRowSource, { withCustomer = true }: { withCustomer?: boolean } = {}): OrderRow {
+// where it would only repeat their own name. `itemLabel` names each line; it
+// defaults to the internal items.name, which only the admin/moderator lists
+// should use — the member's list passes memberItemLabel.
+export function toOrderRow<S extends OrderRowSource>(
+  order: S,
+  {
+    withCustomer = true,
+    itemLabel = (oi) => oi.item.name,
+  }: { withCustomer?: boolean; itemLabel?: (oi: S['orderItems'][number]) => string } = {},
+): OrderRow {
   return {
     orderCode: order.orderCode,
     status: order.status,
@@ -294,19 +304,45 @@ export function toOrderRow(order: OrderRowSource, { withCustomer = true }: { wit
     // back to the checkout-time contact name snapshot.
     ...(withCustomer && { customerName: order.user?.name || order.contactName }),
     items: order.orderItems.map((oi) => ({
-      itemName: oi.item.name,
+      itemName: itemLabel(oi),
       requestedQuantity: oi.requestedQuantity,
     })),
   };
+}
+
+// Member-facing line label: the product title plus the variant values, e.g.
+// "Edelrid Harness (Green / M)". items.name is an internal/admin-only label
+// (see src/db/schema.ts); toOrderItemView falls back to it only for an item
+// with no product, where it's still more useful than a generic placeholder.
+function memberItemLabel(source: Parameters<typeof toOrderItemView>[0]): string {
+  const { itemName, attributes } = toOrderItemView(source);
+  return attributes.length ? `${itemName} (${formatAttributes(attributes)})` : itemName;
 }
 
 export async function getMemberOrderRows(userId: string): Promise<OrderRow[]> {
   const memberOrders = await db.query.orders.findMany({
     where: (t, { eq: eqCol }) => eqCol(t.userId, userId),
     orderBy: (t, { desc }) => [desc(t.createdAt)],
-    with: { orderItems: { with: { item: true } } },
+    with: {
+      orderItems: {
+        columns: { requestedQuantity: true },
+        with: {
+          item: {
+            columns: { name: true, imageUrl: true },
+            with: {
+              // Only what memberItemLabel → toOrderItemView reads.
+              product: { columns: { slug: true, title: true, thumbnailImageUrl: true } },
+              attributeValues: {
+                columns: { value: true },
+                with: { attribute: { columns: { name: true, sortOrder: true } } },
+              },
+            },
+          },
+        },
+      },
+    },
   });
-  return memberOrders.map((order) => toOrderRow(order, { withCustomer: false }));
+  return memberOrders.map((order) => toOrderRow(order, { withCustomer: false, itemLabel: memberItemLabel }));
 }
 
 export interface PendingRequestRow extends OrderRow {

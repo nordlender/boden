@@ -13,7 +13,6 @@ import UnitTable from '../../components/units/UnitTable.astro';
 import { listAllUnits, type UnitItemRef } from '../../lib/units';
 import { listUnitNotes } from '../../lib/messages';
 import { todayIsoInOslo } from '../../lib/dates';
-import { hasRole } from '../../lib/auth';
 
 const rows = await listAllUnits();
 const allUnits = rows.map((row) => row.unit);
@@ -25,9 +24,6 @@ const retiredUnits = allUnits.filter((unit) => unit.status === 'retired');
 const tableProps = {
 	notesByUnit,
 	itemsById,
-	// Message rules for unit notes, same as the hub board (MessageTableRow.astro).
-	currentUserId: Astro.locals.user?.id ?? null,
-	isAdmin: hasRole(Astro.locals.user?.role, 'admin'),
 	today: todayIsoInOslo(),
 	redirectTo: Astro.url.pathname,
 };

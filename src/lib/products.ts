@@ -1,6 +1,7 @@
 import { db, type Tx } from '../db/client';
 import { categories, subcategories, products, productLinks, productAttributeKeys, items, itemAttributeValues } from '../db/schema';
 import { eq, max } from 'drizzle-orm';
+import { slugify, uniqueSlug } from './slug';
 
 export interface CategoryOption {
 	id: number;
@@ -30,29 +31,13 @@ export async function listSubcategoryOptions(): Promise<SubcategoryOption[]> {
 	});
 }
 
-function slugify(input: string): string {
-	// Split on runs of non-alphanumerics and re-join: leading/trailing/repeated
-	// separators fall out as empty segments, so no backtracking-prone trim regex.
-	const base = input
-		.toLowerCase()
-		.split(/[^a-z0-9]+/)
-		.filter(Boolean)
-		.join('-');
-	return base || 'product';
-}
-
-// Same collision-avoidance shape as wizard.ts's uniqueItemSlug/setWizard.ts's
-// equivalent. Runs on the caller's transaction so the check and the write
-// that follows can't interleave with another save.
+// Runs on the caller's transaction — see uniqueSlug. `excludeId` lets an
+// update keep its own current slug.
 function uniqueProductSlug(tx: Tx, title: string, excludeId?: number): string {
-	const base = slugify(title);
-	let candidate = base;
-	let suffix = 2;
-	for (;;) {
-		const existing = tx.select({ id: products.id }).from(products).where(eq(products.slug, candidate)).get();
-		if (!existing || existing.id === excludeId) return candidate;
-		candidate = `${base}-${suffix++}`;
-	}
+	return uniqueSlug(slugify(title, 'product'), (slug) => {
+		const existing = tx.select({ id: products.id }).from(products).where(eq(products.slug, slug)).get();
+		return !!existing && existing.id !== excludeId;
+	});
 }
 
 // Bad user input the routes should surface as a 400, not a 500.

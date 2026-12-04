@@ -1,11 +1,12 @@
 ---
 // Non-intrusive confirm/prompt popup: title + optional body/field slot +
 // Cancel + a primary action button. Built on Popover.astro (no backdrop,
-// positioned over/beside the trigger, closes on outside click for free).
+// centered by default or attached to the trigger with placement="anchor",
+// closes on outside click for free).
 //
 // Two uses this was built for:
-// - A plain confirm (e.g. delete order): pass `placement="anchor"`
-//   (the default) and no form field, just a message in the default slot.
+// - A plain confirm (e.g. delete order): no form field, just a message in
+//   the default slot.
 // - A confirm with a required field (e.g. reject-with-reason): put a
 //   labeled <textarea>/<input> (with its own `name`) in the default slot
 //   and set `formAction` so the popup renders a <form> that posts there;
@@ -41,7 +42,8 @@ interface Props {
 	triggerLabel?: string;
 	triggerVariant?: 'primary' | 'secondary' | 'danger';
 	confirmVariant?: 'primary' | 'secondary' | 'danger';
-	placement?: 'anchor' | 'fill-parent';
+	placement?: 'center' | 'anchor' | 'fill-parent';
+	// Only used by placement="anchor".
 	side?: 'top' | 'bottom' | 'left' | 'right';
 	formAction?: string;
 	// Label of the button that just closes the popover. Override it when the
@@ -58,7 +60,7 @@ const {
 	triggerLabel,
 	triggerVariant = 'secondary',
 	confirmVariant = 'danger',
-	placement = 'anchor',
+	placement = 'center',
 	side = 'top',
 	formAction,
 	dismissLabel = 'Cancel',

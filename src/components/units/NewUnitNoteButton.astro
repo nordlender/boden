@@ -15,7 +15,7 @@ interface Props {
 const { unitId, redirectTo } = Astro.props;
 const popoverId = `unit-${unitId}-new-note`;
 ---
-<ActionPopover id={popoverId} title={`New note on unit #${unitId}`} confirmLabel="Post" confirmVariant="primary" formAction="/api/messages/add" side="left">
+<ActionPopover id={popoverId} title={`New note on unit #${unitId}`} confirmLabel="Post" confirmVariant="primary" formAction="/api/messages/add" placement="anchor" side="left">
 	<Fragment slot="trigger">
 		<IconButton icon="messagePlus" label={`New note on unit #${unitId}`} size="sm" popovertarget={popoverId} />
 	</Fragment>

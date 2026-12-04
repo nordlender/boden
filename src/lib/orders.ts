@@ -1,9 +1,10 @@
 import { db, type Tx } from '../db/client';
-import { items, orders, orderItems } from '../db/schema';
-import { and, eq, inArray } from 'drizzle-orm';
-import type { CartEntry } from './cartEntries';
+import { orders, orderItems } from '../db/schema';
+import { and, eq } from 'drizzle-orm';
+import { entryKey, type CartEntry } from './cartEntries';
 import type { Role } from './auth';
-import { getValidSetIds, resolveEntriesToItemQuantities } from './sets';
+import { resolveEntriesToItemQuantities } from './sets';
+import { findRentable } from './rentable';
 import { isForeignKeyViolation, isUniqueConstraintViolation } from './db-errors';
 import { getReservationAvailability, isValidDateRange } from './reservation';
 import { MEMBER_CANCELLABLE_STATUS, MEMBER_DELETABLE_STATUS, type OrderStatus } from './orderStatus';
@@ -162,34 +163,14 @@ function insertOrder(
 }
 
 // Used by createOrder: drops cart entries pointing at items/sets that no
-// longer exist or were archived — stock shortfall itself is resolved later by
-// the moderator at the confirm step (see
+// longer exist or aren't rentable (rentable.ts's isRentable) — the same rule
+// the cart shows lines by, so an item or set archived or unpublished between
+// the confirm page and the insert isn't ordered. Stock shortfall itself is
+// resolved later by the moderator at the confirm step (see
 // orderItems.retrievedQuantity), not here.
-//
-// Deliberately not checked here: item/set product.status. Unlike
-// getCartLines (src/lib/cart.ts), this doesn't drop an entry whose product
-// was unpublished after it was added to the cart. /api/orders/create only
-// accepts the lines getCartLines showed, so this is just the window between
-// the confirm page and the insert. Accepted for now rather than
-// fixed here: the not-yet-built moderator hand-out flow is expected to (a)
-// warn when an order contains an item that's since become
-// archived/unpublished, and (b) let the moderator hand out only a subset of
-// an order's items, so they can simply decline to hand out that one instead
-// of it being a hard failure. See the moderator-workflow-deferred memory.
 async function resolveOrderableEntries(cartEntries: CartEntry[]): Promise<CartEntry[]> {
-  const itemIds = cartEntries.filter((e): e is { itemId: number; quantity: number } => 'itemId' in e).map((e) => e.itemId);
-  const setIds = cartEntries.filter((e): e is { setId: number; quantity: number } => 'setId' in e).map((e) => e.setId);
-
-  const validItems = itemIds.length
-    ? await db
-        .select({ id: items.id })
-        .from(items)
-        .where(and(inArray(items.id, itemIds), eq(items.archived, false)))
-    : [];
-  const validItemIds = new Set(validItems.map((i) => i.id));
-  const validSetIds = await getValidSetIds(setIds);
-
-  return cartEntries.filter((e) => ('itemId' in e ? validItemIds.has(e.itemId) : validSetIds.has(e.setId)));
+  const rentable = await findRentable(cartEntries);
+  return cartEntries.filter((e) => rentable.has(entryKey(e)));
 }
 
 export async function createOrder(input: CreateOrderInput): Promise<CreateOrderResult> {

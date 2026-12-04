@@ -9,6 +9,7 @@
 import { db } from '../db/client';
 import { getOccupiedToday } from './availability';
 import { itemStockExtras } from './units';
+import { isRentable } from './rentable';
 import { computeSetAvailability, getSetChildrenDetailedBulk, getSetComponentDisplayBulk, type SetChildDetail, type SetComponentDisplay } from './sets';
 
 export interface ShopAttribute {
@@ -158,10 +159,11 @@ function toShopSet(
 	};
 }
 
-// Homepage listing: every non-archived item whose product is published.
-// Items with no product (still mid-wizard, per wizard.ts's "unassigned"
-// bucket) never have a product to be published, so they're excluded
-// implicitly by the `product.status === 'published'` filter below.
+// A rentable row's product is always there (rentable.ts's isRentable needs a
+// published one) — this narrows the type to match.
+type WithProduct<T extends { product: unknown }> = T & { product: NonNullable<T['product']> };
+
+// Homepage listing: every rentable item (rentable.ts's isRentable).
 export async function getShopItems(): Promise<ShopItem[]> {
 	const rows = await db.query.items.findMany({
 		where: (t, { eq }) => eq(t.archived, false),
@@ -175,17 +177,13 @@ export async function getShopItems(): Promise<ShopItem[]> {
 		},
 	});
 
-	const published = rows.filter(
-		(row): row is typeof row & { product: NonNullable<typeof row.product> } =>
-			row.product?.status === 'published',
-	);
-	const reserved = getOccupiedToday(published.map((row) => row.id));
+	const rentable = rows.filter((row): row is WithProduct<typeof row> => isRentable({ kind: 'item', ...row }));
+	const reserved = getOccupiedToday(rentable.map((row) => row.id));
 
-	return published.map((row) => toShopItem(row, row.product, reserved));
+	return rentable.map((row) => toShopItem(row, row.product, reserved));
 }
 
-// Same idea as getShopItems, for sets — every non-archived set whose
-// product is published.
+// Same idea as getShopItems, for sets — every rentable set.
 export async function getShopSets(): Promise<ShopSet[]> {
 	const rows = await db.query.sets.findMany({
 		where: (t, { eq }) => eq(t.archived, false),
@@ -197,19 +195,16 @@ export async function getShopSets(): Promise<ShopSet[]> {
 		},
 	});
 
-	const published = rows.filter(
-		(row): row is typeof row & { product: NonNullable<typeof row.product> } => row.product?.status === 'published',
+	const childrenBySet = await getSetChildrenDetailedBulk(rows.map((row) => row.id));
+	const rentable = rows.filter((row): row is WithProduct<typeof row> =>
+		isRentable({ kind: 'set', ...row, components: childrenBySet.get(row.id) ?? [] }),
 	);
 
-	const setIds = published.map((row) => row.id);
-	const [childrenBySet, componentDisplayBySet] = await Promise.all([
-		getSetChildrenDetailedBulk(setIds),
-		getSetComponentDisplayBulk(setIds),
-	]);
-	const allChildItemIds = [...new Set([...childrenBySet.values()].flat().map((child) => child.itemId))];
+	const componentDisplayBySet = await getSetComponentDisplayBulk(rentable.map((row) => row.id));
+	const allChildItemIds = [...new Set(rentable.flatMap((row) => childrenBySet.get(row.id) ?? []).map((child) => child.itemId))];
 	const reserved = getOccupiedToday(allChildItemIds);
 
-	return published.map((row) =>
+	return rentable.map((row) =>
 		toShopSet(row, row.product, childrenBySet.get(row.id) ?? [], componentDisplayBySet.get(row.id) ?? [], reserved),
 	);
 }
@@ -333,14 +328,15 @@ export async function getShopProductBySlug(slug: string): Promise<ShopProduct | 
 
 	if (!product || product.status !== 'published') return null;
 
-	const visibleItems = product.items.filter((item) => !item.archived);
-	const visibleSets = product.sets.filter((set) => !set.archived);
-	const setIds = visibleSets.map((set) => set.id);
-	const [childrenBySet, componentDisplayBySet] = await Promise.all([
-		getSetChildrenDetailedBulk(setIds),
-		getSetComponentDisplayBulk(setIds),
-	]);
-	const allChildItemIds = [...childrenBySet.values()].flat().map((child) => child.itemId);
+	// Only rentable variants (rentable.ts's isRentable) — the product itself
+	// was checked above, so it's passed along as each variant's product.
+	const visibleItems = product.items.filter((item) => isRentable({ kind: 'item', ...item, product }));
+	const childrenBySet = await getSetChildrenDetailedBulk(product.sets.map((set) => set.id));
+	const visibleSets = product.sets.filter((set) =>
+		isRentable({ kind: 'set', ...set, product, components: childrenBySet.get(set.id) ?? [] }),
+	);
+	const componentDisplayBySet = await getSetComponentDisplayBulk(visibleSets.map((set) => set.id));
+	const allChildItemIds = visibleSets.flatMap((set) => childrenBySet.get(set.id) ?? []).map((child) => child.itemId);
 	// One claims query covers both the product's own items and its sets'
 	// components (getOccupiedToday dedupes the ids).
 	const reserved = getOccupiedToday([...visibleItems.map((item) => item.id), ...allChildItemIds]);

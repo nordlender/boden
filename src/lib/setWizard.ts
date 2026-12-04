@@ -158,7 +158,7 @@ export async function setSetLabel(setId: number, label: string): Promise<void> {
 //
 // Rejects an archived or nonexistent item: the admin picker already filters
 // archived items out, but a direct POST could still add one, and a set
-// containing an archived component is invalid (sets.ts's getValidSetIds) —
+// containing an archived component isn't rentable (rentable.ts's isRentable) —
 // it would silently become unorderable.
 export async function addSetComponent(setId: number, itemId: number, quantity: number): Promise<void> {
 	const item = await db.query.items.findFirst({ where: (t, { eq }) => eq(t.id, itemId) });

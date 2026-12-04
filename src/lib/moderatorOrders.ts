@@ -3,6 +3,7 @@ import { db } from '../db/client';
 import { orderItems, orders } from '../db/schema';
 import { isForeignKeyViolation } from './db-errors';
 import { getReservationAvailability } from './reservation';
+import { isRentable } from './rentable';
 import { lineQuantity, occupiedQuantity } from './availability';
 import { RESERVING_STATUSES, type OrderStatus } from './orderStatus';
 
@@ -19,9 +20,8 @@ export interface OrderDetailItem {
 	itemImageUrl: string | null;
 	requestedQuantity: number;
 	retrievedQuantity: number | null;
-	// Pulled from rotation — item.archived, or its assigned product is no
-	// longer published (or it has no product at all: no trustworthy product
-	// context left to vouch for it).
+	// Pulled from rotation: the item is no longer rentable (rentable.ts's
+	// isRentable) — archived, or its product is unpublished or gone.
 	archived: boolean;
 	// Peak concurrent demand from other requested/active orders exceeds
 	// stock for this order's own [fromDate, toDate] — see
@@ -113,7 +113,7 @@ function toOrderDetail(order: RawOrderDetail): OrderDetail {
 			itemImageUrl: oi.item.imageUrl,
 			requestedQuantity: oi.requestedQuantity,
 			retrievedQuantity: oi.retrievedQuantity,
-			archived: oi.item.archived || oi.item.product?.status !== 'published',
+			archived: !isRentable({ kind: 'item', ...oi.item }),
 			doubleBooked: !(availableByItemId.get(oi.itemId) ?? true),
 		})),
 	};

@@ -42,6 +42,8 @@ const ITEM_B_ID = 2;
 const ITEM_C_ID = 3;
 const SET_X_ID = 1;
 const SET_Y_ID = 2; // contains only item D, which is archived
+const ITEM_E_ID = 5; // under a hidden product
+const SET_Z_ID = 3; // under a hidden product, resolves to item B
 
 vi.mock('../../db/client', async () => {
 	const { createTestDb, insertItems } = await import('../../db/testDb');
@@ -72,6 +74,15 @@ vi.mock('../../db/client', async () => {
 	await insertItems(db, { productId: product.id, slug: 'item-d', name: 'Item D', stockCount: 5, archived: true });
 	await db.insert(schema.sets).values({ productId: product.id, slug: 'set-y', name: 'Set Y' });
 	await db.insert(schema.setItems).values({ setId: 2, itemId: 4, quantity: 1 });
+	// Item E and Set Z (resolving to item B) under a hidden product — for the
+	// "unpublished after it was added to the cart" case.
+	const [hiddenProduct] = await db
+		.insert(schema.products)
+		.values({ slug: 'hidden-rope', title: 'Hidden Rope', categoryId: category.id, status: 'hidden' })
+		.returning();
+	await insertItems(db, { productId: hiddenProduct.id, slug: 'item-e', name: 'Item E', stockCount: 5 });
+	await db.insert(schema.sets).values({ productId: hiddenProduct.id, slug: 'set-z', name: 'Set Z' });
+	await db.insert(schema.setItems).values({ setId: 3, itemId: 2, quantity: 1 });
 	await db.insert(schema.users).values({ id: 'member-1', name: 'Member', email: 'member@example.com' });
 	const [otherUser] = await db.insert(schema.users).values({ id: 'other-user', name: 'Other', email: 'other@example.com' }).returning();
 
@@ -224,6 +235,25 @@ describe('createOrder', () => {
 		const result = await placeOrder([{ setId: SET_Y_ID, quantity: 1 }], '2026-02-22', '2026-02-23');
 
 		expect(result).toEqual({ ok: false, error: 'empty_cart' });
+	});
+
+	it('drops item and set entries whose product is no longer published', async () => {
+		const result = await placeOrder(
+			[
+				{ itemId: ITEM_C_ID, quantity: 1 },
+				{ itemId: ITEM_E_ID, quantity: 1 },
+				{ setId: SET_Z_ID, quantity: 1 },
+			],
+			'2026-02-24',
+			'2026-02-25',
+		);
+
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+
+		// Only item C made it in — neither item E nor set Z's item B.
+		const rows = await orderItemRows(result.orderId);
+		expect(rows.map((row) => row.itemId)).toEqual([ITEM_C_ID]);
 	});
 });
 

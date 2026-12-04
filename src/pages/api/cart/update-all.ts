@@ -11,7 +11,8 @@
 import type { APIRoute } from 'astro';
 import { getCart, setCartQuantities } from '../../../lib/cart';
 import { entryKey } from '../../../lib/cartEntries';
-import { cartEntryRef, isCartEntryAvailable, type CartEntryKind } from '../../../lib/cart-http';
+import { cartEntryRef, type CartEntryKind } from '../../../lib/cart-http';
+import { findRentable } from '../../../lib/rentable';
 
 export const POST: APIRoute = async ({ request, cookies }) => {
 	const form = await request.formData();
@@ -26,10 +27,13 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 		if (current.get(entryKey(cartEntryRef(kind, id))) !== quantity) updates.push(update);
 	}
 
-	for (const { kind, id, quantity } of updates) {
-		if (quantity > 0 && !(await isCartEntryAvailable(kind, id))) {
-			return new Response(kind === 'item' ? 'Item not available' : 'Set not available', { status: 404 });
-		}
+	// Removing a line (quantity 0) is always allowed; anything else has to be
+	// rentable. One lookup for every changed line.
+	const kept = updates.filter((update) => update.quantity > 0);
+	const rentable = await findRentable(kept.map(({ kind, id }) => cartEntryRef(kind, id)));
+	const unavailable = kept.find(({ kind, id }) => !rentable.has(entryKey(cartEntryRef(kind, id))));
+	if (unavailable) {
+		return new Response(unavailable.kind === 'item' ? 'Item not available' : 'Set not available', { status: 404 });
 	}
 
 	setCartQuantities(

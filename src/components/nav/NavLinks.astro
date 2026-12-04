@@ -1,4 +1,6 @@
 ---
+import type { Role } from '../../lib/roles';
+
 export interface NavLink {
 	href: string;
 	label: string;
@@ -8,6 +10,10 @@ export interface NavLink {
 	// component can be prerendered (no per-request Astro.locals.user), so the
 	// gate can't be done server-side here — see Navbar.astro.
 	authOnly?: boolean;
+	// Only shown once the same client-side session check confirms the
+	// visitor's role is at least this (hasRole() in lib/roles.ts). Purely
+	// cosmetic: the target routes are gated server-side by the middleware.
+	minRole?: Role;
 }
 
 interface Props {
@@ -29,7 +35,7 @@ const currentPath = normalize(Astro.url.pathname);
 					</span>
 				</li>
 			) : (
-				<li {...(link.authOnly ? { 'data-signed-in': true, hidden: true } : {})}>
+				<li {...(link.minRole ? { 'data-min-role': link.minRole, hidden: true } : link.authOnly ? { 'data-signed-in': true, hidden: true } : {})}>
 					<a href={link.href} aria-current={normalize(link.href) === currentPath ? 'page' : undefined} class="relative block rounded-md px-3 py-2 text-sm font-medium text-text-muted transition-colors hover:text-text focus-visible:outline-2 focus-visible:outline-focus-ring aria-[current=page]:font-bold aria-[current=page]:text-text md:after:absolute md:after:inset-x-3 md:after:-bottom-[0.875rem] md:after:h-0.5 md:after:rounded-full md:after:bg-accent md:after:opacity-0 md:aria-[current=page]:after:opacity-100">
 						{link.label}
 					</a>

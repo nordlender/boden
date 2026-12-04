@@ -7,6 +7,8 @@ import { getBlocProfile, type BlocProfile } from './lib/blocProfile';
 import { upsertSignedInUser } from './lib/upsertUser';
 import Credentials from '@auth/core/providers/credentials';
 import { DEV_MODE, DEV_PROVIDER_ID, findDevUser } from './lib/devMode';
+import { getRole } from './lib/auth';
+import type { Role } from './lib/roles';
 
 // Dev mode (src/lib/devMode.ts): sign in as one of the fixed test users by id.
 // Only registered when built with DEV_MODE=true.
@@ -34,6 +36,11 @@ declare module '@auth/core/types' {
       // `sub`) since the role gate (src/lib/auth.ts validateSession) and the
       // users-table upsert both need a stable user id, not just email/name.
       id: string;
+      // Resolved fresh on every session read (getRole() is a cheap allowlist
+      // lookup), so the client-side navbar can show role-gated links (see
+      // components/nav/NavLinks.astro). Display only — every real gate still
+      // goes through validateSession() server-side.
+      role: Role;
       name?: string | null;
       email?: string | null;
       image?: string | null;
@@ -210,7 +217,10 @@ export default defineConfig({
       session.bloc = token.bloc as typeof session.bloc;
       // token.sub is set from the profile's `id` on sign-in — expose it so
       // consumers (role gate, users-table upsert) have a stable user id.
-      if (token.sub) session.user.id = token.sub;
+      if (token.sub) {
+        session.user.id = token.sub;
+        session.user.role = getRole(token.sub);
+      }
       return session;
     },
   },

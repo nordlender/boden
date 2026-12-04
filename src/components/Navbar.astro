@@ -1,13 +1,18 @@
 ---
 import BaseNavbar from './nav/BaseNavbar.astro';
+import type { NavLink } from './nav/NavLinks.astro';
 
 // `authOnly` is resolved client-side (see NavLinks.astro / UserMenuLinks.astro)
 // rather than via Astro.locals.user, since this navbar is also rendered on
 // prerendered pages (e.g. the shop homepage) where there's no per-request
-// session to read server-side.
-const links = [
+// session to read server-side. `minRole` links work the same way, against
+// the role exposed on the session (src/auth.ts): admins see both staff links,
+// moderators and board members see "Moderator".
+const links: NavLink[] = [
 	{ href: '/', label: 'Shop' },
 	{ href: '/orders', label: 'My orders', authOnly: true },
+	{ href: '/admin', label: 'Admin', minRole: 'admin' },
+	{ href: '/moderator', label: 'Moderator', minRole: 'moderator' },
 ];
 ---
 

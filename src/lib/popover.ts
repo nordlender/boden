@@ -77,7 +77,7 @@ function resolveAnchor(popover: HTMLElement, source: Element | null | undefined)
 	if (source && !popover.contains(source)) return source;
 	const invoker = lastInvokers.get(popover.id);
 	lastInvokers.delete(popover.id);
-	if (invoker?.isConnected) return invoker;
+	if (invoker?.isConnected && !popover.contains(invoker)) return invoker;
 	const invokers = document.querySelectorAll(`[popovertarget="${CSS.escape(popover.id)}"]`);
 	return Array.from(invokers).find((el) => !popover.contains(el)) ?? null;
 }
@@ -131,6 +131,8 @@ function positionPopover(popover: HTMLElement) {
 		// so the UA's centered popover layout applies instead.
 		popover.style.inset = '0';
 		popover.style.margin = 'auto';
+		popover.style.width = '';
+		capToViewport(popover);
 		return;
 	}
 	popover.style.inset = '';
@@ -177,7 +179,8 @@ document.addEventListener(
 	(event) => {
 		const invoker = event.target instanceof Element ? event.target.closest('[popovertarget]') : null;
 		const id = invoker?.getAttribute('popovertarget');
-		if (invoker && id) lastInvokers.set(id, invoker);
+		// Only invokers that can open it: not a Cancel (action "hide").
+		if (invoker && id && invoker.getAttribute('popovertargetaction') !== 'hide') lastInvokers.set(id, invoker);
 	},
 	true,
 );
@@ -220,12 +223,22 @@ document.addEventListener(
 // A fixed-position popover doesn't move with its anchor on its own: re-place
 // open ones when the viewport resizes or anything scrolls (capture, since
 // scroll doesn't bubble from scrollable elements), at most once per frame.
+function isOutOfView(rect: DOMRect) {
+	return rect.bottom <= 0 || rect.top >= window.innerHeight || rect.right <= 0 || rect.left >= window.innerWidth;
+}
+
 let frame = 0;
 function scheduleReposition() {
 	if (frame) return;
 	frame = requestAnimationFrame(() => {
 		frame = 0;
-		document.querySelectorAll<HTMLElement>('[data-popover]:popover-open').forEach(positionPopover);
+		document.querySelectorAll<HTMLElement>('[data-popover]:popover-open').forEach((popover) => {
+			// Anchor scrolled fully out of view: close rather than pin the
+			// popover to the viewport edge over unrelated content.
+			const anchor = openAnchors.get(popover);
+			if (anchor && isOutOfView(anchor.getBoundingClientRect())) popover.hidePopover();
+			else positionPopover(popover);
+		});
 	});
 }
 window.addEventListener('resize', scheduleReposition);
@@ -244,6 +257,13 @@ document.addEventListener('scroll', scheduleReposition, { capture: true, passive
  * neither it opens centered. Ignored for "center" popovers.
  */
 export function openPopover(popover: HTMLElement, options: { anchor?: Element } = {}): void {
+	// beforetoggle runs synchronously inside showPopover() and consumes the
+	// anchor; the finally covers the cases where it doesn't fire (already
+	// open, centered, ...), so a stale anchor can't hijack a later open.
 	if (options.anchor) explicitAnchors.set(popover, options.anchor);
-	popover.showPopover();
+	try {
+		if (!popover.matches(':popover-open')) popover.showPopover();
+	} finally {
+		explicitAnchors.delete(popover);
+	}
 }

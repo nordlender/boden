@@ -43,7 +43,7 @@ const open = !locked;
 	data-product-section={product.id}
 	data-open={open ? '' : undefined}
 >
-	<header class:list={['flex flex-wrap items-center gap-x-3 gap-y-1 px-card py-3', editing ? 'bg-selected-subtle' : 'bg-bg-subtle/70']}>
+	<header class:list={['flex flex-wrap items-center gap-x-3 gap-y-1 px-card py-3 group-data-[rows=detailed]/catalogue:py-4', editing ? 'bg-selected-subtle' : 'bg-bg-subtle/70']}>
 		{showWorkCount ? (
 			issues > 0 && <Badge tone="warning" class="shrink-0 tabular-nums">{issues} to fix</Badge>
 		) : (
@@ -91,7 +91,7 @@ const open = !locked;
 			)}
 		</span>
 	</header>
-	<div id={bodyId} class="bg-surface" hidden={!open}>
+	<div id={bodyId} class="bg-surface group-data-[rows=detailed]/catalogue:pt-1 group-data-[rows=detailed]/catalogue:pb-4" hidden={!open}>
 		<slot />
 	</div>
 </section>

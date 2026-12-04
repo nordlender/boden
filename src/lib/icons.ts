@@ -4,7 +4,7 @@
 // through.
 export const icons = {
 	product: 'tabler:package',
-	// /admin/sets — a set is a *bundle* of items, so a distinct icon from
+	// A set is a *bundle* of items, so a distinct icon from
 	// `product`'s single package (see schema.ts's `sets` table comment).
 	set: 'tabler:box-multiple',
 	// The Catalogue's Add menu (components/catalogue/AddMenu.astro): one icon

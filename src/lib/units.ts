@@ -123,7 +123,7 @@ export async function getUnitsPageItem(itemId: number) {
 	return (
 		(await db.query.items.findFirst({
 			where: (t, { eq: eqCol }) => eqCol(t.id, itemId),
-			columns: { id: true, name: true, imageUrl: true, archived: true },
+			columns: { id: true, name: true, imageUrl: true, archived: true, productId: true },
 			with: { product: { columns: { title: true } } },
 		})) ?? null
 	);

@@ -1,0 +1,30 @@
+---
+// A row's photo in the catalogue tables. With a photo it's a button that
+// opens it large (ImageLightbox); without one, the placeholder plate. Its
+// size follows the Compact / Detailed toggle: the page root carries
+// data-rows="compact|detailed" on the `group/catalogue` element.
+// Thumbnail's own inline size is overridden (size-full!) so one render
+// serves both row sizes.
+import Thumbnail from '../ui/Thumbnail.astro';
+
+interface Props {
+	src?: string | null;
+	name: string;
+}
+
+const { src, name } = Astro.props;
+const box = 'block size-8 shrink-0 group-data-[rows=detailed]/catalogue:size-14 [&>*]:size-full!';
+---
+{src ? (
+	<button
+		type="button"
+		data-lightbox-src={src}
+		data-lightbox-caption={name}
+		aria-label={`Show the photo of ${name}`}
+		class:list={[box, 'cursor-zoom-in rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring']}
+	>
+		<Thumbnail src={src} alt="" />
+	</button>
+) : (
+	<span class={box}><Thumbnail src={null} alt="" /></span>
+)}

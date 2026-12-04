@@ -1,11 +1,11 @@
 ---
-// One admin Catalogue, four tabs: /admin/items, /admin/products,
-// /admin/sets and /admin/units each render inside this shell, so they share
-// a header (title + the Add menu), a tab row with live counts, and one
-// search box. The routes stay separate pages — a tab is a plain link, the
-// search is a plain GET form — so every tab is linkable and works without
-// JavaScript. The search query carries over when switching tabs, so
-// "harness" on Items shows the harness products, sets and units next.
+// One admin Catalogue, two tabs: /admin/products (every product with its
+// items or sets) and /admin/units each render inside this shell, so they
+// share a header (title + the Add menu), a tab row with live counts, and
+// one search box. The routes stay separate pages — a tab is a plain link,
+// the search is a plain GET form — so every tab is linkable and works
+// without JavaScript. The search query carries over when switching tabs, so
+// "harness" on Products shows the harness units next.
 //
 // Slots: "filters" sits beside the search box (a tab's own filter chips);
 // the default slot is the tab's content.
@@ -13,9 +13,13 @@ import AdminLayout from '../../layouts/AdminLayout.astro';
 import Page from '../ui/Page.astro';
 import AppIcon from '../icons/AppIcon.astro';
 import AddMenu from './AddMenu.astro';
+import AddProductDialog from './AddProductDialog.astro';
+import AddVariantDialog from './AddVariantDialog.astro';
 import { inputClasses } from '../../lib/form-styles';
 import type { PageWidth } from '../../lib/layout-styles';
 import { getCatalogueCounts, listItemPickerOptions, readSearchQuery, type CatalogueTab } from '../../lib/catalogue';
+import { listProductOptions } from '../../lib/wizard';
+import { listComponentItemOptions } from '../../lib/setWizard';
 
 interface Props {
 	tab: CatalogueTab;
@@ -28,27 +32,30 @@ interface Props {
 	keepParams?: Record<string, string>;
 	// Page width; Products widens to "full" so the attributes grid fits.
 	width?: PageWidth;
+	// Product edit mode: tabs, search, filters and Add are inert until Save
+	// or Cancel, so nothing leaves the edit half-done.
+	locked?: boolean;
 }
 
-const { tab, searchPlaceholder, resultSummary, keepParams = {}, width = 'wide' } = Astro.props;
+const { tab, searchPlaceholder, resultSummary, keepParams = {}, width = 'wide', locked = false } = Astro.props;
 const q = readSearchQuery(Astro.url);
 const counts = getCatalogueCounts();
-const itemOptions = await listItemPickerOptions();
+const [itemOptions, productOptions, contentsOptions] = await Promise.all([listItemPickerOptions(), listProductOptions(), listComponentItemOptions()]);
 
 const tabs: { key: CatalogueTab; label: string; href: string }[] = [
-	{ key: 'items', label: 'Items', href: '/admin/items' },
 	{ key: 'products', label: 'Products', href: '/admin/products' },
-	{ key: 'sets', label: 'Sets', href: '/admin/sets' },
 	{ key: 'units', label: 'Units', href: '/admin/units' },
 ];
 const withQuery = (href: string) => (q ? `${href}?q=${encodeURIComponent(q)}` : href);
-const titles: Record<CatalogueTab, string> = { items: 'Items', products: 'Products', sets: 'Sets', units: 'Units' };
+const titles: Record<CatalogueTab, string> = { products: 'Products', units: 'Units' };
 ---
 <AdminLayout title={`${titles[tab]} · Catalogue`}>
 	<Page width={width} title="Catalogue">
-		<AddMenu slot="actions" itemOptions={itemOptions} />
+		<div slot="actions" inert={locked} class:list={[locked && 'opacity-50']}>
+			<AddMenu itemOptions={itemOptions} />
+		</div>
 
-		<div class="flex flex-col gap-stack">
+		<div class:list={['flex flex-col gap-stack', locked && 'opacity-50']} inert={locked}>
 			<nav aria-label="Catalogue" class="-mx-gutter overflow-x-auto px-gutter sm:mx-0 sm:px-0">
 				<ul class="flex min-w-max gap-6 border-b border-border">
 					{tabs.map((item) => (
@@ -93,6 +100,12 @@ const titles: Record<CatalogueTab, string> = { items: 'Items', products: 'Produc
 		</div>
 
 		<slot />
+
+		{/* Add → Product / Item / Set, on every tab (opened by AddMenu, or a
+		    #add-…-panel hash via lib/open-from-hash.ts). */}
+		<AddProductDialog />
+		<AddVariantDialog kind="item" products={productOptions} contentsOptions={contentsOptions} />
+		<AddVariantDialog kind="set" products={productOptions} contentsOptions={contentsOptions} />
 	</Page>
 </AdminLayout>
 

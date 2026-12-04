@@ -2,60 +2,215 @@
 // Gated by src/middleware/prefixes.ts (ROUTE_RULES via /admin) —
 // reached only when logged in with role === 'admin'.
 //
-// The Catalogue's Products tab (catalogue/ProductsWorkspace.astro): the
-// docked product list, and beside it the Needs work digest: every listing
-// that's missing something (lib/productReadiness.ts), with what, so the
-// admin can work down it. Opening a product goes to /admin/products/[id];
-// Add → Product to /admin/products/new. Search (`?q=`) matches title,
-// category and sub-category.
-import ProductsWorkspace from '../../components/catalogue/ProductsWorkspace.astro';
-import Thumbnail from '../../components/ui/Thumbnail.astro';
+// The Catalogue's Products tab: every product as a collapsible section over
+// its own table (its items in its own attribute columns, or its sets),
+// Unpublished or Published, an amber dot when something needs fixing.
+// Items and sets without a product collect in "Needs a product" on top.
+//
+//   ?q=        search: product, category, item/set name or id, values
+//   ?show=     needs-work (with "N to fix") or unassigned
+//   ?edit=<id> that product in edit mode (ProductEditor): the rest of the
+//              page closes and locks until Save or Cancel
+//   ?notice=publish_blocked  the last Save couldn't publish
+//
+// Bulk actions (Set product / image / attributes, Delete) live in the
+// SelectionBar; Add → Product / Item / Set in the shell.
+import CatalogueShell from '../../components/catalogue/CatalogueShell.astro';
+import ProductSection from '../../components/catalogue/ProductSection.astro';
+import ProductTable from '../../components/catalogue/ProductTable.astro';
+import ProductEditor from '../../components/catalogue/ProductEditor.astro';
+import SelectionBar from '../../components/catalogue/SelectionBar.astro';
+import ImageLightbox from '../../components/catalogue/ImageLightbox.astro';
+import LayoutToggle from '../../components/ui/LayoutToggle.astro';
 import Callout from '../../components/ui/Callout.astro';
-import AppIcon from '../../components/icons/AppIcon.astro';
-import { getProductOverviews } from '../../lib/productAdmin';
-import { cardClasses, sectionTitleClasses } from '../../lib/layout-styles';
+import Badge from '../../components/ui/Badge.astro';
+import { getCatalogue, type ProductOverview } from '../../lib/productAdmin';
+import { listProductOptions, type WizardItem } from '../../lib/wizard';
+import { listComponentItemOptions, type WizardSet } from '../../lib/setWizard';
+import { listCategoryOptions, listSubcategoryOptions } from '../../lib/products';
+import { matchesSearch, readSearchQuery } from '../../lib/catalogue';
+import { chipBaseClasses } from '../../lib/button-styles';
+import { cardClasses, emptyStateFramedClasses } from '../../lib/layout-styles';
 
-const products = await getProductOverviews();
-const needsWork = products.filter((product) => product.issues.length > 0);
-const hidden = products.filter((product) => product.status === 'hidden');
+const url = Astro.url;
+const q = readSearchQuery(url);
+const showParam = url.searchParams.get('show');
+const show = showParam === 'needs-work' || showParam === 'unassigned' ? showParam : null;
+const editId = Number(url.searchParams.get('edit')) || null;
+const publishBlocked = url.searchParams.get('notice') === 'publish_blocked';
+const assignError = url.searchParams.get('assignError');
+const redirectTo = url.pathname + url.search;
+
+const [{ products, unassignedItems, unassignedSets }, productOptions, contentsOptions, categories, subcategories] = await Promise.all([
+	getCatalogue(),
+	listProductOptions(),
+	listComponentItemOptions(),
+	listCategoryOptions(),
+	listSubcategoryOptions(),
+]);
+const editing = editId ? (products.find((product) => product.id === editId) ?? null) : null;
+
+// --- Search -----------------------------------------------------------
+const itemFields = (item: WizardItem) => [item.name, item.id, `#${item.id}`, ...item.attributes.map((a) => a.value)];
+const setFields = (set: WizardSet) => [set.name, set.id, `#${set.id}`, set.label, ...set.components.map((c) => c.name)];
+const productFields = (product: ProductOverview) => [product.title, product.categoryName, product.subcategoryName];
+
+// A product whose own name matches shows everything; otherwise only the rows
+// that match, and only if any do.
+interface Visible {
+	product: ProductOverview;
+	items: WizardItem[];
+	sets: WizardSet[];
+}
+const searched: Visible[] = products.flatMap((product) => {
+	if (!q || matchesSearch(q, productFields(product))) return [{ product, items: product.items, sets: product.sets }];
+	const items = product.items.filter((item) => matchesSearch(q, [...productFields(product), ...itemFields(item)]));
+	const sets = product.sets.filter((set) => matchesSearch(q, [...productFields(product), ...setFields(set)]));
+	return items.length + sets.length > 0 ? [{ product, items, sets }] : [];
+});
+const looseItems = unassignedItems.filter((item) => matchesSearch(q, itemFields(item)));
+const looseSets = unassignedSets.filter((set) => matchesSearch(q, setFields(set)));
+const looseCount = looseItems.length + looseSets.length;
+const needsWorkCount = searched.filter(({ product }) => product.workIssues.length > 0).length;
+
+const visible = editing
+	? searched.some(({ product }) => product.id === editing.id)
+		? searched
+		: [...searched, { product: editing, items: editing.items, sets: editing.sets }].sort((a, b) => a.product.title.localeCompare(b.product.title))
+	: show === 'unassigned'
+		? []
+		: show === 'needs-work'
+			? searched.filter(({ product }) => product.workIssues.length > 0)
+			: searched;
+const showLoose = looseCount > 0 && show !== 'needs-work';
+
+// --- Chips --------------------------------------------------------------
+const chipHref = (value: string | null) => {
+	const params = new URLSearchParams();
+	if (q) params.set('q', q);
+	if (value) params.set('show', value);
+	const query = params.toString();
+	return query ? `/admin/products?${query}` : '/admin/products';
+};
+const chips = [
+	{ value: null, label: 'All', count: searched.length },
+	{ value: 'needs-work', label: 'Needs work', count: needsWorkCount },
+	...(looseCount > 0 || show === 'unassigned' ? [{ value: 'unassigned', label: 'Needs a product', count: looseCount }] : []),
+];
+const chipClass = (active: boolean) => [
+	chipBaseClasses,
+	'gap-1.5',
+	active ? 'border-border-strong bg-surface text-text' : 'border-border text-text-muted hover:bg-bg-subtle hover:text-text',
+];
+
+const filtered = Boolean(q) || show !== null;
+const resultSummary = filtered ? `${visible.length} of ${products.length} products${showLoose ? `, ${looseCount} without one` : ''}` : undefined;
+
+// Set attributes: each item product's columns.
+const attributeKeysByProduct = new Map(products.filter((product) => product.kind === 'items').map((product) => [product.id, product.keys.map((key) => key.name)]));
+const formId = 'catalogue-selection';
 ---
-<ProductsWorkspace products={products}>
-	<section class="flex flex-col gap-stack max-lg:hidden" aria-labelledby="digest-title">
-		{needsWork.length > 0 ? (
-			<>
-				<div class="flex flex-col gap-1">
-					<h2 id="digest-title" class={sectionTitleClasses}>Needs work</h2>
-					<p class="text-sm text-text-muted">
-						<span class="tabular-nums">{needsWork.length} of {products.length}</span> listings are missing something members would notice. Open one to fix it.
-					</p>
-				</div>
-				<ul class:list={[cardClasses, 'divide-y divide-border overflow-hidden']}>
-					{needsWork.map((product) => (
-						<li>
-							<a href={`/admin/products/${product.id}`} class="group grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-3 px-card py-3 hover:bg-bg-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring">
-								<Thumbnail src={product.thumbnailImageUrl} alt="" size={40} />
-								<span class="flex min-w-0 flex-col gap-0.5">
-									<span class="truncate text-sm font-semibold text-text">{product.title}</span>
-									<span class="text-xs text-warning-text">{product.issues.map((issue) => issue.label).join(' · ')}</span>
-								</span>
-								<AppIcon name="chevronRight" size={16} class="text-text-muted group-hover:text-text" />
-							</a>
-						</li>
-					))}
-				</ul>
-			</>
-		) : (
-			<Callout variant="success" title="Every listing is complete" live={false}>
-				<p class="text-text-muted">Pick a product to edit it, or use Add → Product for a new one.</p>
-			</Callout>
-		)}
-		{hidden.length > 0 && (
-			<p class="text-sm text-text-muted">
-				<a href="/admin/products?show=hidden" class="font-medium text-accent-text underline-offset-4 hover:underline">
-					<span class="tabular-nums">{hidden.length}</span> hidden {hidden.length === 1 ? 'product' : 'products'}
+<CatalogueShell tab="products" width="full" searchPlaceholder="Search products, items, sizes…" resultSummary={resultSummary} keepParams={show ? { show } : {}} locked={Boolean(editing)}>
+	<div slot="filters" class="flex flex-1 flex-wrap items-center gap-controls">
+		<nav aria-label="Filter products" class="flex flex-wrap gap-2">
+			{chips.map((chip) => (
+				<a href={chipHref(chip.value)} aria-current={show === chip.value ? 'true' : undefined} class:list={chipClass(show === chip.value)}>
+					{chip.label}
+					<span class="tabular-nums text-text-muted">{chip.count}</span>
 				</a>
-				{' '}{hidden.length === 1 ? "isn't" : "aren't"} in the shop.
-			</p>
+			))}
+		</nav>
+		<LayoutToggle class="sm:ml-auto" label="Row size" storageKey="catalogue-row-size" event="catalogue-row-size-change" />
+	</div>
+
+	{assignError?.startsWith('product_has_') && (
+		<Callout variant="warning" title="Can't move them there">
+			<p>That product holds {assignError === 'product_has_sets' ? 'sets' : 'items'}, and a product holds items or sets, not both. Pick another product, or add a new one.</p>
+		</Callout>
+	)}
+
+	<form id={formId} method="post" action="/api/wizard/items/archive" hidden>
+		<input type="hidden" name="redirectTo" value={redirectTo} />
+	</form>
+
+	{/* Row size (Compact / Detailed) is read before paint, so rows don't jump. */}
+	<div id="catalogue-rows" class="group/catalogue flex flex-col gap-region" data-rows="compact">
+		<script is:inline>
+			try {
+				if (localStorage.getItem('catalogue-row-size') === 'detailed') document.getElementById('catalogue-rows').dataset.rows = 'detailed';
+			} catch {
+				// No storage (private mode): stay Compact.
+			}
+		</script>
+
+		{showLoose && (
+			<section id="needs-product" class:list={[cardClasses, 'scroll-mt-6 overflow-hidden border-warning-border', editing && 'opacity-50']} inert={Boolean(editing)} aria-labelledby="needs-product-title">
+				<header class="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-border bg-warning-subtle/60 px-card py-3">
+					<h2 id="needs-product-title" class="text-base font-bold tracking-[-0.01em] text-text">Needs a product</h2>
+					<Badge tone="warning" class="tabular-nums">{looseCount}</Badge>
+					<p class="text-xs text-text-muted sm:ml-auto">Members can't see these. Select them, then <strong class="font-semibold text-text">Set product</strong>.</p>
+				</header>
+				{!editing && <ProductTable formId={formId} items={looseItems} sets={looseSets} mixed />}
+			</section>
 		)}
-	</section>
-</ProductsWorkspace>
+
+		{visible.length > 0 ? (
+			<div class:list={[cardClasses, 'overflow-clip']}>
+				{visible.map(({ product, items, sets }) => {
+					const isEditing = editing?.id === product.id;
+					return (
+						<ProductSection product={product} editing={isEditing} locked={Boolean(editing) && !isEditing} showWorkCount={show === 'needs-work'}>
+							{isEditing ? (
+								<ProductEditor product={product} categories={categories} subcategories={subcategories} contentsOptions={contentsOptions} publishBlocked={publishBlocked} />
+							) : product.kind === 'empty' ? (
+								<p class="px-card py-4 text-sm text-text-muted">
+									Nothing in it yet. <a href={`/admin/products?edit=${product.id}#product-${product.id}`} class="font-medium text-accent-text underline-offset-4 hover:underline">Edit</a> to add items or sets here, or move some in with <strong class="font-semibold text-text">Set product</strong>.
+								</p>
+							) : (
+								!editing && <ProductTable formId={formId} keys={product.kind === 'items' ? product.keys : []} items={items} sets={sets} />
+							)}
+						</ProductSection>
+					);
+				})}
+			</div>
+		) : (
+			!showLoose && (
+				<p class={emptyStateFramedClasses}>
+					{products.length === 0 && looseCount === 0
+						? 'Nothing in the catalogue yet. Use Add → Product to start one.'
+						: show === 'needs-work'
+							? 'Nothing needs work. Every product is ready for what it is.'
+							: 'Nothing matches. Try fewer words, or show all.'}
+				</p>
+			)
+		)}
+	</div>
+
+	<ImageLightbox />
+	{!editing && (
+		<>
+			<SelectionBar formId={formId} products={productOptions} attributeKeysByProduct={attributeKeysByProduct} />
+			{/* Room to scroll the last rows clear of the floating selection bar. */}
+			<div class="h-16" aria-hidden="true"></div>
+		</>
+	)}
+</CatalogueShell>
+
+<script>
+	// Compact / Detailed (ui/LayoutToggle).
+	document.addEventListener('catalogue-row-size-change', (event) => {
+		const rows = document.getElementById('catalogue-rows');
+		if (rows) rows.dataset.rows = (event as CustomEvent<{ layout: string }>).detail.layout;
+	});
+
+	// One-off notices: drop their params so a reload doesn't repeat them.
+	const url = new URL(location.href);
+	let changed = false;
+	for (const param of ['assignError', 'assignPanel', 'notice', 'open']) {
+		if (url.searchParams.has(param)) {
+			url.searchParams.delete(param);
+			changed = true;
+		}
+	}
+	if (changed) history.replaceState(history.state, '', url);
+</script>

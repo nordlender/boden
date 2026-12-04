@@ -1,5 +1,5 @@
 // Bulk admin-wizard operations shared by a product's two kinds of variant —
-// items (wizard.ts, /admin/items) and sets (setWizard.ts, /admin/sets). Only
+// items (wizard.ts) and sets (setWizard.ts), both on /admin/products. Only
 // the parts that really are identical live here; anything kind-specific
 // (e.g. setItemsProduct's attribute fan-out) stays in its own file. The
 // routes' URL/form wiring is in wizardRoutes.ts.

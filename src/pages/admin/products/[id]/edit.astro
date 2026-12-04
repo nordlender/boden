@@ -1,8 +1,0 @@
----
-export const prerender = false;
-
-// Gated by src/middleware/prefixes.ts (ROUTE_RULES via /admin).
-// The old edit-only page: editing now happens on the product's own page.
-const id = Number(Astro.params.id);
-return Astro.redirect(Number.isInteger(id) && id > 0 ? `/admin/products/${id}#details` : '/admin/products', 301);
----

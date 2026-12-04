@@ -1,10 +1,10 @@
-// Opens the add panel named by the URL hash, e.g. `/admin/items#add-item-panel`
+// Opens the add panel named by the URL hash, e.g. `/admin/products#add-item-panel`
 // from the Catalogue's Add menu, then moves focus to its first field.
 //
 // Two kinds of panel:
-// - a ui/Modal <dialog> (Add item): shown with showModal(), which doesn't
+// - a ui/Modal <dialog> (Add product / item / set): shown with showModal(), which doesn't
 //   scroll the page.
-// - a collapsed ui/AddPanel, i.e. an ExpandBox (Add set, Add units): opened
+// - a collapsed ui/AddPanel, i.e. an ExpandBox (Add units): opened
 //   by clicking its own trigger rather than flipping attributes, so
 //   ExpandBox's script stays the one owner of its open/closed state.
 export function openPanelFromHash(hash: string = location.hash): void {

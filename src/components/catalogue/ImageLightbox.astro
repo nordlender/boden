@@ -1,0 +1,34 @@
+---
+// The catalogue's photo viewer: clicking a row's thumbnail (VariantThumb)
+// shows that photo large, so rows can stay small. One dialog per page; the
+// script puts the clicked button's data-lightbox-src / -caption into it.
+// Built on ui/Modal for focus trapping, Escape and backdrop close.
+import Modal from '../ui/Modal.astro';
+import TextMorphButton from '../ui/TextMorphButton.astro';
+
+const id = 'image-lightbox';
+---
+<Modal id={id} labelledBy={`${id}-caption`}>
+	<p id={`${id}-caption`} class="min-w-0 truncate text-sm font-semibold text-text" data-lightbox-caption></p>
+	<div class="grid min-h-48 place-items-center rounded-lg bg-plate" data-lightbox-frame></div>
+	<div class="flex justify-end">
+		<TextMorphButton type="button" action="cancel" size="sm" data-modal-close>Close</TextMorphButton>
+	</div>
+</Modal>
+
+<script>
+	document.addEventListener('click', (event) => {
+		const trigger = (event.target as Element | null)?.closest<HTMLElement>('[data-lightbox-src]');
+		if (!trigger) return;
+		const dialog = document.getElementById('image-lightbox');
+		if (!(dialog instanceof HTMLDialogElement)) return;
+		const caption = trigger.dataset.lightboxCaption ?? '';
+		const image = document.createElement('img');
+		image.src = trigger.dataset.lightboxSrc!;
+		image.alt = caption;
+		image.className = 'max-h-[70vh] w-full rounded-lg object-contain';
+		dialog.querySelector('[data-lightbox-frame]')!.replaceChildren(image);
+		dialog.querySelector('[data-lightbox-caption]')!.textContent = caption;
+		dialog.showModal();
+	});
+</script>

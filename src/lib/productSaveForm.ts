@@ -62,7 +62,9 @@ const refKey = (ref: RowRef) => (ref.kind === 'existing' ? `e${ref.id}` : `n${re
 export function parseProductSaveForm(form: FormData): ParsedProductSave {
 	const details = parseProductForm(form);
 	if (!details.ok) return details;
-	const { attributeKeys: _keys, variantAttributeKeys: _variant, ...rest } = details.input;
+	// Columns and the variant come from newKey[] / variantKey below instead.
+	const { title, description, categoryId, subcategoryId, status, thumbnailImageUrl, links } = details.input;
+	const rest = { title, description, categoryId, subcategoryId, status, thumbnailImageUrl, links };
 
 	const newKeys = [...new Set(strings(form, 'newKey[]').map((name) => name.trim()).filter(Boolean))];
 	const variantKey = form.has('variantKey') ? strings(form, 'variantKey')[0]?.trim() || null : undefined;

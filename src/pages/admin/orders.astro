@@ -7,7 +7,7 @@ import { chipBaseClasses } from '../../lib/button-styles';
 import OrdersTable from '../../components/orders/OrdersTable.astro';
 import { getAllOrderRows } from '../../lib/orders';
 import { ORDER_STATUSES, isOrderStatus, type OrderStatus } from '../../lib/orderStatus';
-import OrdersLayoutToggle from '../../components/orders/OrdersLayoutToggle.astro';
+import LayoutToggle from '../../components/ui/LayoutToggle.astro';
 
 
 const statusParam = Astro.url.searchParams.get('status');
@@ -54,7 +54,7 @@ const rows = await getAllOrderRows(activeStatus);
 					))
 				}
 			</div>
-			<OrdersLayoutToggle />
+			<LayoutToggle storageKey="orders-table-layout" event="orders-layout-change" />
 		</div>
 
 		<OrdersTable orders={rows} viewHref={(code: string) => `/admin/orders/${code}`} emptyMessage="No orders match this filter." />

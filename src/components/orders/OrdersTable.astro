@@ -63,7 +63,7 @@ const { orders, viewHref, emptyMessage = 'No orders yet.' } = Astro.props;
 <script>
 	// Layout choice is per-browser only (not synced server-side) — remembered
 	// across visits via localStorage, same pattern as ThemeToggle.astro. The
-	// toggle buttons live in a separate OrdersLayoutToggle component (so a
+	// toggle buttons live in a separate ui/LayoutToggle component (so a
 	// page can place them anywhere, e.g. inline with a status filter row)
 	// and talk to this table via a document-level "orders-layout-change"
 	// event plus the same storage key, rather than a DOM relationship.

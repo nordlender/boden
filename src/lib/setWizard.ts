@@ -1,4 +1,4 @@
-// Admin authoring layer for the /admin/sets wizard (issue #214) — mirrors
+// Admin authoring layer for sets in the catalogue (/admin/products; issue #214) — mirrors
 // wizard.ts's shape (list/create/bulk-assign) for the `sets` table; archive
 // and "Set image" are shared with items in wizardVariants.ts.
 // Kept separate from sets.ts: that file is the schema-level "resolve a set

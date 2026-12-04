@@ -1,8 +1,22 @@
 ---
+// Compact / Detailed two-button toggle. Remembers the choice per browser
+// (localStorage under `storageKey`) and announces it with a document event
+// (`event`, detail: { layout }), so the view it controls can live anywhere
+// on the page: OrdersTable listens for "orders-layout-change", the admin
+// catalogue for "catalogue-row-size-change".
 import AppIcon from '../icons/AppIcon.astro';
+
+interface Props {
+	storageKey: string;
+	event: string;
+	label?: string;
+	class?: string;
+}
+
+const { storageKey, event, label = 'Table layout', class: className } = Astro.props;
 ---
 
-<div class="inline-flex gap-1 rounded-lg border border-border p-1" role="group" aria-label="Table layout" data-orders-layout-toggle>
+<div class:list={['inline-flex gap-1 rounded-lg border border-border p-1', className]} role="group" aria-label={label} data-layout-toggle data-storage-key={storageKey} data-event={event}>
 	<button
 		type="button"
 		data-layout-btn="compact"
@@ -24,22 +38,18 @@ import AppIcon from '../icons/AppIcon.astro';
 </div>
 
 <script>
-	// Standalone so a page can place it anywhere (e.g. inline with the admin
-	// status filters) rather than being pinned inside OrdersTable's own
-	// markup. Talks to any OrdersTable on the page via a "orders-layout-change"
-	// event plus the same localStorage key, instead of a DOM relationship.
-	const STORAGE_KEY = 'orders-table-layout';
-
-	function currentLayout(): 'compact' | 'detailed' {
-		try {
-			return localStorage.getItem(STORAGE_KEY) === 'detailed' ? 'detailed' : 'compact';
-		} catch {
-			return 'compact';
-		}
-	}
-
-	document.querySelectorAll<HTMLElement>('[data-orders-layout-toggle]').forEach((toggle) => {
+	document.querySelectorAll<HTMLElement>('[data-layout-toggle]').forEach((toggle) => {
+		const storageKey = toggle.dataset.storageKey!;
+		const eventName = toggle.dataset.event!;
 		const buttons = toggle.querySelectorAll<HTMLButtonElement>('[data-layout-btn]');
+
+		function currentLayout(): 'compact' | 'detailed' {
+			try {
+				return localStorage.getItem(storageKey) === 'detailed' ? 'detailed' : 'compact';
+			} catch {
+				return 'compact';
+			}
+		}
 
 		function reflect(layout: string) {
 			buttons.forEach((btn) => btn.setAttribute('aria-pressed', String(btn.dataset.layoutBtn === layout)));
@@ -52,11 +62,11 @@ import AppIcon from '../icons/AppIcon.astro';
 				const layout = btn.dataset.layoutBtn ?? 'compact';
 				reflect(layout);
 				try {
-					localStorage.setItem(STORAGE_KEY, layout);
+					localStorage.setItem(storageKey, layout);
 				} catch {
 					// localStorage unavailable (private mode, etc.) - the event below still switches this view.
 				}
-				document.dispatchEvent(new CustomEvent('orders-layout-change', { detail: { layout } }));
+				document.dispatchEvent(new CustomEvent(eventName, { detail: { layout } }));
 			});
 		});
 	});

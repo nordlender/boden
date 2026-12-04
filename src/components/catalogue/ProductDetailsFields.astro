@@ -1,0 +1,155 @@
+---
+// The listing details in the product editor: what members read on the shop
+// page (title, description, category, photo, links). Fields only, inside
+// ProductEditor's one form (lib/productSaveForm.ts); shop visibility sits
+// by Save, next to what blocks publishing.
+import TextMorphButton from '../ui/TextMorphButton.astro';
+import MorphButton from '../ui/MorphButton.astro';
+import Thumbnail from '../ui/Thumbnail.astro';
+import { compactLabelClasses, hintClasses, inputClasses, textareaClasses } from '../../lib/form-styles';
+import { sectionTitleClasses } from '../../lib/layout-styles';
+import type { CategoryOption, SubcategoryOption } from '../../lib/products';
+import type { ProductOverview } from '../../lib/productAdmin';
+
+interface Props {
+	product: ProductOverview;
+	categories: CategoryOption[];
+	subcategories: SubcategoryOption[];
+}
+
+const { product, categories, subcategories } = Astro.props;
+const id = `product-${product.id}`;
+---
+<section id={`${id}-details`} class="flex scroll-mt-24 flex-col gap-stack" aria-labelledby={`${id}-details-title`} data-details-fields>
+	<h3 id={`${id}-details-title`} class={sectionTitleClasses}>Details</h3>
+
+	<div>
+		<label class={compactLabelClasses} for={`${id}-title-input`}>Title</label>
+		<input id={`${id}-title-input`} name="title" type="text" required value={product.title} class:list={['w-full', inputClasses]} data-title-input />
+	</div>
+
+	<div>
+		<label class={compactLabelClasses} for={`${id}-description`}>Description</label>
+		<textarea
+			id={`${id}-description`}
+			name="description"
+			rows="4"
+			placeholder="What it is, what it's good for, anything members should know before borrowing it."
+			class:list={['w-full', textareaClasses]}
+			data-description-input
+			set:text={product.description ?? ''}
+		/>
+	</div>
+
+	<div class="grid gap-stack sm:grid-cols-2">
+		<div>
+			<label class={compactLabelClasses} for={`${id}-category`}>Category</label>
+			<select id={`${id}-category`} name="categoryId" data-category-select class:list={['w-full', inputClasses]}>
+				<option value="">None</option>
+				{categories.map((category) => <option value={category.id} selected={category.id === product.categoryId}>{category.name}</option>)}
+			</select>
+		</div>
+		<div>
+			<label class={compactLabelClasses} for={`${id}-subcategory`}>Sub-category</label>
+			<select id={`${id}-subcategory`} name="subcategoryId" data-subcategory-select class:list={['w-full', inputClasses]}>
+				<option value="">None</option>
+				{subcategories.map((subcategory) => (
+					<option value={subcategory.id} data-category-id={subcategory.categoryId} selected={subcategory.id === product.subcategoryId}>{subcategory.name}</option>
+				))}
+			</select>
+		</div>
+	</div>
+
+	<div>
+		<label class={compactLabelClasses} for={`${id}-thumbnail`}>Photo</label>
+		<div class="flex items-center gap-3">
+			<span data-thumbnail-preview class="shrink-0"><Thumbnail src={product.thumbnailImageUrl} alt="" size={40} /></span>
+			<input
+				id={`${id}-thumbnail`}
+				name="thumbnailImageUrl"
+				type="text"
+				placeholder="/uploads/… or https://…"
+				value={product.thumbnailImageUrl ?? ''}
+				class:list={['min-w-0 flex-1', inputClasses]}
+				data-thumbnail-input
+			/>
+		</div>
+		<p class:list={[hintClasses, 'mt-snug']}>The plate the shop shows for this product. Paste a link, or copy an item's photo path.</p>
+	</div>
+
+	<div class="flex flex-col gap-controls">
+		<div class="flex items-center justify-between gap-controls">
+			<h4 class="text-sm font-bold text-text">Links</h4>
+			<TextMorphButton action="add" size="sm" data-add-link-row>Add link</TextMorphButton>
+		</div>
+		<p class={hintClasses}>Shown on the shop page: the maker's page, a manual, a how-to video.</p>
+		<div data-link-rows class="flex flex-col gap-3">
+			{product.links.map((link) => (
+				<div class="flex items-center gap-2" data-link-row>
+					<input name="linkLabel[]" type="text" placeholder="Label" aria-label="Link label" value={link.label} class:list={['w-36 shrink-0 sm:w-44', inputClasses]} />
+					<input name="linkUrl[]" type="text" placeholder="https://…" aria-label="Link address" value={link.url} class:list={['min-w-0 flex-1', inputClasses]} />
+					<MorphButton action="delete" variant="danger" label="Remove link" data-remove-link-row />
+				</div>
+			))}
+		</div>
+		<template data-link-row-template>
+			<div class="flex items-center gap-2" data-link-row>
+				<input name="linkLabel[]" type="text" placeholder="Label" aria-label="Link label" class:list={['w-36 shrink-0 sm:w-44', inputClasses]} />
+				<input name="linkUrl[]" type="text" placeholder="https://…" aria-label="Link address" class:list={['min-w-0 flex-1', inputClasses]} />
+				<MorphButton action="delete" variant="danger" label="Remove link" data-remove-link-row />
+			</div>
+		</template>
+	</div>
+</section>
+
+<script>
+	document.querySelectorAll<HTMLElement>('[data-details-fields]').forEach((fields) => {
+		// Links: plain repeated fields, so removing a row's node drops it.
+		const rows = fields.querySelector<HTMLElement>('[data-link-rows]')!;
+		const template = fields.querySelector<HTMLTemplateElement>('[data-link-row-template]')!;
+		fields.querySelector('[data-add-link-row]')?.addEventListener('click', () => {
+			rows.appendChild(template.content.cloneNode(true));
+			rows.querySelector<HTMLInputElement>('[data-link-row]:last-child input')?.focus();
+		});
+		fields.addEventListener('click', (event) => {
+			const remove = (event.target as Element).closest('[data-remove-link-row]');
+			if (!remove) return;
+			remove.closest('[data-link-row]')?.remove();
+			fields.dispatchEvent(new Event('input', { bubbles: true }));
+		});
+
+		// The photo preview follows the field.
+		const input = fields.querySelector<HTMLInputElement>('[data-thumbnail-input]')!;
+		const preview = fields.querySelector<HTMLElement>('[data-thumbnail-preview]')!;
+		const placeholder = preview.innerHTML;
+		input.addEventListener('change', () => {
+			const url = input.value.trim();
+			if (!url) {
+				preview.innerHTML = placeholder;
+				return;
+			}
+			const img = document.createElement('img');
+			img.src = url;
+			img.alt = '';
+			img.className = 'size-10 rounded-lg bg-plate object-cover';
+			img.addEventListener('error', () => (preview.innerHTML = placeholder));
+			preview.replaceChildren(img);
+		});
+
+		// Sub-categories follow the category. Rebuilt from a snapshot rather
+		// than toggling [hidden] on options, which Safari ignores; a choice
+		// that no longer fits resets to None.
+		const category = fields.querySelector<HTMLSelectElement>('[data-category-select]')!;
+		const subcategory = fields.querySelector<HTMLSelectElement>('[data-subcategory-select]')!;
+		const all = [...subcategory.querySelectorAll<HTMLOptionElement>('option[data-category-id]')];
+		const none = subcategory.querySelector<HTMLOptionElement>('option:not([data-category-id])')!;
+		const filter = () => {
+			const selected = subcategory.value;
+			const matching = all.filter((option) => option.dataset.categoryId === category.value);
+			subcategory.replaceChildren(none, ...matching);
+			subcategory.value = matching.some((option) => option.value === selected) ? selected : '';
+		};
+		category.addEventListener('change', filter);
+		filter();
+	});
+</script>

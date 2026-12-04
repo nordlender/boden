@@ -2,9 +2,8 @@
 // Shared "blind count" checklist — the header card, mismatch banner, and
 // per-line qty_<id> input form were near-identical copies between
 // retrieve/[id]/count.astro (retrieval) and return/[id].astro (return).
-// The moderator's count must always be blind, so `target` is only used
-// here to compute the correction message — it's never echoed into the
-// form as a hidden/pre-filled value.
+// The moderator's count must always be blind: lines carry only the
+// correction text, never the target (see src/lib/blindCount.ts).
 import ItemLine from '../ui/ItemLine.astro';
 import Button from '../ui/Button.astro';
 import Callout from '../ui/Callout.astro';
@@ -16,7 +15,6 @@ interface Line {
 	orderItemId: number;
 	itemName: string;
 	itemImageUrl?: string | null;
-	target: number;
 	enteredValue: number | null;
 	correction: string | null;
 }

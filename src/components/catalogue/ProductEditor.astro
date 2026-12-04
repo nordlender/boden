@@ -16,6 +16,7 @@
 //
 // Leaving with unsaved changes asks first; Cancel just goes back.
 import AppIcon from '../icons/AppIcon.astro';
+import FloatingBar from '../ui/FloatingBar.astro';
 import Callout from '../ui/Callout.astro';
 import TextMorphButton from '../ui/TextMorphButton.astro';
 import VariantThumb from './VariantThumb.astro';
@@ -307,7 +308,7 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 		</aside>
 	</div>
 
-	<footer class="sticky bottom-0 z-20 flex flex-wrap items-center gap-controls rounded-b-xl border-t border-border bg-surface px-card py-3 shadow-[0_-6px_14px_-10px_var(--color-shadow)]">
+	<FloatingBar label="Save product" open>
 		<fieldset class="inline-flex gap-1 rounded-lg border border-border p-1">
 			<legend class="sr-only">Shop visibility</legend>
 			<label class="cursor-pointer rounded-md px-3 py-1.5 text-sm font-medium text-text-muted hover:text-text has-[:checked]:bg-bg-subtle has-[:checked]:text-text has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus-ring">
@@ -324,7 +325,7 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 			<TextMorphButton href={`${listUrl}#${pid}`} action="cancel" data-editor-cancel />
 			<TextMorphButton type="submit" action="save" variant="primary">Save</TextMorphButton>
 		</div>
-	</footer>
+	</FloatingBar>
 </form>
 
 <script>

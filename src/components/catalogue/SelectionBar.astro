@@ -16,6 +16,7 @@
 //                   existing columns: new columns are added in Edit.
 //   Delete          archive, behind a confirm.
 import Dropdown from '../ui/Dropdown.astro';
+import FloatingBar from '../ui/FloatingBar.astro';
 import Button from '../ui/Button.astro';
 import ActionPopover from '../ui/ActionPopover.astro';
 import MorphButton from '../ui/MorphButton.astro';
@@ -37,13 +38,7 @@ const confirmId = `${formId}-delete-confirm`;
 const upward = 'bottom-full mb-3';
 const productTitle = new Map(products.map((product) => [product.id, product.title]));
 ---
-<div
-	class="selection-bar pointer-events-none invisible fixed inset-x-0 bottom-0 z-30 translate-y-3 px-gutter pb-4 opacity-0 transition-[opacity,transform,visibility] duration-(--dur-quick) ease-(--ease-out-expo) data-[open]:pointer-events-auto data-[open]:visible data-[open]:translate-y-0 data-[open]:opacity-100 motion-reduce:transition-none"
-	data-selection-bar={formId}
-	role="region"
-	aria-label="Selection"
->
-	<div class="mx-auto flex max-w-[calc(var(--container-5xl)-2*var(--ui-space-gutter))] flex-wrap items-center gap-controls rounded-xl border border-border-strong bg-surface px-4 py-3 shadow-xl shadow-shadow">
+<FloatingBar label="Selection" class="selection-bar" data-selection-bar={formId}>
 		<p class="text-sm text-text" aria-live="polite">
 			<span class="font-bold tabular-nums" data-selected-count>0</span> <span data-selected-noun>selected</span>
 		</p>
@@ -112,8 +107,7 @@ const productTitle = new Map(products.map((product) => [product.id, product.titl
 				<span class="tabular-nums" data-selected-count>0</span> <span data-selected-noun>selected</span> will be removed from the catalogue. Past orders keep them.
 			</p>
 		</ActionPopover>
-	</div>
-</div>
+</FloatingBar>
 
 <script>
 	type Kind = 'items' | 'sets';
@@ -212,13 +206,6 @@ const productTitle = new Map(products.map((product) => [product.id, product.titl
 			confirm.hidePopover();
 			form?.requestSubmit();
 		});
-
-		// The page keeps room under its last rows for the bar, whose height
-		// grows when it wraps on a phone: published as --selection-bar-space.
-		const panel = bar.firstElementChild as HTMLElement;
-		new ResizeObserver(() => {
-			document.documentElement.style.setProperty('--selection-bar-space', `${panel.offsetHeight + 24}px`);
-		}).observe(panel);
 
 		sync(bar);
 		window.addEventListener('pageshow', () => {

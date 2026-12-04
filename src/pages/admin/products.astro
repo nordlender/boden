@@ -205,13 +205,9 @@ const formId = 'catalogue-selection';
 	</div>
 
 	<ImageLightbox />
-	{!editing && (
-		<>
-			<SelectionBar formId={formId} products={productOptions} attributeKeysByProduct={attributeKeysByProduct} />
-			{/* Room to scroll the last rows clear of the floating selection bar. */}
-			<div class="h-16" style="height: var(--selection-bar-space, 4rem)" aria-hidden="true"></div>
-		</>
-	)}
+	{!editing && <SelectionBar formId={formId} products={productOptions} attributeKeysByProduct={attributeKeysByProduct} />}
+	{/* Room to scroll the last rows clear of the floating bar (selection, or Save in edit mode). */}
+	<div class="h-16" style="height: var(--floating-bar-space, 4rem)" aria-hidden="true"></div>
 </CatalogueShell>
 
 <script>

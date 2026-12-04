@@ -1,9 +1,10 @@
 import { db, type Tx } from '../db/client';
-import { items, productAttributeKeys, itemAttributeValues, units } from '../db/schema';
+import { items, products, productAttributeKeys, itemAttributeValues, units } from '../db/schema';
 import { eq, and, inArray } from 'drizzle-orm';
 import { getRealAvailability } from './availability';
 import { itemStockExtras } from './units';
 import { assertProductAcceptsKind } from './wizardVariants';
+import { autoVariantName, isAutoName, resolveVariantName } from './variantNames';
 
 export interface WizardAttribute {
 	key: string;
@@ -35,18 +36,6 @@ function slugify(input: string): string {
 		.replace(/[^a-z0-9]+/g, '-')
 		.replace(/^-+|-+$/g, '');
 	return base || 'item';
-}
-
-async function uniqueItemSlug(name: string): Promise<string> {
-	const base = slugify(name);
-	let candidate = base;
-	let suffix = 2;
-	// Small table — a loop of existence checks is fine, no need for a
-	// cleverer collision-avoidance scheme.
-	while (await db.query.items.findFirst({ where: (t, { eq }) => eq(t.slug, candidate) })) {
-		candidate = `${base}-${suffix++}`;
-	}
-	return candidate;
 }
 
 export async function getWizardItems(): Promise<{ unassigned: WizardItem[]; assigned: WizardItem[] }> {
@@ -91,30 +80,144 @@ export async function getWizardItems(): Promise<{ unassigned: WizardItem[]; assi
 	};
 }
 
-export async function listProductOptions(): Promise<{ id: number; title: string }[]> {
-	return db.query.products.findMany({
-		columns: { id: true, title: true },
-		orderBy: (t, { asc }) => asc(t.title),
-	});
+export interface ProductOption {
+	id: number;
+	title: string;
+	// What it holds now. A product holds items or sets, never both, so an
+	// item can only go under an 'items' or 'empty' product, a set under a
+	// 'sets' or 'empty' one.
+	kind: 'items' | 'sets' | 'empty';
+	// The column members choose by, if chosen: an item added under it is
+	// named from its value here.
+	variantKey: string | null;
+	status: 'hidden' | 'published';
 }
+
+export async function listProductOptions(): Promise<ProductOption[]> {
+	const rows = await db.query.products.findMany({
+		columns: { id: true, title: true, status: true },
+		orderBy: (t, { asc }) => asc(t.title),
+		with: {
+			attributeKeys: { columns: { name: true, isVariant: true } },
+			items: { columns: { id: true }, where: (t, { eq }) => eq(t.archived, false), limit: 1 },
+			sets: { columns: { id: true }, where: (t, { eq }) => eq(t.archived, false), limit: 1 },
+		},
+	});
+	return rows.map((row) => ({
+		id: row.id,
+		title: row.title,
+		status: row.status,
+		kind: row.sets.length > 0 ? 'sets' : row.items.length > 0 ? 'items' : 'empty',
+		variantKey: row.attributeKeys.find((key) => key.isVariant)?.name ?? null,
+	}));
+}
+
+// A product's title and its keys (variant flagged), read on the caller's
+// transaction.
+function productTemplate(tx: Tx, productId: number) {
+	const product = tx.select({ title: products.title }).from(products).where(eq(products.id, productId)).get();
+	if (!product) throw new Error(`Product ${productId} not found`);
+	const keys = tx
+		.select({ id: productAttributeKeys.id, name: productAttributeKeys.name, isVariant: productAttributeKeys.isVariant })
+		.from(productAttributeKeys)
+		.where(eq(productAttributeKeys.productId, productId))
+		.all();
+	return { title: product.title, keys, variant: keys.find((key) => key.isVariant) ?? null };
+}
+
+// Each item's name, product title and variant value as stored now, so a
+// change can tell which names were auto (variantNames.ts) and should follow.
+function autoNamedItems(tx: Tx, itemIds: number[]): Set<number> {
+	if (itemIds.length === 0) return new Set();
+	const rows = tx
+		.select({ id: items.id, name: items.name, title: products.title, productId: items.productId })
+		.from(items)
+		.leftJoin(products, eq(items.productId, products.id))
+		.where(inArray(items.id, itemIds))
+		.all();
+	const auto = new Set<number>();
+	for (const row of rows) {
+		const variantValue = row.productId === null ? null : variantValueOf(tx, row.id, row.productId);
+		if (isAutoName(row.name, row.title, variantValue)) auto.add(row.id);
+	}
+	return auto;
+}
+
+function variantValueOf(tx: Tx, itemId: number, productId: number): string | null {
+	const row = tx
+		.select({ value: itemAttributeValues.value })
+		.from(itemAttributeValues)
+		.innerJoin(productAttributeKeys, eq(itemAttributeValues.attributeId, productAttributeKeys.id))
+		.where(and(eq(itemAttributeValues.itemId, itemId), eq(productAttributeKeys.productId, productId), eq(productAttributeKeys.isVariant, true)))
+		.get();
+	return row?.value ?? null;
+}
+
+// Re-derives the names of the given (previously auto-named) items from
+// their current product and variant value.
+function refreshAutoNames(tx: Tx, itemIds: Iterable<number>): void {
+	for (const id of itemIds) {
+		const row = tx
+			.select({ productId: items.productId, title: products.title })
+			.from(items)
+			.leftJoin(products, eq(items.productId, products.id))
+			.where(eq(items.id, id))
+			.get();
+		if (!row || row.productId === null) continue;
+		const name = autoVariantName(row.title, variantValueOf(tx, id, row.productId));
+		if (name) tx.update(items).set({ name }).where(eq(items.id, id)).run();
+	}
+}
+
+export class ItemInputError extends Error {}
 
 // Creates the item with `unitCount` blank placeholder units (default 1, the
 // old stockCount default) — the admin fills in brand/serial/etc. per unit
 // afterwards on /admin/items/[id]/units.
-export async function createItem(input: { name: string; imageUrl?: string | null; unitCount?: number }): Promise<number> {
-	const slug = await uniqueItemSlug(input.name);
+//
+// With a product, the item goes straight under it with a value for every
+// field of its template (the variant field takes `variantValue`), and a
+// blank name is derived from the product and that value (variantNames.ts).
+// Without one, the name is required.
+export async function createItem(input: {
+	name?: string;
+	imageUrl?: string | null;
+	unitCount?: number;
+	productId?: number | null;
+	variantValue?: string | null;
+}): Promise<number> {
 	const unitCount = input.unitCount ?? 1;
 	return db.transaction((tx) => {
+		const template = input.productId ? productTemplate(tx, input.productId) : null;
+		if (input.productId) assertProductAcceptsKind(tx, input.productId, 'item');
+		const variantValue = input.variantValue?.trim() ?? '';
+		const name = resolveVariantName(input.name ?? '', template?.title, template?.variant ? variantValue : null);
+		if (!name) throw new ItemInputError('Give the item a name, or choose its product');
+
 		const created = tx
 			.insert(items)
-			.values({ name: input.name, slug, imageUrl: input.imageUrl?.trim() || null })
+			.values({ name, slug: uniqueItemSlugTx(tx, name), imageUrl: input.imageUrl?.trim() || null, productId: input.productId ?? null })
 			.returning({ id: items.id })
 			.get();
 		if (unitCount > 0) {
 			tx.insert(units).values(Array.from({ length: unitCount }, () => ({ itemId: created.id }))).run();
 		}
+		if (template && template.keys.length > 0) {
+			tx.insert(itemAttributeValues)
+				.values(template.keys.map((key) => ({ itemId: created.id, attributeId: key.id, value: key.isVariant ? variantValue : '' })))
+				.run();
+		}
 		return created.id;
 	});
+}
+
+function uniqueItemSlugTx(tx: Tx, name: string): string {
+	const base = slugify(name);
+	let candidate = base;
+	for (let suffix = 2; tx.select({ id: items.id }).from(items).where(eq(items.slug, candidate)).get(); suffix++) {
+		candidate = `${base}-${suffix}`;
+	}
+	return candidate;
 }
 
 // docs/schema.md Work item: "'Set product' reassignment must keep attribute
@@ -142,6 +245,8 @@ export async function setItemsProduct(itemIds: number[], productId: number): Pro
 			.all();
 
 		const changingIds = current.filter((item) => item.productId !== productId).map((item) => item.id);
+		// Auto-named items take the new product's name (their values start blank).
+		const followNames = autoNamedItems(tx, changingIds);
 
 		tx.update(items).set({ productId }).where(inArray(items.id, itemIds)).run();
 
@@ -160,101 +265,8 @@ export async function setItemsProduct(itemIds: number[], productId: number): Pro
 				.values(changingIds.flatMap((itemId) => keys.map((key) => ({ itemId, attributeId: key.id, value: '' }))))
 				.run();
 		}
+		refreshAutoNames(tx, followNames);
 	});
-}
-
-// Looks up the product's attribute key by name, creating it and fanning out
-// a blank value to every existing item of the product if it doesn't exist
-// yet — docs/schema.md Work item "fan out new template fields to existing
-// items". Shared by the single-item and bulk attribute editing entry points
-// below so the fan-out logic can't drift between the two.
-function getOrCreateAttributeKey(tx: Tx, productId: number, trimmedKey: string): number {
-	const existing = tx
-		.select({ id: productAttributeKeys.id })
-		.from(productAttributeKeys)
-		.where(and(eq(productAttributeKeys.productId, productId), eq(productAttributeKeys.name, trimmedKey)))
-		.get();
-	if (existing) return existing.id;
-
-	const created = tx
-		.insert(productAttributeKeys)
-		.values({ productId, name: trimmedKey })
-		.returning({ id: productAttributeKeys.id })
-		.get();
-
-	const siblingItems = tx.select({ id: items.id }).from(items).where(eq(items.productId, productId)).all();
-	if (siblingItems.length > 0) {
-		tx.insert(itemAttributeValues)
-			.values(siblingItems.map((sibling) => ({ itemId: sibling.id, attributeId: created.id, value: '' })))
-			.run();
-	}
-
-	return created.id;
-}
-
-// docs/schema.md Work item: "attribute editing entry points" (single-item).
-export async function setItemAttributeValue(itemId: number, key: string, value: string): Promise<void> {
-	const trimmedKey = key.trim();
-	if (!trimmedKey) throw new Error('Attribute key is required');
-
-	const item = await db.query.items.findFirst({ where: (t, { eq }) => eq(t.id, itemId) });
-	if (!item || item.productId === null) throw new Error('Item has no product assigned');
-	const productId = item.productId;
-
-	db.transaction((tx) => {
-		const attributeId = getOrCreateAttributeKey(tx, productId, trimmedKey);
-
-		tx.insert(itemAttributeValues)
-			.values({ itemId, attributeId, value })
-			.onConflictDoUpdate({
-				target: [itemAttributeValues.itemId, itemAttributeValues.attributeId],
-				set: { value },
-			})
-			.run();
-	});
-}
-
-export interface AttributeGridCell {
-	itemId: number;
-	key: string;
-	value: string;
-}
-
-export type AttributeGridResult = { ok: true } | { ok: false; error: 'not_on_product' | 'unknown_key' };
-
-// The product page's attributes matrix (items × the product's keys): saves
-// the cells that changed, in one transaction. Every item must belong to the
-// product and every key must already be on its template — the matrix adds
-// keys through the product (products.ts's addProductAttributeKeys), never
-// by typing a new name into a cell.
-export async function setAttributeGrid(productId: number, cells: AttributeGridCell[]): Promise<AttributeGridResult> {
-	if (cells.length === 0) return { ok: true };
-
-	const itemIds = [...new Set(cells.map((cell) => cell.itemId))];
-	const owned = await db.select({ id: items.id }).from(items).where(and(inArray(items.id, itemIds), eq(items.productId, productId)));
-	if (owned.length !== itemIds.length) return { ok: false, error: 'not_on_product' };
-
-	const keys = await db
-		.select({ id: productAttributeKeys.id, name: productAttributeKeys.name })
-		.from(productAttributeKeys)
-		.where(eq(productAttributeKeys.productId, productId));
-	const keyIds = new Map(keys.map((key) => [key.name, key.id]));
-	if (cells.some((cell) => !keyIds.has(cell.key.trim()))) return { ok: false, error: 'unknown_key' };
-
-	db.transaction((tx) => {
-		for (const cell of cells) {
-			const attributeId = keyIds.get(cell.key.trim())!;
-			const value = cell.value.trim();
-			tx.insert(itemAttributeValues)
-				.values({ itemId: cell.itemId, attributeId, value })
-				.onConflictDoUpdate({
-					target: [itemAttributeValues.itemId, itemAttributeValues.attributeId],
-					set: { value },
-				})
-				.run();
-		}
-	});
-	return { ok: true };
 }
 
 // null return means "no single shared product" — either the items span more
@@ -270,33 +282,36 @@ async function sharedProductId(itemIds: number[]): Promise<number | null> {
 	return only ?? null;
 }
 
-export type BulkAttributeResult = { ok: true } | { ok: false; error: 'no_shared_product' };
+export type BulkAttributeResult = { ok: true } | { ok: false; error: 'no_shared_product' | 'unknown_key' };
 
-// docs/schema.md Work item: "attribute editing entry points" (bulk). Applies
-// every key/value pair to every selected item, after confirming they all
-// share one product (i.e. one attribute template) — the caller is
-// responsible for surfacing `no_shared_product` as the doc's "warning...
-// disable every control except Cancel/Close".
+// The selection bar's Set attributes (docs/schema.md's "attribute editing
+// entry points", bulk). Applies every key/value pair to every selected
+// item, after confirming they all share one product (one attribute
+// template). Only that product's existing keys: new columns are added in the
+// product's edit mode, never from here. Auto-named items (variantNames.ts)
+// follow a changed variant value.
 export async function setBulkAttributeValues(itemIds: number[], values: WizardAttribute[]): Promise<BulkAttributeResult> {
 	const productId = await sharedProductId(itemIds);
 	if (productId === null) return { ok: false, error: 'no_shared_product' };
 
-	db.transaction((tx) => {
-		for (const { key, value } of values) {
-			const trimmedKey = key.trim();
-			if (!trimmedKey) continue;
+	return db.transaction((tx): BulkAttributeResult => {
+		const keyIds = new Map(
+			tx.select({ id: productAttributeKeys.id, name: productAttributeKeys.name }).from(productAttributeKeys).where(eq(productAttributeKeys.productId, productId)).all().map((key) => [key.name, key.id]),
+		);
+		const pairs = values.map(({ key, value }) => ({ key: key.trim(), value: value.trim() })).filter((pair) => pair.key);
+		if (pairs.some((pair) => !keyIds.has(pair.key))) return { ok: false, error: 'unknown_key' };
 
-			const attributeId = getOrCreateAttributeKey(tx, productId, trimmedKey);
-
+		const followNames = autoNamedItems(tx, itemIds);
+		for (const { key, value } of pairs) {
 			tx.insert(itemAttributeValues)
-				.values(itemIds.map((itemId) => ({ itemId, attributeId, value })))
+				.values(itemIds.map((itemId) => ({ itemId, attributeId: keyIds.get(key)!, value })))
 				.onConflictDoUpdate({
 					target: [itemAttributeValues.itemId, itemAttributeValues.attributeId],
 					set: { value },
 				})
 				.run();
 		}
+		refreshAutoNames(tx, followNames);
+		return { ok: true };
 	});
-
-	return { ok: true };
 }

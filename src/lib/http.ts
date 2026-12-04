@@ -99,7 +99,7 @@ export function requireModerator(locals: APIContext['locals']): Response | null 
 
 /**
  * Picks a safe post-submit redirect target out of a form's `redirectTo`
- * field, falling back to `fallback` (default `/admin/items`) for anything
+ * field, falling back to `fallback` (default `/admin/products`) for anything
  * that isn't a same-origin path.
  *
  * `redirectTo.startsWith('/')` alone is not enough: browsers resolve a
@@ -114,7 +114,7 @@ export function requireModerator(locals: APIContext['locals']): Response | null 
  *
  * Shared by any form using the `redirectTo` field pattern.
  */
-export function safeRedirectTarget(form: FormData, origin: string, fallback = '/admin/items'): string {
+export function safeRedirectTarget(form: FormData, origin: string, fallback = '/admin/products'): string {
 	const redirectTo = form.get('redirectTo');
 	// Require a path (leading "/"), same as before — this alone still lets a
 	// protocol-relative URL like "//evil.com/x" through, since it also starts

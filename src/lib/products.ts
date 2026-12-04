@@ -44,7 +44,7 @@ function slugify(input: string): string {
 // Same collision-avoidance shape as wizard.ts's uniqueItemSlug/setWizard.ts's
 // equivalent. Runs on the caller's transaction so the check and the write
 // that follows can't interleave with another save.
-function uniqueProductSlug(tx: Tx, title: string, excludeId?: number): string {
+export function uniqueProductSlug(tx: Tx, title: string, excludeId?: number): string {
 	const base = slugify(title);
 	let candidate = base;
 	let suffix = 2;
@@ -60,7 +60,7 @@ export class ProductInputError extends Error {}
 
 // A subcategory only makes sense under its own category, and both ids must
 // exist — the form's client-side filter is just a convenience.
-function assertValidClassification(tx: Tx, categoryId: number | null | undefined, subcategoryId: number | null | undefined): void {
+export function assertValidClassification(tx: Tx, categoryId: number | null | undefined, subcategoryId: number | null | undefined): void {
 	if (categoryId != null && !tx.select({ id: categories.id }).from(categories).where(eq(categories.id, categoryId)).get()) {
 		throw new ProductInputError('Unknown category');
 	}
@@ -183,7 +183,7 @@ export async function addProductAttributeKeys(productId: number, names: string[]
 
 // Unlike adding keys, flagging is freely reversible (no item data is
 // touched), so this runs on edit too: exactly the named keys end up flagged.
-function applyVariantKeys(tx: Tx, productId: number, names: string[] | undefined): void {
+export function applyVariantKeys(tx: Tx, productId: number, names: string[] | undefined): void {
 	if (!names) return;
 	const wanted = new Set(names.map((name) => name.trim()).filter(Boolean));
 	const keys = tx.select({ id: productAttributeKeys.id, name: productAttributeKeys.name }).from(productAttributeKeys).where(eq(productAttributeKeys.productId, productId)).all();
@@ -192,7 +192,7 @@ function applyVariantKeys(tx: Tx, productId: number, names: string[] | undefined
 	}
 }
 
-function dedupeKeyNames(names: string[]): string[] {
+export function dedupeKeyNames(names: string[]): string[] {
 	const seen = new Set<string>();
 	const result: string[] = [];
 	for (const raw of names) {
@@ -204,7 +204,7 @@ function dedupeKeyNames(names: string[]): string[] {
 	return result;
 }
 
-function insertLinks(tx: Tx, productId: number, links: ProductLinkInput[]): void {
+export function insertLinks(tx: Tx, productId: number, links: ProductLinkInput[]): void {
 	const rows = links
 		.map((link) => ({ label: link.label.trim(), url: link.url.trim() }))
 		.filter((link) => link.label && link.url);
@@ -219,7 +219,7 @@ function insertLinks(tx: Tx, productId: number, links: ProductLinkInput[]): void
 // the product a blank value for each — otherwise they'd silently be missing a
 // field the template now defines. On create there are no items yet, so the
 // fan-out is a no-op.
-function insertAttributeKeys(tx: Tx, productId: number, names: string[]): void {
+export function insertAttributeKeys(tx: Tx, productId: number, names: string[]): void {
 	if (names.length === 0) return;
 
 	const last = tx

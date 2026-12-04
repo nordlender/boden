@@ -1,0 +1,144 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { eq } from 'drizzle-orm';
+import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
+import * as schema from '../../db/schema';
+import { createTestDb } from '../../db/testDb';
+import type { ProductSaveInput } from '../productSaveForm';
+
+let testDb: BetterSQLite3Database<typeof schema>;
+
+vi.mock('../../db/client', () => ({
+	get db() {
+		return testDb;
+	},
+}));
+
+const { saveProduct } = await import('../productSave');
+
+const details = (status: 'hidden' | 'published' = 'hidden'): ProductSaveInput['details'] => ({
+	title: 'Climbing Harness',
+	status,
+	description: 'Sit harness.',
+	categoryId: null,
+	subcategoryId: null,
+	thumbnailImageUrl: null,
+	links: [{ label: 'Maker', url: 'https://example.com' }],
+});
+
+function seed() {
+	const product = testDb.insert(schema.products).values({ slug: 'harness', title: 'Harness' }).returning().get();
+	const size = testDb.insert(schema.productAttributeKeys).values({ productId: product.id, name: 'Size', sortOrder: 0 }).returning().get();
+	const item = testDb.insert(schema.items).values({ slug: 'h1', name: 'harness', productId: product.id }).returning().get();
+	testDb.insert(schema.itemAttributeValues).values({ itemId: item.id, attributeId: size.id, value: 'S' }).run();
+	return { productId: product.id, itemId: item.id };
+}
+
+const valuesOf = (itemId: number) =>
+	testDb
+		.select({ key: schema.productAttributeKeys.name, value: schema.itemAttributeValues.value })
+		.from(schema.itemAttributeValues)
+		.innerJoin(schema.productAttributeKeys, eq(schema.itemAttributeValues.attributeId, schema.productAttributeKeys.id))
+		.where(eq(schema.itemAttributeValues.itemId, itemId))
+		.all()
+		.sort((a, b) => a.key.localeCompare(b.key));
+
+describe('saveProduct', () => {
+	beforeEach(() => {
+		testDb = createTestDb();
+	});
+
+	it('saves details, a new column, the variant, values, auto names and a new row in one go', async () => {
+		const { productId, itemId } = seed();
+		const result = await saveProduct(productId, {
+			details: details(),
+			newKeys: ['Color'],
+			variantKey: 'Size',
+			items: [
+				{ ref: { kind: 'existing', id: itemId }, name: '', values: new Map([['Size', 'M'], ['Color', 'Red']]) },
+				{ ref: { kind: 'new', key: '1' }, name: '', values: new Map([['Size', 'L'], ['Color', 'Blue']]) },
+			],
+			sets: [],
+		});
+		expect(result).toEqual({ ok: true, status: 'hidden', blocked: [] });
+
+		const product = testDb.select().from(schema.products).where(eq(schema.products.id, productId)).get()!;
+		expect(product).toMatchObject({ title: 'Climbing Harness', slug: 'climbing-harness', description: 'Sit harness.' });
+		const keys = testDb.select().from(schema.productAttributeKeys).where(eq(schema.productAttributeKeys.productId, productId)).all();
+		expect(keys.map((key) => [key.name, key.isVariant])).toEqual([['Size', true], ['Color', false]]);
+
+		const rows = testDb.select().from(schema.items).where(eq(schema.items.productId, productId)).all();
+		expect(rows.map((row) => row.name)).toEqual(['climbing-harness-m', 'climbing-harness-l']);
+		expect(valuesOf(itemId)).toEqual([{ key: 'Color', value: 'Red' }, { key: 'Size', value: 'M' }]);
+		// The new row gets one placeholder unit, like Add item.
+		expect(testDb.select().from(schema.units).where(eq(schema.units.itemId, rows[1].id)).all()).toHaveLength(1);
+		expect(testDb.select().from(schema.productLinks).all()).toHaveLength(1);
+	});
+
+	it('keeps a typed name', async () => {
+		const { productId, itemId } = seed();
+		await saveProduct(productId, { details: details(), newKeys: [], variantKey: 'Size', items: [{ ref: { kind: 'existing', id: itemId }, name: 'Spare Harness', values: new Map([['Size', 'S']]) }], sets: [] });
+		expect(testDb.select().from(schema.items).where(eq(schema.items.id, itemId)).get()!.name).toBe('spare-harness');
+	});
+
+	it('saves but stays unpublished while a blocking issue remains', async () => {
+		const { productId, itemId } = seed();
+		const result = await saveProduct(productId, {
+			details: details('published'),
+			newKeys: [],
+			variantKey: 'Size',
+			items: [
+				{ ref: { kind: 'existing', id: itemId }, name: '', values: new Map([['Size', 'M']]) },
+				{ ref: { kind: 'new', key: '1' }, name: '', values: new Map([['Size', 'M']]) },
+			],
+			sets: [],
+		});
+		expect(result.ok && result.status).toBe('hidden');
+		expect(result.ok && result.blocked.map((issue) => issue.kind)).toEqual(['variant_repeats']);
+		expect(testDb.select().from(schema.products).where(eq(schema.products.id, productId)).get()!.status).toBe('hidden');
+		expect(valuesOf(itemId)).toEqual([{ key: 'Size', value: 'M' }]);
+	});
+
+	it('publishes when nothing blocks', async () => {
+		const { productId, itemId } = seed();
+		const result = await saveProduct(productId, { details: details('published'), newKeys: [], variantKey: null, items: [{ ref: { kind: 'existing', id: itemId }, name: '', values: new Map([['Size', 'S']]) }], sets: [] });
+		expect(result).toEqual({ ok: true, status: 'published', blocked: [] });
+	});
+
+	it('refuses rows from another product and a variant column that does not exist', async () => {
+		const { productId } = seed();
+		const other = testDb.insert(schema.items).values({ slug: 'x', name: 'x' }).returning().get();
+		expect((await saveProduct(productId, { details: details(), newKeys: [], variantKey: undefined, items: [{ ref: { kind: 'existing', id: other.id }, name: '', values: new Map() }], sets: [] })).ok).toBe(false);
+		expect((await saveProduct(productId, { details: details(), newKeys: [], variantKey: 'Weight', items: [], sets: [] })).ok).toBe(false);
+		// Nothing was written.
+		expect(testDb.select().from(schema.products).where(eq(schema.products.id, productId)).get()!.title).toBe('Harness');
+	});
+
+	it('saves set labels, names and whole contents, and adds new sets', async () => {
+		const product = testDb.insert(schema.products).values({ slug: 'kit', title: 'Rope Kit' }).returning().get();
+		const set = testDb.insert(schema.sets).values({ slug: 'kit-1', name: 'kit', productId: product.id }).returning().get();
+		const [a, b] = ['a', 'b'].map((slug) => testDb.insert(schema.items).values({ slug, name: slug }).returning().get());
+		testDb.insert(schema.setItems).values({ setId: set.id, itemId: a.id, quantity: 1 }).run();
+
+		const result = await saveProduct(product.id, {
+			details: { ...details(), title: 'Rope Kit' },
+			newKeys: [],
+			variantKey: undefined,
+			items: [],
+			sets: [
+				{ ref: { kind: 'existing', id: set.id }, name: '', label: 'S', components: [{ itemId: b.id, quantity: 2 }] },
+				{ ref: { kind: 'new', key: '1' }, name: '', label: 'M', components: [{ itemId: a.id, quantity: 1 }] },
+			],
+		});
+		expect(result.ok).toBe(true);
+		const rows = testDb.select().from(schema.sets).where(eq(schema.sets.productId, product.id)).all();
+		expect(rows.map((row) => [row.name, row.label])).toEqual([['rope-kit-s', 'S'], ['rope-kit-m', 'M']]);
+		expect(testDb.select({ itemId: schema.setItems.itemId, quantity: schema.setItems.quantity }).from(schema.setItems).where(eq(schema.setItems.setId, set.id)).all()).toEqual([{ itemId: b.id, quantity: 2 }]);
+	});
+
+	it('refuses adding items to a product of sets', async () => {
+		const product = testDb.insert(schema.products).values({ slug: 'kit', title: 'Kit' }).returning().get();
+		testDb.insert(schema.sets).values({ slug: 'kit-1', name: 'kit', productId: product.id }).run();
+		const result = await saveProduct(product.id, { details: details(), newKeys: [], variantKey: undefined, items: [{ ref: { kind: 'new', key: '1' }, name: '', values: new Map() }], sets: [] });
+		expect(result).toEqual({ ok: false, error: 'A product holds items or sets, not both' });
+	});
+});

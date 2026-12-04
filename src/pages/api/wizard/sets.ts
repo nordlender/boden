@@ -1,22 +1,40 @@
 export const prerender = false;
 
+// Add → Set. Same product choice as Add item, plus the set's label (what
+// members pick it by, its variant value) and optional starting contents
+// (compItem[] / compQty[]). A blank name is derived from product + label.
 // Also gated by src/middleware/prefixes.ts's ROUTE_RULES ('/api/wizard'),
 // but that's defense-in-depth — keep this inline check too (see items.ts).
 
 import type { APIRoute } from 'astro';
-import { createSet } from '../../../lib/setWizard';
-import { parseNamedEntityForm, requireAdmin, safeRedirectTarget } from '../../../lib/http';
+import { createSet, SetInputError } from '../../../lib/setWizard';
+import { ProductKindConflictError } from '../../../lib/wizardVariants';
+import { isPositiveInteger, requireAdmin } from '../../../lib/http';
+import { formText, readProductChoice, resolveProductChoice } from '../../../lib/variantCreateForm';
 
-export const POST: APIRoute = async ({ request, redirect, locals, url }) => {
+export const POST: APIRoute = async ({ request, redirect, locals }) => {
 	const forbidden = requireAdmin(locals);
 	if (forbidden) return forbidden;
 
 	const form = await request.formData();
-	const fields = parseNamedEntityForm(form);
-	if (!fields) {
-		return new Response('Set name is required', { status: 400 });
+	const choice = readProductChoice(form);
+	if (choice.kind === 'invalid') return new Response('Choose a product, or name the new one', { status: 400 });
+	if (choice.kind === 'none' && !formText(form, 'name')) return new Response('Set name is required', { status: 400 });
+
+	const itemIds = form.getAll('compItem[]').map(Number);
+	const quantities = form.getAll('compQty[]').map(Number);
+	const components = itemIds.map((itemId, index) => ({ itemId, quantity: quantities[index] ?? 1 }));
+	if (components.some((c) => !isPositiveInteger(c.itemId) || !isPositiveInteger(c.quantity))) {
+		return new Response('Each item in the set needs a whole-number quantity above zero', { status: 400 });
 	}
 
-	await createSet(fields);
-	return redirect(safeRedirectTarget(form, url.origin, '/admin/sets'));
+	try {
+		const productId = await resolveProductChoice(choice);
+		await createSet({ name: formText(form, 'name'), imageUrl: formText(form, 'imageUrl') || null, productId, label: formText(form, 'label'), components });
+		return redirect(productId ? `/admin/products?open=${productId}#product-${productId}` : '/admin/products#needs-product');
+	} catch (error) {
+		if (error instanceof ProductKindConflictError) return new Response('That product holds items. A set needs a product of sets, or a new one.', { status: 409 });
+		if (error instanceof SetInputError) return new Response(error.message, { status: 400 });
+		throw error;
+	}
 };

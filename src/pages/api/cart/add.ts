@@ -8,7 +8,8 @@
 
 import type { APIRoute } from 'astro';
 import { addToCart } from '../../../lib/cart';
-import { cartEntryRef, isCartEntryAvailable, parseCartEntryKind } from '../../../lib/cart-http';
+import { isCartEntryAvailable, parseCartEntryKind } from '../../../lib/cart-http';
+import { articleRef } from '../../../lib/articles';
 import { safeRedirectTarget } from '../../../lib/http';
 
 export const POST: APIRoute = async ({ request, cookies, redirect, url: requestUrl }) => {
@@ -39,14 +40,16 @@ export const POST: APIRoute = async ({ request, cookies, redirect, url: requestU
 		return new Response(kind === 'item' ? 'Invalid item' : 'Invalid kit', { status: 400 });
 	}
 
+	const ref = articleRef(kind, id);
+
 	// A shopper can only ever reach this from a rendered product page, so an
 	// id that doesn't resolve to a live, published-product row means a
 	// stale/tampered request, not a normal flow to redirect through.
-	if (!(await isCartEntryAvailable(kind, id))) {
+	if (!(await isCartEntryAvailable(ref))) {
 		return new Response(kind === 'item' ? 'Item not available' : 'Kit not available', { status: 404 });
 	}
 
-	addToCart(cookies, { ...cartEntryRef(kind, id), quantity });
+	addToCart(cookies, { ...ref, quantity });
 
 	const target = safeRedirectTarget(form, requestUrl.origin, '/');
 	// Read by CartSidebar.astro's script to auto-open the sidebar after the

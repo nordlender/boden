@@ -7,7 +7,7 @@ import { db, type Tx } from '../db/client';
 import { items, kits } from '../db/schema';
 import { and, eq, inArray } from 'drizzle-orm';
 
-export type ArticleKind = 'item' | 'kit';
+import type { ArticleKind } from './articles';
 
 const tables = { item: items, kit: kits } as const;
 const otherKind = { item: 'kit', kit: 'item' } as const;

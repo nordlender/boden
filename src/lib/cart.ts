@@ -4,23 +4,13 @@ import { getOccupiedToday } from './availability';
 import { itemStockExtras } from './units';
 import { sortAttributes } from './shop';
 import { computeKitAvailability, getKitChildrenDetailedBulk } from './kits';
+import { articleKey, type ArticleEntry, type ArticleRef } from './articles';
 
-// A cart line either points at one item or at one kit — see docs/schema.md
-// (or src/db/schema.ts's `kits` comment) for why a kit is a second, bundled
-// alternative to an item rather than a variant of it. Both shapes stay flat
-// (no `type` discriminant) so plain `{ itemId, quantity }` cookies written
-// before kits existed keep parsing the same way — see entryKey() below for
-// how the two are told apart.
-export type CartEntry = { itemId: number; quantity: number } | { kitId: number; quantity: number };
-
-// What addToCart/updateCartQuantity/removeFromCart key a cart line by —
-// CartEntry minus `quantity`, so callers that already have an entry can pass
-// it directly (structural typing: a CartEntry satisfies this too).
-type EntryRef = { itemId: number } | { kitId: number };
-
-export function entryKey(ref: EntryRef): string {
-	return 'itemId' in ref ? `item:${ref.itemId}` : `kit:${ref.kitId}`;
-}
+// A cart line: one item or one kit, and how many (an article entry, see
+// articles.ts; docs/schema.md or src/db/schema.ts's `kits` comment explain why
+// a kit is a second, bundled alternative to an item). Both shapes stay flat
+// (no `type` discriminant): articles.ts's articleKey tells them apart.
+export type CartEntry = ArticleEntry;
 
 export interface CartItemAttribute {
 	key: string;
@@ -100,8 +90,8 @@ export function setCart(cookies: AstroCookies, cart: CartEntry[]) {
 
 export function addToCart(cookies: AstroCookies, entry: CartEntry) {
 	const cart = getCart(cookies);
-	const key = entryKey(entry);
-	const existing = cart.find((e) => entryKey(e) === key);
+	const key = articleKey(entry);
+	const existing = cart.find((e) => articleKey(e) === key);
 	if (existing) {
 		existing.quantity += entry.quantity;
 	} else {
@@ -114,18 +104,18 @@ export function addToCart(cookies: AstroCookies, entry: CartEntry) {
 // is already there) — used by the cart sidebar's per-row quantity
 // field. A quantity <= 0 removes the line entirely rather than storing a
 // zero/negative entry.
-export function updateCartQuantity(cookies: AstroCookies, ref: EntryRef, quantity: number) {
+export function updateCartQuantity(cookies: AstroCookies, ref: ArticleRef, quantity: number) {
 	const cart = getCart(cookies);
-	const key = entryKey(ref);
+	const key = articleKey(ref);
 	if (quantity <= 0) {
 		setCart(
 			cookies,
-			cart.filter((e) => entryKey(e) !== key),
+			cart.filter((e) => articleKey(e) !== key),
 		);
 		return;
 	}
 
-	const existing = cart.find((e) => entryKey(e) === key);
+	const existing = cart.find((e) => articleKey(e) === key);
 	if (existing) {
 		existing.quantity = quantity;
 	} else {
@@ -134,12 +124,12 @@ export function updateCartQuantity(cookies: AstroCookies, ref: EntryRef, quantit
 	setCart(cookies, cart);
 }
 
-export function removeFromCart(cookies: AstroCookies, ref: EntryRef) {
+export function removeFromCart(cookies: AstroCookies, ref: ArticleRef) {
 	const cart = getCart(cookies);
-	const key = entryKey(ref);
+	const key = articleKey(ref);
 	setCart(
 		cookies,
-		cart.filter((e) => entryKey(e) !== key),
+		cart.filter((e) => articleKey(e) !== key),
 	);
 }
 
@@ -180,7 +170,7 @@ export function parseCartEntries(raw: string): CartEntry[] | null {
 		const id = (e as Record<string, unknown>)[hasItem ? 'itemId' : 'kitId'];
 		if (!isPositiveInt(quantity) || !isPositiveInt(id)) return null;
 		const entry: CartEntry = hasItem ? { itemId: id, quantity } : { kitId: id, quantity };
-		const key = entryKey(entry);
+		const key = articleKey(entry);
 		if (seen.has(key)) return null;
 		seen.add(key);
 		entries.push(entry);
@@ -192,9 +182,9 @@ export function parseCartEntries(raw: string): CartEntry[] | null {
 // clear, because the cookie may have gained lines (or quantity) in another
 // tab after the confirm page rendered; those stay for a later order.
 export function subtractFromCart(cookies: AstroCookies, ordered: CartEntry[]) {
-	const orderedQty = new Map(ordered.map((e) => [entryKey(e), e.quantity]));
+	const orderedQty = new Map(ordered.map((e) => [articleKey(e), e.quantity]));
 	const remaining = getCart(cookies)
-		.map((e) => ({ ...e, quantity: e.quantity - (orderedQty.get(entryKey(e)) ?? 0) }))
+		.map((e) => ({ ...e, quantity: e.quantity - (orderedQty.get(articleKey(e)) ?? 0) }))
 		.filter((e) => e.quantity > 0);
 	setCart(cookies, remaining);
 }
@@ -299,8 +289,8 @@ export async function getCartLines(cookies: AstroCookies): Promise<CartLine[]> {
 
 	// Rebuild in the cart's own stored order rather than items-then-kits.
 	const linesByKey = new Map<string, CartLine>();
-	for (const line of itemLines) linesByKey.set(entryKey({ itemId: line.itemId }), line);
-	for (const line of kitLines) linesByKey.set(entryKey({ kitId: line.kitId }), line);
+	for (const line of itemLines) linesByKey.set(articleKey({ itemId: line.itemId }), line);
+	for (const line of kitLines) linesByKey.set(articleKey({ kitId: line.kitId }), line);
 
-	return cart.map((entry) => linesByKey.get(entryKey(entry))).filter((line): line is CartLine => line !== undefined);
+	return cart.map((entry) => linesByKey.get(articleKey(entry))).filter((line): line is CartLine => line !== undefined);
 }

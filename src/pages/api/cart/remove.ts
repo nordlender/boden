@@ -2,7 +2,8 @@
 
 import type { APIRoute } from 'astro';
 import { removeFromCart } from '../../../lib/cart';
-import { cartEntryRef, parseCartEntryKind } from '../../../lib/cart-http';
+import { parseCartEntryKind } from '../../../lib/cart-http';
+import { articleRef } from '../../../lib/articles';
 
 export const POST: APIRoute = async ({ request, cookies, redirect }) => {
 	const form = await request.formData();
@@ -19,6 +20,6 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
 		return new Response(kind === 'item' ? 'Invalid item' : 'Invalid kit', { status: 400 });
 	}
 
-	removeFromCart(cookies, cartEntryRef(kind, id));
+	removeFromCart(cookies, articleRef(kind, id));
 	return redirect('/reservation');
 };

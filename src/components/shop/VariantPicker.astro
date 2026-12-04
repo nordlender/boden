@@ -43,7 +43,7 @@ import AppIcon from '../icons/AppIcon.astro';
 import { formatAttributes } from '../../lib/attributes';
 import { tableClasses, tbodyRowClasses, tdClasses, theadRowClasses, thClasses } from '../../lib/table-styles';
 import { labelClasses } from '../../lib/form-styles';
-import { articleKey } from '../../lib/availabilityCalendar';
+import { articleKey } from '../../lib/articles';
 
 interface Props {
 	items: ShopItem[];
@@ -327,7 +327,7 @@ function optionLabel(variant: Variant): string {
 			history.replaceState(history.state, '', url);
 		}
 
-		const key = option.dataset.articleKey ?? '';
+		const key = option.dataset.variantKey ?? '';
 		for (const panel of panels) panel.hidden = panel.dataset.variantPanel !== key;
 
 		// Shows this variant's availability calendar (ProductAvailability.astro).

@@ -9,6 +9,7 @@
 import { db } from '../db/client';
 import { getOccupiedToday } from './availability';
 import { itemStockExtras } from './units';
+import type { ArticleKind } from './articles';
 import { computeKitAvailability, getKitChildrenDetailedBulk, getKitComponentDisplayBulk, type KitChildDetail, type KitComponentDisplay } from './kits';
 
 export interface ShopAttribute {
@@ -369,7 +370,7 @@ export async function getShopProductBySlug(slug: string): Promise<ShopProduct | 
 // it has no items (a product's variants are never a mix — see
 // VariantPicker.astro). The single source of this rule for both the page's
 // initial selection (pickInitialVariant) and the picker's buttons.
-export function productArticleKind(product: Pick<ShopProduct, 'items'>): 'item' | 'kit' {
+export function productArticleKind(product: Pick<ShopProduct, 'items'>): ArticleKind {
 	return product.items.length > 0 ? 'item' : 'kit';
 }
 
@@ -381,7 +382,7 @@ export function productArticleKind(product: Pick<ShopProduct, 'items'>): 'item' 
 // productArticleKind (or an unknown/archived id) falls back to the first
 // variant. `?kit=` wins if both are given. Null when there are none.
 export interface InitialVariant {
-	kind: 'item' | 'kit';
+	kind: ArticleKind;
 	id: number;
 	imageUrl: string | null;
 }

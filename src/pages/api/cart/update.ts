@@ -4,7 +4,8 @@
 
 import type { APIRoute } from 'astro';
 import { updateCartQuantity } from '../../../lib/cart';
-import { cartEntryRef, isCartEntryAvailable, parseCartEntryKind } from '../../../lib/cart-http';
+import { isCartEntryAvailable, parseCartEntryKind } from '../../../lib/cart-http';
+import { articleRef } from '../../../lib/articles';
 
 export const POST: APIRoute = async ({ request, cookies, redirect }) => {
 	const form = await request.formData();
@@ -26,6 +27,8 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
 		return new Response(kind === 'item' ? 'Invalid item' : 'Invalid kit', { status: 400 });
 	}
 
+	const ref = articleRef(kind, id);
+
 	// quantity <= 0 just removes the line (see updateCartQuantity) — always
 	// allowed, same as ../remove.ts, even for an item/kit that's since been
 	// archived/unpublished. A positive quantity re-validates it the same way
@@ -33,10 +36,10 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
 	// archived entry into the cart that add.ts would have rejected
 	// (updateCartQuantity happily inserts a new line for an id that wasn't
 	// already in the cart).
-	if (quantity > 0 && !(await isCartEntryAvailable(kind, id))) {
+	if (quantity > 0 && !(await isCartEntryAvailable(ref))) {
 		return new Response(kind === 'item' ? 'Item not available' : 'Kit not available', { status: 404 });
 	}
 
-	updateCartQuantity(cookies, cartEntryRef(kind, id), quantity);
+	updateCartQuantity(cookies, ref, quantity);
 	return redirect('/reservation');
 };

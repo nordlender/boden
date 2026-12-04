@@ -15,7 +15,7 @@ import { hideRow, renderRow, setSubmitEnabled, setSubmitHint, type LineAvailabil
 import { daysInclusive } from '../../lib/dates';
 import { deriveReservationStatus, type ReservationStatusInput } from '../../lib/reservationStatus';
 
-// A cart line's reservation-relevant shape — `key` is cart.ts's entryKey
+// A cart line's reservation-relevant shape — `key` is articles.ts's articleKey
 // ('item:<id>' or 'kit:<id>'), matching this line's `[data-line-key]`
 // attribute (ReservationItemRow.astro) and what POST
 // /api/reservation/availability expects per line.

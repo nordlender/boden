@@ -2,8 +2,10 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { getMemberOrder } from '../../lib/orders';
 import { toOrderItemView } from '../../lib/orderItemView';
-import { getOrderPickupWindows } from '../../lib/pickupDays';
+import { getOrderTimes, getUpcomingPickupWindows } from '../../lib/pickupDays';
 import { getMaxRentalDays } from '../../lib/rental-policy';
+import OrderTimes from '../../components/orders/OrderTimes.astro';
+import { timeNowOslo } from '../../lib/dates';
 import UserOrderSummary from '../../components/orders/UserOrderSummary.astro';
 import SubmittedContactDetails from '../../components/orders/SubmittedContactDetails.astro';
 import MemberOrderActionButton from '../../components/orders/MemberOrderActionButton.astro';
@@ -28,8 +30,11 @@ if (!order) {
   Astro.response.status = 404;
 }
 
-const pickupWindows = order ? await getOrderPickupWindows(order) : undefined;
+const orderTimes = order ? getOrderTimes(order) : null;
 const action = order ? memberOrderAction(order.status) : null;
+// Only the change modal needs the upcoming windows: their dates colour its
+// calendar and they give the time slots.
+const upcomingWindows = order?.status === 'requested' ? await getUpcomingPickupWindows(timeNowOslo()) : {};
 ---
 
 {
@@ -47,8 +52,8 @@ const action = order ? memberOrderAction(order.status) : null;
 						note={order.note}
 						items={order.orderItems.map(toOrderItemView)}
 						showImages
-						pickupWindows={pickupWindows}
 					>
+						{orderTimes && <OrderTimes times={orderTimes} status={order.status} />}
 						{order.status === 'rejected' && (
 							<Callout variant="error" title="Order rejected" live={false}>
 								<p>{order.rejectedReason || 'A moderator rejected this order.'}</p>
@@ -74,7 +79,10 @@ const action = order ? memberOrderAction(order.status) : null;
 									status={order.status}
 									fromDate={order.fromDate}
 									toDate={order.toDate}
+									pickupTime={order.pickupTime}
+									returnTime={order.returnTime}
 									maxRentalDays={getMaxRentalDays()}
+									pickupWindows={upcomingWindows}
 								/>
 								<MemberOrderActionButton orderCode={order.orderCode} action={action} />
 							</div>

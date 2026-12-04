@@ -4,6 +4,7 @@ import { isCartId, parseCartEntries, sameSnapshot } from '../../../lib/cartEntri
 import { createOrder, findOrderCodeForCart, type CreateOrderResult } from '../../../lib/orders';
 import { isValidDateRange } from '../../../lib/reservation';
 import { redirectWithError, withRole } from '../../../lib/http';
+import { parseSlot } from '../../../lib/timeSlots';
 
 export const POST = withRole('member', async ({ request, cookies, redirect }, user) => {
   const userId = user.id;
@@ -50,6 +51,13 @@ export const POST = withRole('member', async ({ request, cookies, redirect }, us
   if (!isValidDateRange({ from: fromDate, to: toDate })) {
     return redirect(redirectWithError('/reservation', 'invalid_dates'));
   }
+  // The member's chosen pick-up/return times (HH:MM). createOrder checks
+  // they are slots of that day's pick-up windows.
+  const pickupTime = parseSlot(form.get('pickupTime')?.toString());
+  const returnTime = parseSlot(form.get('returnTime')?.toString());
+  if (!pickupTime || !returnTime) {
+    return redirect(redirectWithError('/reservation', 'invalid_time_slots'));
+  }
 
   // Snapshot of the checkout form's contact fields, persisted on the order
   // (see schema.ts's orders.contactName doc comment) — independent of the
@@ -82,6 +90,7 @@ export const POST = withRole('member', async ({ request, cookies, redirect }, us
     cartId,
     fromDate,
     toDate,
+    times: { pickup: pickupTime, return: returnTime },
     contactName,
     contactEmail,
     contactMobile,
@@ -120,6 +129,11 @@ function reservationErrorCode(error: Extract<CreateOrderResult, { ok: false }>['
     // confirmed cart itself was empty.
     case 'empty_cart':
       return 'items_unrentable';
+    // 'invalid_time_slots': a chosen time isn't offered any more (its window
+    // was removed or changed since the member chose it) or has passed.
+    case 'invalid_dates':
+    case 'invalid_time_slots':
+      return error;
     // Another member's order already has this cart id (the same member's
     // goes to that order above) — see #428.
     default:

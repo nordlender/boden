@@ -1,5 +1,6 @@
 import { rescheduleOrder } from '../../../../lib/orders';
 import { json, jsonError, readJson, withRole } from '../../../../lib/http';
+import { parseSlot } from '../../../../lib/timeSlots';
 
 export const PATCH = withRole('member', async ({ params, request }, user) => {
   const code = params.code;
@@ -14,18 +15,27 @@ export const PATCH = withRole('member', async ({ params, request }, user) => {
   if (typeof fromDate !== 'string' || !fromDate || typeof toDate !== 'string' || !toDate) {
     return jsonError('invalid_dates', 400);
   }
+  // New dates need new times; rescheduleOrder checks they are offered.
+  const pickupTime = parseSlot(body.pickupTime);
+  const returnTime = parseSlot(body.returnTime);
+  if (!pickupTime || !returnTime) {
+    return jsonError('invalid_time_slots', 400);
+  }
 
   const result = await rescheduleOrder({
     orderCode: code,
     userId: user.id,
     fromDate,
     toDate,
+    times: { pickup: pickupTime, return: returnTime },
   });
 
   if (!result.ok) {
     // 'not_found' also covers an order owned by someone else — don't leak
     // another member's order by distinguishing the two.
-    const status = result.error === 'not_found' ? 404 : result.error === 'invalid_dates' ? 400 : 409;
+    let status = 409;
+    if (result.error === 'not_found') status = 404;
+    else if (result.error === 'invalid_dates' || result.error === 'invalid_time_slots') status = 400;
     return json(result, status);
   }
 

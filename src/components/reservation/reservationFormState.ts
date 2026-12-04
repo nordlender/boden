@@ -13,6 +13,7 @@
 // enable/disable). Pure DOM painting lives in reservationFormRender.ts — this
 // module decides *what* to render and calls those functions with the result.
 import { hideRow, renderRow, setSubmitEnabled, setSubmitHint, type LineAvailability } from './reservationFormRender';
+import type { TimeSlotsChangeDetail } from './timeSlotPicker';
 import { daysInclusive } from '../../lib/dates';
 import { deriveReservationStatus, type ReservationStatusInput } from '../../lib/reservationStatus';
 import { entryKey, type CartEntry, type CartSnapshot } from '../../lib/cartEntries';
@@ -44,6 +45,13 @@ export function initReservationForm(cartView: HTMLElement, maxRentalDays: number
 	const fromDateInput = checkoutForm?.querySelector('[data-checkout-from-date]');
 	const toDateInput = checkoutForm?.querySelector('[data-checkout-to-date]');
 
+	// Whether TimeSlotPicker holds valid pick-up and return times, and the
+	// last availability input, so a time change can repaint the status
+	// without refetching availability.
+	let timesValid = false;
+	let lastStatus: ReservationStatusInput = { hasDates: false, availabilities: null };
+	const pickupTimeInput = checkoutForm?.querySelector('[data-checkout-pickup-time]');
+	const returnTimeInput = checkoutForm?.querySelector('[data-checkout-return-time]');
 	// Guards against an in-flight request landing after a later one (rapid
 	// date changes while typing/dragging the calendar selection).
 	let requestToken = 0;
@@ -55,7 +63,8 @@ export function initReservationForm(cartView: HTMLElement, maxRentalDays: number
 	// Paints every status element from one derived view. The states and their
 	// text live in src/lib/reservationStatus.ts.
 	function applyStatus(input: ReservationStatusInput) {
-		const view = deriveReservationStatus(input);
+		lastStatus = input;
+		const view = deriveReservationStatus({ ...input, timesValid });
 		setSubmitEnabled(submitButton, view.submitEnabled && cartLines.length > 0);
 		setSubmitHint(submitHint, view.hint);
 		if (loadingIndicator) loadingIndicator.hidden = !view.loading;
@@ -130,6 +139,14 @@ export function initReservationForm(cartView: HTMLElement, maxRentalDays: number
 		}
 		cartLines = toLineRefs(entries);
 		void refreshAvailability(lastFrom, lastTo);
+	});
+
+	document.addEventListener('time-slots-change', (event) => {
+		const detail = (event as CustomEvent<TimeSlotsChangeDetail>).detail;
+		timesValid = detail.valid;
+		if (pickupTimeInput instanceof HTMLInputElement) pickupTimeInput.value = detail.valid ? (detail.pickup ?? '') : '';
+		if (returnTimeInput instanceof HTMLInputElement) returnTimeInput.value = detail.valid ? (detail.return ?? '') : '';
+		applyStatus(lastStatus);
 	});
 
 	document.addEventListener('reservation-range-change', (event) => {

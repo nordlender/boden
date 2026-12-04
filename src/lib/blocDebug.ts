@@ -32,7 +32,7 @@ export async function callBlocAsSelf(
 
   const session = await readBlocSession(request);
   if (!session) {
-    return json({ error: 'Not logged in (no session access token found).' }, 401);
+    return json({ error: 'Not logged in (no bloc access token or user id in session).' }, 401);
   }
 
   let path: string;

@@ -55,7 +55,13 @@ export function getRole(userId: string): Role {
 // auth-astro's getSession(): getSession() returns the same shape served to
 // client JS via /api/auth/session, which must never carry the raw bloc access
 // token — getToken() decodes the cookie server-side only. Every server-side
-// read of the session goes through here (validateSession, lib/bloc.ts).
+// read of the session goes through here, but its two readers require
+// different claims: validateSession (who is signed in, and their role) needs
+// `sub` and `email`; lib/bloc.ts's readBlocSession (calls to bloc as the
+// caller) needs `sub` and `accessToken`. Both reject a stale dev-user `sub`
+// (isStaleDevUserId), so a session one treats as signed out is never used by
+// the other. Neither is an authorization check by itself: route access is
+// decided by validateSession's role.
 export function readSessionToken(request: Request) {
   return getToken({ req: request, secret: import.meta.env.AUTH_SECRET });
 }

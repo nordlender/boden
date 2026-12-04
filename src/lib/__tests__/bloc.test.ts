@@ -28,4 +28,10 @@ describe('readBlocSession', () => {
 		readSessionToken.mockResolvedValue({ sub: '1234', accessToken: 42 });
 		expect(await readBlocSession(request)).toBeNull();
 	});
+
+	it('is null for a dev user this build does not know, as validateSession is', async () => {
+		// Tests run without DEV_MODE, so every dev- id is stale.
+		readSessionToken.mockResolvedValue({ sub: 'dev-amitda', accessToken: 'tok' });
+		expect(await readBlocSession(request)).toBeNull();
+	});
 });

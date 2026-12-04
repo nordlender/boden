@@ -11,9 +11,10 @@ import OrderDetailCard from '../../../components/moderator/OrderDetailCard.astro
 import Callout from '../../../components/ui/Callout.astro';
 import Button from '../../../components/ui/Button.astro';
 import { getOrderDetail, getFollowingRentalWorries } from '../../../lib/moderatorOrders';
+import { parseIdParam } from '../../../lib/http';
 
-const idParam = Number(Astro.params.id);
-const order = Number.isInteger(idParam) ? await getOrderDetail(idParam) : null;
+const orderId = parseIdParam(Astro.params.id);
+const order = orderId === null ? null : await getOrderDetail(orderId);
 
 // An id that doesn't resolve to a real order (bad bookmark, typo, deleted
 // row) has nowhere sensible to land but back at the lookup entry point.

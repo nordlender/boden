@@ -3,12 +3,13 @@ export const prerender = false;
 
 // Gated by src/middleware/prefixes.ts (ROUTE_RULES via /admin).
 import AdminLayout from '../../../../layouts/AdminLayout.astro';
+import { parseIdParam } from '../../../../lib/http';
 import Page from '../../../../components/ui/Page.astro';
 import ProductForm from '../../../../components/wizard/ProductForm.astro';
 import { listCategoryOptions, listSubcategoryOptions, getProductForEdit } from '../../../../lib/products';
 
-const id = Number(Astro.params.id);
-if (!Number.isInteger(id) || id <= 0) {
+const id = parseIdParam(Astro.params.id);
+if (id === null) {
 	return Astro.redirect('/admin/products');
 }
 

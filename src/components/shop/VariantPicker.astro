@@ -40,7 +40,7 @@ import { productVariantKind, type InitialVariant, type ShopItem, type ShopSet } 
 import type { SetComponentDisplay } from '../../lib/sets';
 import Button from '../ui/Button.astro';
 import AppIcon from '../icons/AppIcon.astro';
-import { formatAttributes } from '../../lib/attributes';
+import { formatAttributePairs, formatAttributes } from '../../lib/attributes';
 import { tableClasses, tbodyRowClasses, tdClasses, theadRowClasses, thClasses } from '../../lib/table-styles';
 import { labelClasses } from '../../lib/form-styles';
 import { variantKey } from '../../lib/availabilityCalendar';
@@ -206,7 +206,7 @@ function optionLabel(variant: Variant): string {
 								<p class="text-text-muted">
 									{group.quantity > 1 ? `${group.quantity}× ` : ''}
 									<span class="text-text">{group.productTitle}</span>
-									{group.attributes.length > 0 && ` — ${group.attributes.map((a) => `${a.key}: ${a.value}`).join(', ')}`}
+									{group.attributes.length > 0 && ` — ${formatAttributePairs(group.attributes)}`}
 								</p>
 							),
 						)}

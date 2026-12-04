@@ -1,10 +1,9 @@
-import { getToken } from '@auth/core/jwt';
+import { BLOC_API_BASE_URL, readBlocSession } from './bloc';
 
 // bloc's dedicated fee/membership method (api/fee/GetMemberFeeStatus?userId=...).
 // The only source of hasUnpaidFees/userIsMember — the account/* profile
 // responses return them as null (see docs/bloc-api.md addendum 2026-09-02) and
 // are no longer read for them.
-const BLOC_API_BASE_URL = 'https://rest.bloc.net/api/';
 const FETCH_TIMEOUT_MS = 5000;
 
 export interface MemberFeeStatus {
@@ -52,8 +51,7 @@ export async function fetchMemberFeeStatus(
 // `sub` is bloc's userId (set in src/auth.ts) and `accessToken` stays
 // server-side only. Unknown if there's no session.
 export async function fetchOwnMemberFeeStatus(request: Request): Promise<MemberFeeStatus> {
-  const token = await getToken({ req: request, secret: import.meta.env.AUTH_SECRET });
-  const accessToken = typeof token?.accessToken === 'string' ? token.accessToken : undefined;
-  if (!token?.sub || !accessToken) return UNKNOWN;
-  return fetchMemberFeeStatus(token.sub, accessToken);
+  const session = await readBlocSession(request);
+  if (!session) return UNKNOWN;
+  return fetchMemberFeeStatus(session.userId, session.accessToken);
 }

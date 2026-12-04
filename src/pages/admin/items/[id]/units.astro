@@ -21,7 +21,6 @@ import { compareUnitsByStatus, getUnitsPageItem, listUnitsForItem } from '../../
 import { listUnitNotes } from '../../../../lib/messages';
 import { getOverbookedOrders } from '../../../../lib/availability';
 import { todayIsoInOslo } from '../../../../lib/dates';
-import { hasRole } from '../../../../lib/auth';
 
 // How far ahead to look for orders a lowered stock can no longer cover.
 const OVERBOOK_HORIZON_DAYS = 180;
@@ -37,13 +36,10 @@ const notesByUnit = await listUnitNotes(unitRows.map((unit) => unit.id));
 const overbooked = getOverbookedOrders(itemId, OVERBOOK_HORIZON_DAYS, { today });
 const count = (status: UnitStatus) => unitRows.filter((unit) => unit.status === status).length;
 const redirectTo = Astro.url.pathname;
-// Message rules for unit notes, same as the hub board (MessageTableRow.astro).
-const currentUserId = Astro.locals.user?.id ?? null;
-const isAdmin = hasRole(Astro.locals.user?.role, 'admin');
 // Retired units get their own table below the units in use.
 const unitsInUse = unitRows.filter((unit) => unit.status !== 'retired');
 const retiredUnits = unitRows.filter((unit) => unit.status === 'retired');
-const tableProps = { notesByUnit, currentUserId, isAdmin, today, redirectTo };
+const tableProps = { notesByUnit, today, redirectTo };
 ---
 
 <AdminLayout title={`Units · ${item.name}`}>

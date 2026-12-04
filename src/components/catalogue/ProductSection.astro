@@ -1,6 +1,7 @@
 ---
-// One product in the catalogue: a header band (title, Unpublished /
-// Published, an amber dot when something needs fixing, counts, Edit) over
+// One product in the catalogue: a header band (an amber dot in a fixed
+// slot at the far left when something needs fixing, so it reads down the
+// page as a column; title; a quiet Unpublished / Published; counts; Edit) over
 // the product's table (the default slot: ProductTable, or ProductEditor in
 // edit mode).
 //
@@ -43,6 +44,15 @@ const open = !locked;
 	data-open={open ? '' : undefined}
 >
 	<header class:list={['flex flex-wrap items-center gap-x-3 gap-y-1 px-card py-3', editing ? 'bg-selected-subtle' : 'bg-bg-subtle/70']}>
+		{showWorkCount ? (
+			issues > 0 && <Badge tone="warning" class="shrink-0 tabular-nums">{issues} to fix</Badge>
+		) : (
+			<span class="flex w-2.5 shrink-0 justify-center" aria-hidden={issues > 0 && !editing ? undefined : 'true'}>
+				{issues > 0 && !editing && (
+					<span class="size-2.5 rounded-full bg-warning" role="img" aria-label={issueLabel} title={`${issueLabel}. Open Edit to see what.`}></span>
+				)}
+			</span>
+		)}
 		<h2 id={`product-${product.id}-title`} class="flex min-w-0 items-center gap-2 text-base font-bold tracking-[-0.01em] text-text">
 			{editing ? (
 				<span class="min-w-0 truncate">{product.title}</span>
@@ -58,12 +68,8 @@ const open = !locked;
 					<span class="min-w-0 truncate">{product.title}</span>
 				</button>
 			)}
-			{issues > 0 && !showWorkCount && !editing && (
-				<span class="size-2 shrink-0 rounded-full bg-warning" role="img" aria-label={issueLabel} title={`${issueLabel}. Open Edit to see what.`}></span>
-			)}
 		</h2>
-		<Badge tone={product.status === 'published' ? 'success' : 'neutral'}>{product.status === 'published' ? 'Published' : 'Unpublished'}</Badge>
-		{issues > 0 && showWorkCount && <Badge tone="warning" class="tabular-nums">{issues} to fix</Badge>}
+		<span class="text-xs text-text-muted">{product.status === 'published' ? 'Published' : 'Unpublished'}</span>
 		{product.subcategoryName && <span class="text-xs text-text-muted">{product.subcategoryName}</span>}
 		<span class="ml-auto flex items-center gap-3 text-xs text-text-muted">
 			<span class="tabular-nums">

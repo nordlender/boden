@@ -22,6 +22,7 @@ import ProductEditor from '../../components/catalogue/ProductEditor.astro';
 import SelectionBar from '../../components/catalogue/SelectionBar.astro';
 import ImageLightbox from '../../components/catalogue/ImageLightbox.astro';
 import LayoutToggle from '../../components/ui/LayoutToggle.astro';
+import Button from '../../components/ui/Button.astro';
 import Callout from '../../components/ui/Callout.astro';
 import Badge from '../../components/ui/Badge.astro';
 import { getCatalogue, type ProductOverview } from '../../lib/productAdmin';
@@ -132,7 +133,12 @@ const formId = 'catalogue-selection';
 				</a>
 			))}
 		</nav>
-		<LayoutToggle class="sm:ml-auto" label="Row size" storageKey="catalogue-row-size" event="catalogue-row-size-change" />
+		<div class="flex items-center gap-controls sm:ml-auto">
+			{!editing && products.length > 1 && (
+				<Button size="sm" aria-controls="catalogue-rows" data-toggle-all>Collapse all</Button>
+			)}
+			<LayoutToggle label="Row size" storageKey="catalogue-row-size" event="catalogue-row-size-change" />
+		</div>
 	</div>
 
 	{assignError?.startsWith('product_has_') && (
@@ -214,6 +220,25 @@ const formId = 'catalogue-selection';
 		const rows = document.getElementById('catalogue-rows');
 		if (rows) rows.dataset.rows = (event as CustomEvent<{ layout: string }>).detail.layout;
 	});
+
+	// Collapse all / Expand all: collapses when any product is open.
+	const toggleAll = document.querySelector<HTMLButtonElement>('[data-toggle-all]');
+	const sectionToggles = () => [...document.querySelectorAll<HTMLButtonElement>('[data-section-toggle]')];
+	const syncToggleAll = () => {
+		if (toggleAll) toggleAll.textContent = sectionToggles().some((t) => t.getAttribute('aria-expanded') === 'true') ? 'Collapse all' : 'Expand all';
+	};
+	toggleAll?.addEventListener('click', () => {
+		const open = !sectionToggles().some((t) => t.getAttribute('aria-expanded') === 'true');
+		sectionToggles().forEach((t) => {
+			if ((t.getAttribute('aria-expanded') === 'true') !== open) t.click();
+		});
+		syncToggleAll();
+	});
+	// A single section's toggle runs first (ProductSection's listener), then this.
+	document.addEventListener('click', (event) => {
+		if ((event.target as Element | null)?.closest('[data-section-toggle]')) queueMicrotask(syncToggleAll);
+	});
+	syncToggleAll();
 
 	// One-off notices: drop their params so a reload doesn't repeat them.
 	const url = new URL(location.href);

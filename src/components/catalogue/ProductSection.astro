@@ -1,7 +1,7 @@
 ---
-// One product in the catalogue: a header band (an amber dot in a fixed
-// slot at the far left when something needs fixing, so it reads down the
-// page as a column; title; a quiet Unpublished / Published; counts; Edit) over
+// One product in the catalogue: a header band (an amber stripe down its
+// left edge when something needs fixing; title; a quiet Unpublished /
+// Published; counts; Edit) over
 // the product's table (the default slot: ProductTable, or ProductEditor in
 // edit mode).
 //
@@ -32,7 +32,11 @@ const issues = product.workIssues.length;
 const issueLabel = plural(issues, 'thing to fix', 'things to fix');
 const contents =
 	product.kind === 'sets' ? plural(product.sets.length, 'set', 'sets') : product.kind === 'items' ? plural(product.items.length, 'item', 'items') : 'Empty';
-const bodyId = `product-${product.id}-body`;
+// The amber stripe down the band's left edge: takes no width, so the title
+// stays aligned with the rows below. Under Needs work the "N to fix" badge
+// says it instead.
+const marked = issues > 0 && !showWorkCount && !editing;
+const bodyId =`product-${product.id}-body`;
 const open = !locked;
 ---
 <section
@@ -43,16 +47,8 @@ const open = !locked;
 	data-product-section={product.id}
 	data-open={open ? '' : undefined}
 >
-	<header class:list={['flex flex-wrap items-center gap-x-3 gap-y-1 px-card py-3 group-data-[rows=detailed]/catalogue:py-4', editing ? 'bg-selected-subtle' : 'bg-bg-subtle/70']}>
-		{showWorkCount ? (
-			issues > 0 && <Badge tone="warning" class="shrink-0 tabular-nums">{issues} to fix</Badge>
-		) : (
-			<span class="flex w-2.5 shrink-0 justify-center" aria-hidden={issues > 0 && !editing ? undefined : 'true'}>
-				{issues > 0 && !editing && (
-					<span class="size-2.5 rounded-full bg-warning" role="img" aria-label={issueLabel} title={`${issueLabel}. Open Edit to see what.`}></span>
-				)}
-			</span>
-		)}
+	<header class:list={['relative flex flex-wrap items-center gap-x-3 gap-y-1 px-card py-3 group-data-[rows=detailed]/catalogue:py-4', editing ? 'bg-selected-subtle' : 'bg-bg-subtle/70']}>
+		{marked && <span class="absolute inset-y-0 left-0 w-[3px] bg-warning" aria-hidden="true" title={`${issueLabel}. Open Edit to see what.`}></span>}
 		<h2 id={`product-${product.id}-title`} class="flex min-w-0 items-center gap-2 text-base font-bold tracking-[-0.01em] text-text">
 			{editing ? (
 				<span class="min-w-0 truncate">{product.title}</span>
@@ -66,9 +62,11 @@ const open = !locked;
 				>
 					<AppIcon name="chevronRight" size={16} class="shrink-0 text-text-muted transition-transform duration-(--dur-quick) ease-(--ease-out-expo) group-data-[open]/product:rotate-90 motion-reduce:transition-none" />
 					<span class="min-w-0 truncate">{product.title}</span>
+					{marked && <span class="sr-only">, {issueLabel}</span>}
 				</button>
 			)}
 		</h2>
+		{showWorkCount && issues > 0 && <Badge tone="warning" class="shrink-0 tabular-nums">{issues} to fix</Badge>}
 		<span class="text-xs text-text-muted">{product.status === 'published' ? 'Published' : 'Unpublished'}</span>
 		{product.subcategoryName && <span class="text-xs text-text-muted">{product.subcategoryName}</span>}
 		<span class="ml-auto flex items-center gap-3 text-xs text-text-muted">

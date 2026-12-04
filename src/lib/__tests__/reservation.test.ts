@@ -39,7 +39,7 @@ vi.mock('../../db/client', async () => {
 	// An existing order holds 1x item A for 2026-01-05..2026-01-10.
 	const [existingOrder] = await db
 		.insert(schema.orders)
-		.values({ orderCode: 'AAAAAA', userId: user.id, fromDate: '2026-01-05', toDate: '2026-01-10' })
+		.values({ pickupTime: '18:00', returnTime: '19:00', orderCode: 'AAAAAA', userId: user.id, fromDate: '2026-01-05', toDate: '2026-01-10' })
 		.returning();
 	await db.insert(schema.orderItems).values({ orderId: existingOrder.id, itemId: 1, requestedQuantity: 1 });
 
@@ -49,7 +49,7 @@ vi.mock('../../db/client', async () => {
 	// what exercises the peakConcurrentQuantity same-day tie-break test below.
 	const [adjacentOrder] = await db
 		.insert(schema.orders)
-		.values({ orderCode: 'CCCCCC', userId: user.id, fromDate: '2026-01-01', toDate: '2026-01-04' })
+		.values({ pickupTime: '18:00', returnTime: '19:00', orderCode: 'CCCCCC', userId: user.id, fromDate: '2026-01-01', toDate: '2026-01-04' })
 		.returning();
 	await db.insert(schema.orderItems).values({ orderId: adjacentOrder.id, itemId: 1, requestedQuantity: 1 });
 
@@ -61,6 +61,7 @@ vi.mock('../../db/client', async () => {
 	const [scheduledOrder] = await db
 		.insert(schema.orders)
 		.values({
+			pickupTime: '18:00', returnTime: '19:00',
 			orderCode: 'DDDDDD',
 			userId: user.id,
 			fromDate: '2026-02-01',
@@ -104,7 +105,6 @@ describe('isValidDateRange', () => {
 		expect(isValidDateRange({ from: '2025-12-01', to: '2025-12-15' })).toBe(false);
 	});
 });
-
 describe('getReservationAvailability', () => {
 	it('reports unavailable when the requested quantity exceeds stock minus the overlapping reservation', async () => {
 		// Item A has 2 in stock, 1 already reserved 01-05..01-10 — requesting

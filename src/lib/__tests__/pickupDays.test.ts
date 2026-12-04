@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, beforeAll, afterAll } from 'vitest';
 
 vi.mock('../../db/client', async () => {
 	const { createTestDb } = await import('../../db/testDb');
@@ -6,19 +6,23 @@ vi.mock('../../db/client', async () => {
 });
 
 const { db } = await import('../../db/client');
-const { users } = await import('../../db/schema');
+const { orders, users } = await import('../../db/schema');
+const { eq } = await import('drizzle-orm');
+const { windowOffersSlot } = await import('../timeSlots');
 const {
 	isValidDateString,
 	isValidTimeString,
 	getUpcomingPickupWindows,
 	getPickupWindowsForDate,
-	getOrderPickupWindows,
+	getOrderTimes,
 	listUpcomingPickupDays,
 	createSingleDays,
 	deleteSingleDay,
 	listRecurringRules,
 	createRecurringRule,
 	deleteRecurringRule,
+	getWindowsOnDate,
+	findWindowForSlot,
 } = await import('../pickupDays');
 
 // Dates that have at least one not-yet-ended window — what colours the calendar.
@@ -31,6 +35,7 @@ const MODERATOR_B = 'moderator-b';
 const ADMIN = 'admin-a';
 
 beforeEach(async () => {
+	await db.delete(orders);
 	await db.delete((await import('../../db/schema')).pickupDays);
 	await db.delete((await import('../../db/schema')).pickupRecurringRules);
 	for (const id of [MODERATOR_A, MODERATOR_B, ADMIN]) {
@@ -126,15 +131,9 @@ describe('single pickup days', () => {
 		// Exact-date lookup (for order pages) isn't floored to upcoming.
 		expect(await getPickupWindowsForDate('2026-09-01')).toEqual([{ startTime: '09:00', endTime: '10:00', where: null }]);
 		expect(await getPickupWindowsForDate('2026-09-02')).toEqual([]);
-		// Order pages: the order's pick-up date windows until #367 adds pickupDayId.
-		expect(await getOrderPickupWindows({ fromDate: '2026-09-01', status: 'scheduled' })).toEqual([{ startTime: '09:00', endTime: '10:00', where: null }]);
-		// Not shown once the pick-up is no longer ahead.
-		for (const status of ['active', 'returned', 'rejected']) {
-			expect(await getOrderPickupWindows({ fromDate: '2026-09-01', status })).toBeUndefined();
-		}
 	});
 
-	it('upcoming pickup windows drop today\'s windows that have already ended', async () => {
+	it('upcoming pickup windows drop today\'s windows with no slot left to choose', async () => {
 		await createSingleDays(MODERATOR_A, [
 			{ date: '2026-09-10', startTime: '12:00', endTime: '14:00', where: null },
 			{ date: '2026-09-10', startTime: '18:00', endTime: '20:00', where: null },
@@ -144,18 +143,20 @@ describe('single pickup days', () => {
 			'2026-09-10': [{ startTime: '18:00', endTime: '20:00', where: null }],
 			'2026-09-11': [{ startTime: '09:00', endTime: '10:00', where: null }],
 		});
-		// Once the last window of today has ended, today no longer colours.
-		expect(Object.keys(await getUpcomingPickupWindows({ date: '2026-09-10', time: '20:00' }))).toEqual(['2026-09-11']);
+		// The 18:00-20:00 window's last slot (19:45) has started: it hasn't
+		// ended, but nothing is left to pick, so today no longer colours.
+		expect(Object.keys(await getUpcomingPickupWindows({ date: '2026-09-10', time: '19:50' }))).toEqual(['2026-09-11']);
+		expect(Object.keys(await getUpcomingPickupWindows({ date: '2026-09-10', time: '19:44' }))).toEqual(['2026-09-10', '2026-09-11']);
 	});
 
 	it('a moderator can only delete their own single day', async () => {
 		await createSingleDays(MODERATOR_A, [{ date: '2026-09-10', startTime: '09:00', endTime: '10:00', where: null }]);
 		const [row] = await listUpcomingPickupDays('2026-01-01');
 
-		expect(await deleteSingleDay(row.id, MODERATOR_B)).toBe(false);
+		expect(deleteSingleDay(row.id, MODERATOR_B)).toEqual({ ok: false, error: 'not_found' });
 		expect(await listUpcomingPickupDays('2026-01-01')).toHaveLength(1);
 
-		expect(await deleteSingleDay(row.id, MODERATOR_A)).toBe(true);
+		expect(deleteSingleDay(row.id, MODERATOR_A)).toEqual({ ok: true });
 		expect(await listUpcomingPickupDays('2026-01-01')).toHaveLength(0);
 	});
 });
@@ -202,13 +203,13 @@ describe('recurring pickup days', () => {
 		});
 		expect(await listUpcomingPickupDays('2026-01-01')).not.toHaveLength(0);
 
-		expect(await deleteRecurringRule(rule.id)).toBe(true);
+		expect(deleteRecurringRule(rule.id)).toEqual({ ok: true });
 		expect(await listUpcomingPickupDays('2026-01-01')).toHaveLength(0);
 		expect(await listRecurringRules()).toHaveLength(0);
 	});
 
 	it('deleting an unknown rule id returns false', async () => {
-		expect(await deleteRecurringRule(999999)).toBe(false);
+		expect(deleteRecurringRule(999999)).toEqual({ ok: false, error: 'not_found' });
 	});
 });
 
@@ -224,5 +225,174 @@ describe('single and recurring days union for the reservation calendar', () => {
 			endDate: '2026-09-07',
 		});
 		expect(await upcomingDates('2026-01-01')).toEqual(['2026-09-07']);
+	});
+});
+
+describe('getWindowsOnDate / findWindowForSlot', () => {
+	const DATE = '2026-09-10';
+
+	async function offer(windows: [string, string, string?][], date = DATE, moderator = MODERATOR_A) {
+		await createSingleDays(
+			moderator,
+			windows.map(([startTime, endTime, where]) => ({ date, startTime, endTime, where: where ?? null })),
+		);
+	}
+
+	it('lists the windows on one date, earliest first', async () => {
+		await offer([['18:00', '20:00'], ['12:00', '13:00']]);
+		await offer([['09:00', '10:00']], '2026-09-11');
+		expect(getWindowsOnDate(DATE).map((w) => `${w.startTime}-${w.endTime}`)).toEqual(['12:00-13:00', '18:00-20:00']);
+	});
+
+	it('finds the window offering a slot: its start and every 15 minutes before its end', async () => {
+		await offer([['19:00', '20:00', 'Vulkan']]);
+		for (const time of ['19:00', '19:15', '19:30', '19:45']) {
+			expect(findWindowForSlot(DATE, time)).toMatchObject({ startTime: '19:00', where: 'Vulkan' });
+		}
+		// The end itself, an off-grid time and a time outside are no slot.
+		for (const time of ['20:00', '19:10', '18:45']) {
+			expect(findWindowForSlot(DATE, time)).toBeUndefined();
+		}
+		expect(findWindowForSlot('2026-09-11', '19:00')).toBeUndefined();
+	});
+
+	it('counts slots from an off-quarter window start', async () => {
+		await offer([['18:10', '18:40']]);
+		expect(findWindowForSlot(DATE, '18:25')).toBeDefined();
+		expect(findWindowForSlot(DATE, '18:15')).toBeUndefined();
+	});
+
+	it('picks the earliest-starting window when overlapping windows offer the same slot', async () => {
+		await offer([['18:30', '20:00', 'Later']], DATE, MODERATOR_B);
+		await offer([['18:00', '19:00', 'Earlier']]);
+		expect(findWindowForSlot(DATE, '18:30')?.where).toBe('Earlier');
+	});
+
+	it('lists same-start windows in the order findWindowForSlot picks from, so members see the place they get', async () => {
+		// Created first, ends later: an end-time order would list Blindern first.
+		await offer([['18:00', '20:00', 'Vulkan']]);
+		await offer([['18:00', '19:00', 'Blindern']], DATE, MODERATOR_B);
+		const listed = await getPickupWindowsForDate(DATE);
+		expect(listed.find((w) => windowOffersSlot(w, '18:00'))?.where).toBe('Vulkan');
+		expect(findWindowForSlot(DATE, '18:00')?.where).toBe('Vulkan');
+	});
+});
+
+describe('getOrderTimes', () => {
+	const order = { fromDate: '2026-09-10', toDate: '2026-09-12', pickupTime: '19:15', returnTime: '18:00' };
+
+	it('takes the place from the window offering each time while the order is requested', async () => {
+		await createSingleDays(MODERATOR_A, [
+			{ date: '2026-09-10', startTime: '19:00', endTime: '20:00', where: 'Vulkan' },
+			{ date: '2026-09-12', startTime: '18:00', endTime: '19:00', where: null },
+		]);
+		expect(getOrderTimes({ ...order, status: 'requested' })).toEqual({
+			pickup: { date: '2026-09-10', time: '19:15', where: 'Vulkan' },
+			return: { date: '2026-09-12', time: '18:00', where: null },
+		});
+	});
+
+	it('takes the place from the confirmed windows once accepted', () => {
+		const times = getOrderTimes({ ...order, status: 'scheduled', pickupDay: { where: 'Hall A' }, returnDay: { where: 'Hall B' } });
+		expect(times.pickup?.where).toBe('Hall A');
+		expect(times.return?.where).toBe('Hall B');
+	});
+
+	it('drops the pick-up once handed out, and both legs once done', () => {
+		expect(getOrderTimes({ ...order, status: 'active', returnDay: null })).toMatchObject({ pickup: null, return: { time: '18:00' } });
+		for (const status of ['returned', 'rejected', 'cancelled']) {
+			expect(getOrderTimes({ ...order, status })).toEqual({ pickup: null, return: null });
+		}
+	});
+});
+
+describe('deleting windows assigned to orders (#369)', () => {
+	// Only windows dated today or later block a delete, so pin "today" before
+	// the September windows below.
+	beforeAll(() => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(new Date('2026-09-01T12:00:00Z'));
+	});
+	afterAll(() => {
+		vi.useRealTimers();
+	});
+
+	let orderSeq = 0;
+	async function orderUsing(status: 'requested' | 'scheduled' | 'active' | 'returned' | 'rejected', days: { pickupDayId?: number; returnDayId?: number }) {
+		orderSeq += 1;
+		const [order] = await db
+			.insert(orders)
+			.values({ pickupTime: '18:00', returnTime: '19:00', orderCode: `${10 + orderSeq}AAM`, userId: MODERATOR_A, status, fromDate: '2026-09-07', toDate: '2026-09-14', ...days })
+			.returning();
+		return order;
+	}
+
+	it('refuses to delete a single day that is a scheduled order\'s pick-up or return window, listing the codes', async () => {
+		await createSingleDays(MODERATOR_A, [{ date: '2026-09-07', startTime: '18:00', endTime: '20:00', where: null }]);
+		const [day] = await listUpcomingPickupDays('2026-01-01');
+		const pickupOrder = await orderUsing('scheduled', { pickupDayId: day.id });
+		const returnOrder = await orderUsing('scheduled', { returnDayId: day.id });
+
+		expect(deleteSingleDay(day.id, MODERATOR_A)).toEqual({ ok: false, error: 'assigned', orderCodes: [pickupOrder.orderCode, returnOrder.orderCode].sort() });
+		expect(await listUpcomingPickupDays('2026-01-01')).toHaveLength(1);
+	});
+
+	it('refuses to delete an active order\'s return window, but not its past pick-up window', async () => {
+		await createSingleDays(MODERATOR_A, [
+			{ date: '2026-09-07', startTime: '18:00', endTime: '20:00', where: null },
+			{ date: '2026-09-14', startTime: '18:00', endTime: '20:00', where: null },
+		]);
+		const [pickupDay, returnDay] = await listUpcomingPickupDays('2026-01-01');
+		const active = await orderUsing('active', { pickupDayId: pickupDay.id, returnDayId: returnDay.id });
+
+		expect(deleteSingleDay(returnDay.id, MODERATOR_A)).toEqual({ ok: false, error: 'assigned', orderCodes: [active.orderCode] });
+		// Already picked up: its pick-up window is history, so it doesn't block.
+		expect(deleteSingleDay(pickupDay.id, MODERATOR_A)).toEqual({ ok: true });
+		const [row] = await db.select().from(orders).where(eq(orders.id, active.id));
+		expect([row.pickupDayId, row.returnDayId]).toEqual([null, returnDay.id]);
+	});
+
+	it('still deletes a day referenced only by orders that are done with it, clearing their reference', async () => {
+		await createSingleDays(MODERATOR_A, [{ date: '2026-09-07', startTime: '18:00', endTime: '20:00', where: null }]);
+		const [day] = await listUpcomingPickupDays('2026-01-01');
+		const returned = await orderUsing('returned', { pickupDayId: day.id, returnDayId: day.id });
+		const rejected = await orderUsing('rejected', { pickupDayId: day.id });
+
+		expect(deleteSingleDay(day.id, MODERATOR_A)).toEqual({ ok: true });
+		expect(await listUpcomingPickupDays('2026-01-01')).toHaveLength(0);
+		const rows = await db.select().from(orders);
+		expect(rows.filter((o) => o.id === returned.id || o.id === rejected.id).map((o) => [o.pickupDayId, o.returnDayId])).toEqual([
+			[null, null],
+			[null, null],
+		]);
+	});
+
+	it('refuses to delete a recurring rule while one of its generated days is assigned to a scheduled order', async () => {
+		const rule = await createRecurringRule({ createdByUserId: ADMIN, weekday: 1, startTime: '18:00', endTime: '20:00', startDate: '2026-09-07', endDate: '2026-09-21' });
+		const days = await listUpcomingPickupDays('2026-01-01');
+		const order = await orderUsing('scheduled', { returnDayId: days[1].id });
+
+		expect(deleteRecurringRule(rule.id)).toEqual({ ok: false, error: 'assigned', orderCodes: [order.orderCode] });
+		expect(await listUpcomingPickupDays('2026-01-01')).toHaveLength(3);
+		expect(await listRecurringRules()).toHaveLength(1);
+
+		await db.update(orders).set({ status: 'returned' });
+		expect(deleteRecurringRule(rule.id)).toEqual({ ok: true });
+		expect(await listUpcomingPickupDays('2026-01-01')).toHaveLength(0);
+	});
+
+	it('lets a past window go even if its order was left scheduled (a no-show), clearing the reference', async () => {
+		await createSingleDays(MODERATOR_A, [{ date: '2026-09-07', startTime: '18:00', endTime: '20:00', where: null }]);
+		const [day] = await listUpcomingPickupDays('2026-01-01');
+		const stale = await orderUsing('scheduled', { pickupDayId: day.id, returnDayId: day.id });
+
+		vi.setSystemTime(new Date('2026-09-08T12:00:00Z'));
+		try {
+			expect(deleteSingleDay(day.id, MODERATOR_A)).toEqual({ ok: true });
+		} finally {
+			vi.setSystemTime(new Date('2026-09-01T12:00:00Z'));
+		}
+		const [row] = await db.select().from(orders).where(eq(orders.id, stale.id));
+		expect([row.pickupDayId, row.returnDayId]).toEqual([null, null]);
 	});
 });

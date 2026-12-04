@@ -15,6 +15,13 @@
       "when": 1795190116314,
       "tag": "20261120155516_order_cart_id",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796129387120,
+      "tag": "20261201124947_order_time_slots",
+      "breakpoints": true
     }
   ]
 }

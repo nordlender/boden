@@ -1,7 +1,7 @@
 ---
 // Shared "one item line" primitive — thumbnail, name (optionally linked),
 // variant attributes, and quantity — factored out of what used to be three
-// separate near-identical implementations: reservation/ReservationItemRow,
+// separate near-identical implementations: the reservation row (now cart/CartLineRow),
 // moderator/OrderItemRow, and moderator/BlindCountList's inline row.
 //
 // Per-context extras (availability badges, a remove button, an
@@ -10,7 +10,7 @@
 //   - default slot: extra stacked lines under the name/attributes/quantity
 //     (e.g. OrderItemRow's availability badges, BlindCountList's correction)
 //   - "badge" slot: trailing pill(s) next to the text block (e.g.
-//     ReservationItemRow's availability badge)
+//     cart/CartLineRow's availability badge)
 //   - "action" slot: trailing control at the end of the row (e.g. a remove
 //     button, an adjustable qty input)
 //   - "below" slot: content under the whole row, indented to line up with
@@ -47,6 +47,9 @@ interface Props {
 	imageUrl?: string | null;
 	name: string;
 	href?: string | null;
+	// Open the name link in a new tab — for pages where navigating away would
+	// lose in-progress state (the reservation confirm step).
+	newTab?: boolean;
 	attributes?: Attribute[];
 	// Pre-formatted text for the line under the name, used instead of
 	// `attributes` when given — for a set line, whose short label isn't an
@@ -68,6 +71,7 @@ const {
 	imageUrl = null,
 	name,
 	href = null,
+	newTab = false,
 	attributes = [],
 	subtitle = null,
 	quantity = null,
@@ -77,6 +81,7 @@ const {
 	class: className,
 } = Astro.props;
 
+const linkTarget = newTab ? { target: '_blank', rel: 'noopener' } : {};
 const attributeLabel = subtitle ?? formatAttributes(attributes);
 // Where the text column starts: thumbnail width + the row gap.
 const belowIndent = `margin-left: ${thumbnailSize + gapPixels[gap]}px;`;
@@ -90,7 +95,7 @@ const belowIndent = `margin-left: ${thumbnailSize + gapPixels[gap]}px;`;
 			quantityStyle === 'inline' ? (
 				<p class="text-sm text-text">
 					{href ? (
-						<a href={href} class="hover:underline">
+						<a href={href} {...linkTarget} class="hover:underline">
 							{name}
 						</a>
 					) : (
@@ -106,7 +111,7 @@ const belowIndent = `margin-left: ${thumbnailSize + gapPixels[gap]}px;`;
 			) : (
 				<Fragment>
 					{href ? (
-						<a href={href} class="block truncate font-medium text-text hover:underline">
+						<a href={href} {...linkTarget} class="block truncate font-medium text-text hover:underline">
 							{name}
 						</a>
 					) : (

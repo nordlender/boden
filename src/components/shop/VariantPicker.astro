@@ -2,13 +2,15 @@
 // Owns the "choose a variant, add to cart" form on the product page: the
 // variant buttons (when the product has more than one), the resulting
 // attribute list (items only), a set's automatically-derived "Includes"
-// breakdown, stock message, quantity cap, and add-to-cart button. Each
-// variant's attribute list/"Includes" breakdown and stock message is
+// breakdown, quantity cap, and add-to-cart button. Each variant's
+// attribute list/"Includes" breakdown is
 // server-rendered as its own panel; the client-side script only shows the
 // selected variant's panel and keeps the quantity cap, form inputs, and the
 // product image (rendered by the page above this form) in sync as the
-// selection changes, including a `?item=<id>`/`?set=<id>` preselect from an
-// ItemCard link.
+// selection changes. Which variant starts selected (`initialVariant`, e.g. a
+// `?item=<id>`/`?set=<id>` preselect from an ItemCard link) is decided by
+// the page on the server (src/lib/shop.ts's pickInitialVariant), so the
+// first paint is already right, with or without JS.
 //
 // A product's variant slot is an item OR a set (src/db/schema.ts's `sets`
 // comment), and the two are assumed mutually exclusive per product — a
@@ -34,7 +36,7 @@
 // form in a separate grid column) — the script below reaches it via the
 // same `[data-product-image]`/`[data-product-image-placeholder]` selectors
 // the page renders, rather than this component owning that markup too.
-import type { ShopItem, ShopSet } from '../../lib/shop';
+import { productVariantKind, type InitialVariant, type ShopItem, type ShopSet } from '../../lib/shop';
 import type { SetComponentDisplay } from '../../lib/sets';
 import Button from '../ui/Button.astro';
 import AppIcon from '../icons/AppIcon.astro';
@@ -49,9 +51,10 @@ interface Props {
 	productSlug: string;
 	thumbnailImageUrl: string | null;
 	variantKeys: string[];
+	initialVariant: InitialVariant | null;
 }
 
-const { items, sets, productSlug, thumbnailImageUrl, variantKeys } = Astro.props;
+const { items, sets, productSlug, thumbnailImageUrl, variantKeys, initialVariant: initial } = Astro.props;
 
 const variantKeySet = new Set(variantKeys);
 const hasVariantKeys = variantKeys.length > 0;
@@ -60,7 +63,7 @@ type Variant =
 	| { kind: 'item'; id: number; imageUrl: string | null; inStock: number; attributes: { key: string; value: string }[]; variantValues: { key: string; value: string }[] }
 	| { kind: 'set'; id: number; imageUrl: string | null; inStock: number; label: string | null; componentDisplay: SetComponentDisplay[] };
 
-const variantKind: 'item' | 'set' = items.length > 0 ? 'item' : 'set';
+const variantKind = productVariantKind({ items });
 const variants: Variant[] =
 	variantKind === 'item'
 		? items.map(
@@ -74,7 +77,14 @@ const variants: Variant[] =
 				}),
 			)
 		: sets.map((set): Variant => ({ kind: 'set', id: set.id, imageUrl: set.imageUrl, inStock: set.inStock, label: set.label, componentDisplay: set.componentDisplay }));
-const initialVariant = variants[0] ?? null;
+// Trusts the page's pickInitialVariant (same productVariantKind rule as
+// `variants` above) rather than picking again; a miss means the two have
+// drifted apart, so fail loudly instead of selecting a different variant
+// than the page's image and availability calendar show.
+const initialVariant = initial ? variants.find((v) => v.kind === initial.kind && v.id === initial.id) : null;
+if (initial && !initialVariant) {
+	throw new Error(`VariantPicker: initialVariant ${initial.kind} ${initial.id} is not one of this product's variants`);
+}
 const initialMax = Math.max(initialVariant?.inStock ?? 1, 1);
 
 function optionLabel(variant: Variant): string {
@@ -83,7 +93,13 @@ function optionLabel(variant: Variant): string {
 }
 ---
 
-<form action="/api/cart/add" method="post" class="flex flex-col gap-6 border-t border-border pt-6">
+<!--
+	autocomplete="off": otherwise Firefox restores the hidden itemId/setId/
+	quantity values on reload, so the form would submit a different variant or
+	quantity than the server-rendered selection shows (the script doesn't
+	re-sync on load).
+-->
+<form action="/api/cart/add" method="post" autocomplete="off" class="flex flex-col gap-region">
 	<input type="hidden" name="redirectTo" value={`/products/${productSlug}`} />
 	<!--
 		Exactly one of these is ever actually submitted — a disabled input is
@@ -126,7 +142,7 @@ function optionLabel(variant: Variant): string {
 								data-id={variant.id}
 								data-image={variant.imageUrl ?? thumbnailImageUrl ?? ''}
 								data-stock={variant.inStock}
-								class={`min-h-10 min-w-12 rounded-md border px-4 py-2 text-sm transition-colors hover:bg-bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-pressed:border-selected-border aria-pressed:bg-selected-subtle aria-pressed:font-medium aria-pressed:hover:bg-selected-subtle aria-pressed:text-selected-text ${variant.inStock > 0 ? 'border-border-interactive text-text' : 'border-border-interactive text-disabled-text line-through'}`}
+								class={`min-h-11 min-w-12 rounded-full border px-4 py-2 text-sm font-semibold transition-colors hover:border-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent aria-pressed:hover:border-accent ${variant.inStock > 0 ? 'border-border-interactive text-text' : 'border-border-strong text-disabled-text line-through'}`}
 							>
 								{variant.kind === 'set' ? `Set — ${label}` : label}
 								{variant.inStock <= 0 && <span class="sr-only"> (out of stock)</span>}
@@ -139,15 +155,15 @@ function optionLabel(variant: Variant): string {
 	}
 
 	{/*
-		Every variant's details (attribute list or set contents, plus stock
-		message) are rendered here up front, one panel each; the script below
+		Every variant's details (attribute list or set contents) are
+		rendered here up front, one panel each; the script below
 		only toggles `hidden` to show the selected one, so this markup is the
 		single source of truth for how a variant's details look.
 	*/}
 	{variants.map((variant) => (
 		<div data-variant-panel={variantKey(variant.kind, variant.id)} hidden={variant !== initialVariant} class="flex flex-col gap-6">
 			{variant.kind === 'item' && variant.attributes.length > 0 && (
-				<dl class="grid grid-cols-2 gap-x-6 gap-y-3 border-t border-border pt-6 text-sm">
+				<dl class="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-8 gap-y-2.5 text-sm">
 					{variant.attributes.map((attribute) => (
 						<div class="contents">
 							<dt class="text-text-muted">{attribute.key}</dt>
@@ -158,8 +174,8 @@ function optionLabel(variant: Variant): string {
 			)}
 
 			{variant.kind === 'set' && (
-				<div class="border-t border-border pt-6 text-sm">
-					<p class:list={['mb-3', labelClasses]}>Attributes</p>
+				<div class="text-sm">
+					<p class:list={['mb-3', labelClasses]}>What's in the set</p>
 					<div class="flex flex-col gap-4">
 						{variant.componentDisplay.map((group) =>
 							group.kind === 'table' ? (
@@ -197,30 +213,25 @@ function optionLabel(variant: Variant): string {
 					</div>
 				</div>
 			)}
-
-			{/* TODO: Style later, warning? — is "out of stock" an error or a warning state? */}
-			<p class={`text-sm font-medium ${variant.inStock > 0 ? 'text-success-text' : 'text-error-text'}`}>
-				{variant.inStock > 0 ? `${variant.inStock} in stock` : 'Out of stock'}
-			</p>
 		</div>
 	))}
 
-	<div class="flex items-center gap-controls">
+	<div class="flex items-center gap-controls border-t border-border pt-region">
 		{/* Stepper's height (h-12) and count text (text-base) are pinned to
 			Button's `lg` size (see sizeClasses in lib/button-styles.ts) rather
 			than derived from it, since a plain <input type="number"> can't be
 			styled with the spinner removed consistently across browsers. */}
-		<div class="inline-flex h-12 divide-x divide-border-interactive overflow-hidden rounded-md border border-border-interactive">
+		<div class="inline-flex h-12 shrink-0 divide-x divide-border-strong overflow-hidden rounded-lg border border-border-interactive bg-surface">
 			<button
 				type="button"
 				aria-label="Decrease quantity"
 				data-quantity-decrement
 				disabled
-				class="flex h-12 w-12 items-center justify-center bg-bg-subtle text-text-muted transition-colors hover:text-text active:bg-border focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:text-disabled-text disabled:active:bg-bg-subtle"
+				class="flex h-12 w-12 items-center justify-center text-text transition-colors hover:bg-bg-subtle active:bg-border focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:text-disabled-text disabled:hover:bg-transparent"
 			>
 				<AppIcon name="decrement" size={20} />
 			</button>
-			<span data-quantity-display class="flex h-12 min-w-[3.5rem] items-center justify-center text-base font-semibold text-text">
+			<span data-quantity-display class="tabular flex h-12 min-w-[3.25rem] items-center justify-center text-base font-bold text-text" aria-live="polite">
 				1
 			</span>
 			<button
@@ -228,13 +239,13 @@ function optionLabel(variant: Variant): string {
 				aria-label="Increase quantity"
 				data-quantity-increment
 				disabled={initialMax <= 1}
-				class="flex h-12 w-12 items-center justify-center bg-bg-subtle text-text-muted transition-colors hover:text-text active:bg-border focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:text-disabled-text disabled:active:bg-bg-subtle"
+				class="flex h-12 w-12 items-center justify-center text-text transition-colors hover:bg-bg-subtle active:bg-border focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed disabled:text-disabled-text disabled:hover:bg-transparent"
 			>
 				<AppIcon name="increment" size={20} />
 			</button>
 		</div>
 		<input type="hidden" name="quantity" value="1" data-quantity-input data-max={initialMax} />
-		<Button type="submit" variant="primary" size="lg" data-add-to-cart disabled={(initialVariant?.inStock ?? 0) <= 0}>
+		<Button type="submit" variant="primary" size="lg" class="flex-1 sm:flex-none sm:px-10" data-add-to-cart disabled={(initialVariant?.inStock ?? 0) <= 0}>
 			Add to cart
 		</Button>
 	</div>
@@ -242,8 +253,8 @@ function optionLabel(variant: Variant): string {
 
 <script>
 	// Keeps the image, quantity cap, form inputs, and which variant's details
-	// panel is shown in sync with whichever variant is selected — including a
-	// `?item=<id>`/`?set=<id>` preselect from an ItemCard link.
+	// panel is shown in sync with whichever variant is clicked. The initial
+	// selection is already server-rendered, so nothing runs on load.
 	const options = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-variant-option]'));
 	const panels = Array.from(document.querySelectorAll<HTMLElement>('[data-variant-panel]'));
 	const image = document.querySelector<HTMLImageElement>('[data-product-image]');
@@ -306,6 +317,16 @@ function optionLabel(variant: Variant): string {
 
 		// Rendered server-side by variantKey(), so the panel and calendar keys
 		// never depend on this script repeating that format.
+		// Keeps the URL's `?item=`/`?set=` on the selected variant, so a reload
+		// or shared link reopens it (the page picks it on the server).
+		if (kind === 'item' || kind === 'set') {
+			const url = new URL(location.href);
+			url.searchParams.delete('item');
+			url.searchParams.delete('set');
+			url.searchParams.set(kind, id);
+			history.replaceState(history.state, '', url);
+		}
+
 		const key = option.dataset.variantKey ?? '';
 		for (const panel of panels) panel.hidden = panel.dataset.variantPanel !== key;
 
@@ -314,14 +335,5 @@ function optionLabel(variant: Variant): string {
 		if (variantScope && key) variantScope.dataset.selectedVariant = key;
 	}
 
-	if (options.length > 0) {
-		const params = new URLSearchParams(location.search);
-		const presetKind = params.has('set') ? 'set' : params.has('item') ? 'item' : null;
-		const presetId = presetKind ? params.get(presetKind) : null;
-		const preset = presetKind && presetId ? options.find((o) => o.dataset.kind === presetKind && o.dataset.id === presetId) : undefined;
-		const initial = preset ?? options.find((o) => o.getAttribute('aria-pressed') === 'true');
-
-		for (const option of options) option.addEventListener('click', () => applyOption(option));
-		if (initial) applyOption(initial);
-	}
+	for (const option of options) option.addEventListener('click', () => applyOption(option));
 </script>

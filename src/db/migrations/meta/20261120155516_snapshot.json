@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "c702494c-e7c1-4371-92df-14729f734bd0",
-  "prevId": "aa52a4ea-a2bc-4332-a26c-96472fc16bbb",
+  "id": "95943c55-e92a-41d6-8f59-a9e0295ff95f",
+  "prevId": "76431ed7-7e4e-42ae-94c7-c44fb63d4329",
   "tables": {
     "categories": {
       "name": "categories",
@@ -177,14 +177,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "stock_count": {
-          "name": "stock_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": 1
-        },
         "archived": {
           "name": "archived",
           "type": "integer",
@@ -282,10 +274,39 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "unit_id": {
+          "name": "unit_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
-      "indexes": {},
-      "foreignKeys": {},
+      "indexes": {
+        "messages_unit_id_idx": {
+          "name": "messages_unit_id_idx",
+          "columns": [
+            "unit_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "messages_unit_id_units_id_fk": {
+          "name": "messages_unit_id_units_id_fk",
+          "tableFrom": "messages",
+          "tableTo": "units",
+          "columnsFrom": [
+            "unit_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
@@ -535,9 +556,23 @@
           "notNull": false,
           "autoincrement": false
         },
+        "cancelled_at": {
+          "name": "cancelled_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "disclaimer_accepted_at": {
           "name": "disclaimer_accepted_at",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "cart_id": {
+          "name": "cart_id",
+          "type": "text",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
@@ -572,6 +607,13 @@
             "to_date"
           ],
           "isUnique": false
+        },
+        "orders_cart_id_unique": {
+          "name": "orders_cart_id_unique",
+          "columns": [
+            "cart_id"
+          ],
+          "isUnique": true
         }
       },
       "foreignKeys": {
@@ -1404,6 +1446,135 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
+    },
+    "units": {
+      "name": "units",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "item_id": {
+          "name": "item_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "brand": {
+          "name": "brand",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "model": {
+          "name": "model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "marking": {
+          "name": "marking",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "serial_number": {
+          "name": "serial_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "manufactured_at": {
+          "name": "manufactured_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "purchased_at": {
+          "name": "purchased_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'active'"
+        },
+        "opts": {
+          "name": "opts",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'{}'"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch())"
+        }
+      },
+      "indexes": {
+        "units_item_id_status_idx": {
+          "name": "units_item_id_status_idx",
+          "columns": [
+            "item_id",
+            "status"
+          ],
+          "isUnique": false
+        },
+        "units_serial_number_idx": {
+          "name": "units_serial_number_idx",
+          "columns": [
+            "serial_number"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "units_item_id_items_id_fk": {
+          "name": "units_item_id_items_id_fk",
+          "tableFrom": "units",
+          "tableTo": "items",
+          "columnsFrom": [
+            "item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "units_status_valid": {
+          "name": "units_status_valid",
+          "value": "\"units\".\"status\" IN ('active', 'out_of_service', 'retired')"
+        },
+        "units_opts_is_object": {
+          "name": "units_opts_is_object",
+          "value": "json_valid(\"units\".\"opts\") AND json_type(\"units\".\"opts\") = 'object'"
+        }
+      }
     },
     "users": {
       "name": "users",

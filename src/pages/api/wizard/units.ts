@@ -10,7 +10,6 @@
 // show the message inline without losing what was typed. A plain form post
 // (no JS) still gets the redirect, or the message as a text response.
 
-import type { APIRoute } from 'astro';
 import {
 	createUnits,
 	isUnitStatus,
@@ -20,7 +19,7 @@ import {
 	updateUnit,
 	type UnitFields,
 } from '../../../lib/units';
-import { isPositiveInteger, json, requireAdmin, safeRedirectTarget } from '../../../lib/http';
+import { isPositiveInteger, json, safeRedirectTarget, withRole } from '../../../lib/http';
 import { isForeignKeyViolation } from '../../../lib/db-errors';
 
 function readFields(form: FormData): UnitFields {
@@ -39,10 +38,7 @@ function readFields(form: FormData): UnitFields {
 	return fields;
 }
 
-export const POST: APIRoute = async ({ request, redirect, locals, url }) => {
-	const forbidden = requireAdmin(locals);
-	if (forbidden) return forbidden;
-
+export const POST = withRole('admin', async ({ request, redirect, url }, user) => {
 	const wantsJson = request.headers.get('accept')?.includes('application/json') ?? false;
 	const fail = (message: string, status: number) => (wantsJson ? json({ error: message }, status) : new Response(message, { status }));
 
@@ -66,8 +62,7 @@ export const POST: APIRoute = async ({ request, redirect, locals, url }) => {
 			} else if (action === 'status') {
 				const status = form.get('status');
 				if (!isUnitStatus(status)) return fail('Unknown status.', 400);
-				// requireAdmin above guarantees locals.user is set.
-				const author = { id: locals.user!.id, name: locals.user!.name ?? locals.user!.email };
+				const author = { id: user.id, name: user.name ?? user.email };
 				found = await setUnitStatus(unitId, status, author, form.get('reason')?.toString());
 			} else {
 				return fail('Unknown action.', 400);
@@ -84,4 +79,4 @@ export const POST: APIRoute = async ({ request, redirect, locals, url }) => {
 	}
 
 	return wantsJson ? json({ ok: true }) : redirect(safeRedirectTarget(form, url.origin));
-};
+});

@@ -1,11 +1,7 @@
-import type { APIRoute } from 'astro';
 import { getOrderDetail, markReturned } from '../../../../../lib/moderatorOrders';
-import { parseIdParam, requireModerator } from '../../../../../lib/http';
+import { parseIdParam, withRole } from '../../../../../lib/http';
 
-export const POST: APIRoute = async ({ params, request, locals, redirect }) => {
-	const forbidden = requireModerator(locals);
-	if (forbidden) return forbidden;
-
+export const POST = withRole('moderator', async ({ params, request, redirect }, user) => {
 	const orderId = parseIdParam(params.id);
 	if (orderId === null) {
 		return new Response('Invalid order id', { status: 400 });
@@ -39,7 +35,7 @@ export const POST: APIRoute = async ({ params, request, locals, redirect }) => {
 		return redirect(`/moderator/return/${orderId}?${redirectParams.toString()}`, 303);
 	}
 
-	const result = await markReturned(orderId, locals.user!.id);
+	const result = await markReturned(orderId, user.id);
 	if (!result.ok) {
 		// not_active is only reachable via a stale/tampered POST — the return
 		// page already redirects away from a non-active order.
@@ -49,4 +45,4 @@ export const POST: APIRoute = async ({ params, request, locals, redirect }) => {
 	}
 
 	return redirect(`/moderator/retrieve/${orderId}?returned=1`, 303);
-};
+});

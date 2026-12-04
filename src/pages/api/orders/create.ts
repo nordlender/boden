@@ -1,20 +1,49 @@
-import type { APIRoute } from 'astro';
 import { fetchOwnMemberFeeStatus } from '../../../lib/blocFeeStatus';
-import { getCart, setCart } from '../../../lib/cart';
-import { createOrder } from '../../../lib/orders';
+import { getCart, loadCart, wipeCart } from '../../../lib/cart';
+import { isCartId, parseCartEntries, sameSnapshot } from '../../../lib/cartEntries';
+import { createOrder, findOrderCodeForCart, type CreateOrderResult } from '../../../lib/orders';
 import { isValidDateRange } from '../../../lib/reservation';
-import { redirectWithError, requireUser } from '../../../lib/http';
+import { redirectWithError, withRole } from '../../../lib/http';
 
-export const POST: APIRoute = async ({ request, cookies, locals, redirect }) => {
-  const authError = requireUser(locals);
-  if (authError) return authError;
+export const POST = withRole('member', async ({ request, cookies, redirect }, user) => {
+  const userId = user.id;
 
-  const cart = getCart(cookies);
-  if (cart.length === 0) {
+  const form = await request.formData();
+
+  // The cart the member confirmed on /reservation/confirm: its id and the
+  // lines shown there, posted by CartNextButton.astro.
+  const cartId = form.get('cartId')?.toString();
+  const cartEntries = parseCartEntries(form.get('cartEntries')?.toString() ?? '');
+  if (!isCartId(cartId) || cartEntries === null) {
+    return redirect(redirectWithError('/reservation', 'order_failed'));
+  }
+
+  // After every submitted order the cookie is wiped (wipeCart), so the
+  // ordered cart id is never reused. If the cookie still holds it — the
+  // order's response never arrived, or a cart write that raced the order
+  // put it back — wipe it now, or every later checkout would land here.
+  const wipeIfOrdered = () => {
+    if (getCart(cookies).id === cartId) wipeCart(cookies);
+  };
+
+  // Already ordered (double-click, Back + resubmit, a retried request):
+  // show the order it already became.
+  const existingOrderCode = await findOrderCodeForCart(userId, cartId);
+  if (existingOrderCode) {
+    wipeIfOrdered();
+    return redirect(`/checkout/success?order=${existingOrderCode}`, 303);
+  }
+
+  // Only order exactly what the member confirmed: if the cart changed since
+  // (another tab, a newer order), send them back to see it.
+  const current = await loadCart(cookies);
+  if (!sameSnapshot(current, { cartId, entries: cartEntries })) {
+    return redirect(redirectWithError('/reservation', 'cart_changed'));
+  }
+  if (cartEntries.length === 0) {
     return redirect(redirectWithError('/reservation', 'cart_empty'));
   }
 
-  const form = await request.formData();
   const note = form.get('note')?.toString().trim() || null;
   const fromDate = form.get('fromDate')?.toString() ?? '';
   const toDate = form.get('toDate')?.toString() ?? '';
@@ -46,10 +75,11 @@ export const POST: APIRoute = async ({ request, cookies, locals, redirect }) => 
   const { hasUnpaidFees, userIsMember } = await fetchOwnMemberFeeStatus(request);
 
   const result = await createOrder({
-    userId: locals.user!.id,
-    role: locals.user!.role,
+    userId,
+    role: user.role,
     note,
-    cartEntries: cart,
+    cartEntries,
+    cartId,
     fromDate,
     toDate,
     contactName,
@@ -60,24 +90,39 @@ export const POST: APIRoute = async ({ request, cookies, locals, redirect }) => 
     disclaimerAccepted,
   });
   if (!result.ok) {
-    // 'unavailable': re-checked at insert time (see orders.ts's insertOrder)
-    // and found the member's cart/dates changed since the last availability
-    // preview — same query-param error pattern as 'invalid_dates' below.
-    if (result.error === 'unavailable') {
-      return redirect(redirectWithError('/reservation', 'unavailable'));
+    // A concurrent submit of the same cart got there first (see
+    // orders.ts's insertOrder) — same outcome as the check above.
+    if (result.error === 'already_ordered' && result.orderCode) {
+      wipeIfOrdered();
+      return redirect(`/checkout/success?order=${result.orderCode}`, 303);
     }
-    // 'user_not_found': defense-in-depth only — orders.userId's FK didn't
-    // resolve for locals.user.id, which upsertUser guarantees exists in
-    // normal operation. See orders.ts's createOrder.
-    if (result.error === 'user_not_found') {
-      return redirect(redirectWithError('/reservation', 'account_not_found'));
-    }
-    // 'empty_cart' from createOrder means every line was dropped as
-    // unrentable (archived item/unpublished product) — see orders.ts. Distinct
-    // from the 'cart_empty' check above, where the cart cookie itself was empty.
-    return redirect(redirectWithError('/reservation', result.error === 'empty_cart' ? 'items_unrentable' : 'order_failed'));
+    return redirect(redirectWithError('/reservation', reservationErrorCode(result.error)));
   }
 
-  setCart(cookies, []);
+  wipeCart(cookies);
   return redirect(`/checkout/success?order=${result.orderCode}`, 303);
-};
+});
+
+// The /reservation?error= code (see its errorMessages) for a failed order.
+function reservationErrorCode(error: Extract<CreateOrderResult, { ok: false }>['error']): string {
+  switch (error) {
+    // Re-checked at insert time (see orders.ts's insertOrder) and found the
+    // member's cart/dates changed since the last availability preview.
+    case 'unavailable':
+      return 'unavailable';
+    // Defense-in-depth only — orders.userId's FK didn't resolve for
+    // locals.user.id, which upsertUser guarantees exists in normal operation.
+    // See orders.ts's createOrder.
+    case 'user_not_found':
+      return 'account_not_found';
+    // Every line was dropped as unrentable (archived item/set) — see
+    // orders.ts. Distinct from the 'cart_empty' check above, where the
+    // confirmed cart itself was empty.
+    case 'empty_cart':
+      return 'items_unrentable';
+    // Another member's order already has this cart id (the same member's
+    // goes to that order above) — see #428.
+    default:
+      return 'order_failed';
+  }
+}

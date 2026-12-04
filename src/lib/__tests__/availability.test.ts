@@ -167,7 +167,7 @@ describe('setDailyAvailability', () => {
 			[1, [4, 3, 1]],
 			[2, [2, 2, 2]],
 		]);
-		// One set = 2x item 1 + 1x item 2.
+		// One kit = 2x item 1 + 1x item 2.
 		expect(setDailyAvailability([{ itemId: 1, quantity: 2 }, { itemId: 2, quantity: 1 }], daily, 3)).toEqual([2, 1, 0]);
 		expect(setDailyAvailability([], daily, 3)).toEqual([0, 0, 0]);
 	});

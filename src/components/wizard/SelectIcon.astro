@@ -3,7 +3,7 @@
 // the MorphIcon, so bulk actions (Delete, Set product, Set attributes) work
 // through plain form submission: every checked box's `value` (the row id)
 // arrives in the target route's formData under `name` (default `itemIds`;
-// SetRow.astro passes `name="setIds"` for the sets wizard), no
+// KitRow.astro passes `name="kitIds"` for the kits wizard), no
 // selection-tracking JS needed. `form` associates it with the panel's form
 // by id even though it isn't a DOM descendant of that form — see
 // pages/admin/items.astro.

@@ -17,11 +17,11 @@ const { lines, readonly = false } = Astro.props;
 <div class="divide-y divide-border border-y border-border">
 	{
 		lines.map((line) =>
-			'setId' in line ? (
+			'kitId' in line ? (
 				<ReservationItemRow
 					readonly={readonly}
-					kind="set"
-					id={line.setId}
+					kind="kit"
+					id={line.kitId}
 					productSlug={line.productSlug}
 					productTitle={line.productTitle}
 					imageUrl={line.imageUrl}

@@ -20,7 +20,7 @@ vi.mock('../../db/client', () => ({
 // Import after the mock is set up so wizard.ts's `import { db }` resolves to
 // the mocked module.
 const { setItemsProduct, setBulkAttributeValues, createItem } = await import('../wizard');
-const { ProductKindConflictError } = await import('../wizardVariants');
+const { ProductKindConflictError } = await import('../wizardArticles');
 
 function seedProduct(database: BetterSQLite3Database<typeof schema>, opts: { slug: string; title: string; keys?: string[] }) {
 	const [product] = database
@@ -144,23 +144,23 @@ describe('wizard', () => {
 			expect(rows.every((r) => r.productId === productY.id)).toBe(true);
 		});
 
-		it('rejects assigning an item to a product that already has a non-archived set', async () => {
+		it('rejects assigning an item to a product that already has a non-archived kit', async () => {
 			const productX = seedProduct(testDb, { slug: 'product-x', title: 'Product X' });
 			const itemId = seedItem(testDb, { slug: 'item-1', name: 'Item 1' });
-			testDb.insert(schema.sets).values({ slug: 'set-1', name: 'Set 1', productId: productX.id }).run();
+			testDb.insert(schema.kits).values({ slug: 'kit-1', name: 'Kit 1', productId: productX.id }).run();
 
 			const error = await setItemsProduct([itemId], productX.id).catch((e: unknown) => e);
 			expect(error).toBeInstanceOf(ProductKindConflictError);
-			expect(error).toMatchObject({ existing: 'set', reason: 'product_has_sets' });
+			expect(error).toMatchObject({ existing: 'kit', reason: 'product_has_kits' });
 
 			const [row] = testDb.select({ productId: schema.items.productId }).from(schema.items).where(eq(schema.items.id, itemId)).all();
 			expect(row.productId).toBeNull();
 		});
 
-		it('still allows assigning an item to a product whose only set is archived', async () => {
+		it('still allows assigning an item to a product whose only kit is archived', async () => {
 			const productX = seedProduct(testDb, { slug: 'product-x', title: 'Product X' });
 			const itemId = seedItem(testDb, { slug: 'item-1', name: 'Item 1' });
-			testDb.insert(schema.sets).values({ slug: 'set-1', name: 'Set 1', productId: productX.id, archived: true }).run();
+			testDb.insert(schema.kits).values({ slug: 'kit-1', name: 'Kit 1', productId: productX.id, archived: true }).run();
 
 			await setItemsProduct([itemId], productX.id);
 
@@ -243,9 +243,9 @@ describe('wizard', () => {
 			await expect(createItem({ name: ' ' })).rejects.toThrow();
 		});
 
-		it('createItem refuses a product that holds sets', async () => {
+		it('createItem refuses a product that holds kits', async () => {
 			const product = seedProduct(testDb, { slug: 'kit', title: 'Kit' });
-			testDb.insert(schema.sets).values({ slug: 'kit-s', name: 'kit-s', productId: product.id }).run();
+			testDb.insert(schema.kits).values({ slug: 'kit-s', name: 'kit-s', productId: product.id }).run();
 			await expect(createItem({ productId: product.id })).rejects.toThrow(ProductKindConflictError);
 		});
 

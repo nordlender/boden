@@ -111,11 +111,11 @@ const products = [
         unitCount: 3,
         values: { Size: 'M (adjustable)', Type: 'Sit harness', Color: 'Green' },
       },
-      // S/L sizes exist mainly to give the example set below (Indoor Rope
+      // S/L sizes exist mainly to give the example kit below (Indoor Rope
       // Climbing Set) size-matched harnesses to bundle — its M variant
       // reuses climbing-harness-blue above rather than adding a redundant
-      // 4th M-sized item, which is itself the point: a set component is a
-      // real, independently-rentable item, not a set-only stub (see issue
+      // 4th M-sized item, which is itself the point: a kit component is a
+      // real, independently-rentable item, not a kit-only stub (see issue
       // #61's original framing).
       {
         slug: 'climbing-harness-s',
@@ -354,31 +354,31 @@ const products = [
   },
 ];
 
-// Example sets — a product's variant slot can be a set instead of (or
-// alongside) an item, each set resolving to a bundle of real items via
-// setItems (see src/db/schema.ts's `sets` comment). A set has no attribute
+// Example kits — a product's variant slot can be a kit instead of (or
+// alongside) an item, each kit resolving to a bundle of real items via
+// kitComponents (see src/db/schema.ts's `kits` comment). A kit has no attribute
 // template of its own: `label` is a plain, manually-typed string the admin
-// picks to distinguish sibling sets (or null when there's only one), and
-// what a set "includes" is derived automatically at display time from its
-// components' own real attribute values — see src/lib/sets.ts's
-// getSetComponentDisplayBulk. Deliberately two different shapes here:
+// picks to distinguish sibling kits (or null when there's only one), and
+// what a kit "includes" is derived automatically at display time from its
+// components' own real attribute values — see src/lib/kits.ts's
+// getKitComponentDisplayBulk. Deliberately two different shapes here:
 //
 // - "Indoor Rope Climbing Set" bundles components from three unrelated
-//   products (harness/chalk bag/belay device) — each set component renders
-//   as its own line, since nothing else in the set shares its attribute
+//   products (harness/chalk bag/belay device) — each kit component renders
+//   as its own line, since nothing else in the kit shares its attribute
 //   keys.
 // - "Dragon Cam Rack" bundles five different sizes of the *same* product
 //   (Dragon Cam) — these share an identical attribute-key signature, so
 //   they render as one shared table instead (this is the case the table
 //   layout exists for).
-const setProducts = [
+const kitProducts = [
   {
     slug: 'indoor-rope-climbing-set',
     title: 'Indoor Rope Climbing Set',
     description: 'Everything for an indoor top-rope session — harness, chalk bag, and belay device, bundled by size.',
     categorySlug: 'ropes',
     thumbnailImageUrl: '/uploads/rope-60m.svg',
-    sets: [
+    kits: [
       {
         slug: 'indoor-rope-climbing-set-s',
         name: 'Indoor Rope Climbing Set (internal) — S',
@@ -418,7 +418,7 @@ const setProducts = [
     categorySlug: 'protection',
     subcategorySlug: 'cams',
     thumbnailImageUrl: '/product/dragon1.webp',
-    sets: [
+    kits: [
       {
         slug: 'dragon-cam-rack-set-standard',
         name: 'Dragon Cam Rack (internal)',
@@ -429,7 +429,7 @@ const setProducts = [
           { itemSlug: 'dmm-dragon-cam-1', quantity: 1 },
           { itemSlug: 'dmm-dragon-cam-2', quantity: 1 },
           // Skips dmm-dragon-cam-3, which is deliberately zero-stock (see
-          // its own comment above) — keeps this set actually orderable.
+          // its own comment above) — keeps this kit actually orderable.
           { itemSlug: 'dmm-dragon-cam-4', quantity: 1 },
         ],
       },
@@ -500,8 +500,8 @@ const upsertAttributeValue = db.prepare(
    ON CONFLICT(item_id, attribute_id) DO UPDATE SET value = excluded.value`,
 );
 
-const upsertSet = db.prepare(
-  `INSERT INTO sets (product_id, slug, name, label, image_url, archived)
+const upsertKit = db.prepare(
+  `INSERT INTO kits (product_id, slug, name, label, image_url, archived)
    VALUES (@productId, @slug, @name, @label, @imageUrl, 0)
    ON CONFLICT(slug) DO UPDATE SET
      product_id = excluded.product_id,
@@ -510,15 +510,15 @@ const upsertSet = db.prepare(
      image_url = excluded.image_url,
      archived = 0`,
 );
-const getSetBySlug = db.prepare('SELECT id FROM sets WHERE slug = ?');
+const getKitBySlug = db.prepare('SELECT id FROM kits WHERE slug = ?');
 
-const upsertSetItem = db.prepare(
-  `INSERT INTO set_items (set_id, item_id, quantity) VALUES (?, ?, ?)
-   ON CONFLICT(set_id, item_id) DO UPDATE SET quantity = excluded.quantity`,
+const upsertKitComponent = db.prepare(
+  `INSERT INTO kit_components (kit_id, item_id, quantity) VALUES (?, ?, ?)
+   ON CONFLICT(kit_id, item_id) DO UPDATE SET quantity = excluded.quantity`,
 );
 
-// Shared by seedProduct/seedSetProduct — both a regular product and a
-// set-only product upsert the same row shape, just with a different set of
+// Shared by seedProduct/seedKitProduct — both a regular product and a
+// kit-only product upsert the same row shape, just with a different set of
 // children underneath.
 function upsertProductRow(p) {
   const categoryId = getCategoryBySlug.get(p.categorySlug).id;
@@ -601,19 +601,19 @@ function seedProduct(p) {
   for (const item of p.items) seedItem(productId, item, attributeIds, p.unitDefaults);
 }
 
-function seedSet(productId, set) {
-  upsertSet.run({ productId, slug: set.slug, name: set.name, label: set.label ?? null, imageUrl: set.imageUrl ?? null });
-  const setId = getSetBySlug.get(set.slug).id;
+function seedKit(productId, kit) {
+  upsertKit.run({ productId, slug: kit.slug, name: kit.name, label: kit.label ?? null, imageUrl: kit.imageUrl ?? null });
+  const kitId = getKitBySlug.get(kit.slug).id;
 
-  for (const component of set.components) {
+  for (const component of kit.components) {
     const itemId = getItemBySlug.get(component.itemSlug).id;
-    upsertSetItem.run(setId, itemId, component.quantity);
+    upsertKitComponent.run(kitId, itemId, component.quantity);
   }
 }
 
-function seedSetProduct(p) {
+function seedKitProduct(p) {
   const productId = upsertProductRow(p);
-  for (const set of p.sets) seedSet(productId, set);
+  for (const kit of p.kits) seedKit(productId, kit);
 }
 
 const seed = db.transaction(() => {
@@ -625,18 +625,18 @@ const seed = db.transaction(() => {
   }
 
   for (const p of products) seedProduct(p);
-  for (const p of setProducts) seedSetProduct(p);
+  for (const p of kitProducts) seedKitProduct(p);
 });
 
 seed();
 db.close();
 
 const totalItems = products.reduce((sum, p) => sum + p.items.length, 0);
-const totalSets = setProducts.reduce((sum, p) => sum + p.sets.length, 0);
+const totalKits = kitProducts.reduce((sum, p) => sum + p.kits.length, 0);
 const totalUnits = products.reduce(
   (sum, p) => sum + p.items.reduce((n, item) => n + item.unitCount + (item.specialUnits?.length ?? 0), 0),
   0,
 );
 console.log(
-  `Seeded ${categories.length} categories, ${products.length + setProducts.length} products, ${totalItems} items, ${totalUnits} units, ${totalSets} sets.`,
+  `Seeded ${categories.length} categories, ${products.length + kitProducts.length} products, ${totalItems} items, ${totalUnits} units, ${totalKits} kits.`,
 );

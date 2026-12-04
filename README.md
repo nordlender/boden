@@ -105,7 +105,7 @@ src/
 │   ├── shop/             # catalogue grid, product cards
 │   ├── cart/             # cart sidebar, checkout form
 │   ├── nav/               # navbar, user menu, cart button
-│   ├── wizard/            # admin product/item/set wizard
+│   ├── wizard/            # admin product/item/kit wizard
 │   ├── moderator/         # order review, blind-count lists
 │   └── ui/                # buttons, modal, popovers, callouts
 ├── db/
@@ -119,7 +119,7 @@ src/
     ├── reservation/         # date picking + order confirmation
     ├── orders/              # a member's own orders
     ├── moderator/           # request queue, review, retrieve, return
-    ├── admin/               # products, items, sets, units, orders, pick-up days
+    ├── admin/               # products, items, kits, units, orders, pick-up days
     └── auth/                # sign-in page
 ```
 

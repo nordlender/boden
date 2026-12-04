@@ -1,15 +1,15 @@
 ---
-// Read-only breakdown of what a set cart line resolves into — indented and
-// smaller than the set's own row, never independently addable/removable (see
-// lib/cart.ts's CartSetChild). Shared by the cart sidebar and
+// Read-only breakdown of what a kit cart line resolves into — indented and
+// smaller than the kit's own row, never independently addable/removable (see
+// lib/cart.ts's CartKitChild). Shared by the cart sidebar and
 // the reservation row so the two can't drift apart.
 //
 // Hosts render it in ui/ItemLine.astro's "below" slot, which indents it
-// to line up under the set's name.
+// to line up under the kit's name.
 interface Props {
-	components: { productTitle: string; quantityPerSet: number }[];
-	// How many of the set are in the cart — each component's shown count is
-	// its per-set quantity times this.
+	components: { productTitle: string; quantityPerKit: number }[];
+	// How many of the kit are in the cart — each component's shown count is
+	// its per-kit quantity times this.
 	quantity: number;
 	class?: string;
 }
@@ -21,7 +21,7 @@ const { components, quantity, class: className } = Astro.props;
 	components.length > 0 && (
 		<ul class:list={['mt-3 flex flex-col gap-1 border-l border-border pl-3 text-xs text-text-muted', className]}>
 			{components.map((component) => {
-				const totalQuantity = component.quantityPerSet * quantity;
+				const totalQuantity = component.quantityPerKit * quantity;
 				return (
 					<li>
 						{totalQuantity > 1 ? `${totalQuantity}× ` : ''}

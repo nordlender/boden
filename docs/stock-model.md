@@ -4,7 +4,7 @@ How the shop's stock is modelled, as of `main` @ `b3ff951`. There are four **sto
 
 - **Product**: what the shop shows. A title, description and category, e.g. "Edelrid Harness". It is never rented itself.
 - **Item**: one variant of a product, e.g. "Edelrid Harness, Green, M". Items are what orders rent.
-- **Set**: a variant of a product that is a bundle of items, e.g. "Indoor Climbing Set, M" = 1 harness M + 1 chalk bag + 1 belay device. When an order is placed, the set is replaced by its items.
+- **Kit**: a variant of a product that is a bundle of items, e.g. "Indoor Climbing Set, M" = 1 harness M + 1 chalk bag + 1 belay device. When an order is placed, the kit is replaced by its items.
 - **Unit**: one physical object of an item, e.g. harness #3 with its own serial number. Only admins see units. An item's stock is its number of active units.
 
 See `docs/schema.md` for the design rationale behind the schema.
@@ -14,14 +14,14 @@ See `docs/schema.md` for the design rationale behind the schema.
 ```mermaid
 flowchart TD
     P[Product] -->|has variants: all items| I[Item]
-    P -->|or all sets| S[Set]
+    P -->|or all kits| S[Kit]
     S -->|bundles N x| I
     I -->|stock = active units| U[Unit]
 ```
 
 ```mermaid
 flowchart LR
-    Cart["Cart line<br/>(item or set)"] -->|checkout expands sets| OI["orderItems<br/>(items only)"]
+    Cart["Cart line<br/>(item or kit)"] -->|checkout expands kits| OI["orderItems<br/>(items only)"]
     OI --> I[Item]
     U["Units (status = active)"] -->|count| Stock[Item stock]
     Stock --> Avail["Availability<br/>= stock − orders occupying the day"]
@@ -33,11 +33,11 @@ erDiagram
     products ||--o{ product_links : has
     products ||--o{ product_attribute_keys : "defines template"
     products |o--o{ items : "variant of"
-    products |o--o{ sets : "variant of"
+    products |o--o{ kits : "variant of"
     items ||--o{ item_attribute_values : has
     product_attribute_keys ||--o{ item_attribute_values : "value for"
-    sets ||--o{ set_items : contains
-    set_items }o--|| items : "links to"
+    kits ||--o{ kit_components : contains
+    kit_components }o--|| items : "links to"
     items ||--o{ units : "physical copies"
     units ||--o{ messages : "notes (unitId)"
     items ||--o{ order_items : "rented as"
@@ -55,7 +55,7 @@ Made of:
 - `productLinks`: external links (manufacturer page, manual).
 - `productAttributeKeys`: the attribute **template** (field names like "Size", "Weight"). Values live on items, not here.
 
-A product's variants are either all items or all sets, never a mix. This is enforced in `setItemsProduct` and `setSetsProduct`, not in the DB.
+A product's variants are either all items or all kits, never a mix. This is enforced in `setItemsProduct` and `setKitsProduct`, not in the DB.
 
 ```ts
 export const products = sqliteTable('products', {
@@ -117,17 +117,17 @@ export const itemAttributeValues = sqliteTable('item_attribute_values', {
 ]);
 ```
 
-### Set
+### Kit
 
 Made of:
 
-- `sets`: has the same fields as `items` plus `label`, a short text the admin types to tell sibling sets apart (e.g. "S"/"M"/"L"). It has no attribute values and no stock of its own.
-- `setItems`: the items in the set and how many of each.
+- `kits`: has the same fields as `items` plus `label`, a short text the admin types to tell sibling kits apart (e.g. "S"/"M"/"L"). It has no attribute values and no stock of its own.
+- `kitComponents`: the items in the kit and how many of each.
 
-How many of a set are available depends on its scarcest component.
+How many of a kit are available depends on its scarcest component.
 
 ```ts
-export const sets = sqliteTable('sets', {
+export const kits = sqliteTable('kits', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   productId: integer('product_id').references(() => products.id, { onDelete: 'set null' }),
   slug: text('slug').notNull().unique(),
@@ -138,14 +138,14 @@ export const sets = sqliteTable('sets', {
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
 });
 
-export const setItems = sqliteTable('set_items', {
+export const kitComponents = sqliteTable('kit_components', {
   id: integer('id').primaryKey({ autoIncrement: true }),
-  setId: integer('set_id').notNull().references(() => sets.id, { onDelete: 'cascade' }),
+  kitId: integer('kit_id').notNull().references(() => kits.id, { onDelete: 'cascade' }),
   itemId: integer('item_id').notNull().references(() => items.id),
   quantity: integer('quantity').notNull().default(1),
 }, (table) => [
-  uniqueIndex('set_items_set_item_unique').on(table.setId, table.itemId),
-  check('set_items_quantity_positive', sql`${table.quantity} > 0`),
+  uniqueIndex('kit_components_kit_item_unique').on(table.kitId, table.itemId),
+  check('kit_components_quantity_positive', sql`${table.quantity} > 0`),
 ]);
 ```
 
@@ -193,14 +193,14 @@ Only files in `src/lib/` touch the stock tables. Pages, API routes and component
 | `src/lib/products.ts` | Product, Item | `createProduct`, `updateProduct`, `getProductForEdit`, `setProductVariantKey`, `addProductAttributeKeys` | `/admin/products/*`, `/api/products/*` |
 | `src/lib/wizard.ts` | Item, Product, Unit | `getWizardItems`, `listProductOptions`, `createItem`, `setItemsProduct`, `setBulkAttributeValues` | `/admin/products`, `/api/wizard/*` |
 | `src/lib/units.ts` | Unit, Item | `activeUnitCount`, `itemStockExtras`, `getUnitsPageItem`, `listUnitsForItem`, `listAllUnits`, `getUnit`, `createUnits`, `updateUnit`, `setUnitStatus` | `/admin/units`, `/admin/items/[id]/units`, `/api/wizard/units` |
-| `src/lib/setWizard.ts` | Set, Item | `getWizardSets`, `listComponentItemOptions`, `createSet`, `setSetsProduct` | `/admin/products`, `/api/wizard/sets*` |
-| `src/lib/sets.ts` | Set, Item, Product | `getSetChildrenBulk`, `getSetChildrenDetailedBulk`, `getValidSetIds`, `resolveEntriesToItemQuantities`, `setsThatFit`, `computeSetAvailability`, `getSetComponentDisplayBulk` | cart, orders, shop, reservation, set wizard |
-| `src/lib/shop.ts` | Product, Item, Set | `getShopItems`, `getShopSets`, `getShopGridProducts`, `getShopProductBySlug` | `/`, `/products/[slug]` |
-| `src/lib/cart.ts` | Item, Set, Product | `getCartLines` (via `buildItemLines`, `buildSetLines`) | cart sidebar, `/reservation`, `/api/cart/*` |
+| `src/lib/kitWizard.ts` | Kit, Item | `getWizardKits`, `listComponentItemOptions`, `createKit`, `setKitsProduct` | `/admin/products`, `/api/wizard/kits*` |
+| `src/lib/kits.ts` | Kit, Item, Product | `getKitChildrenBulk`, `getKitChildrenDetailedBulk`, `getValidKitIds`, `resolveEntriesToItemQuantities`, `kitsThatFit`, `computeKitAvailability`, `getKitComponentDisplayBulk` | cart, orders, shop, reservation, kit wizard |
+| `src/lib/shop.ts` | Product, Item, Kit | `getShopItems`, `getShopKits`, `getShopGridProducts`, `getShopProductBySlug` | `/`, `/products/[slug]` |
+| `src/lib/cart.ts` | Item, Kit, Product | `getCartLines` (via `buildItemLines`, `buildKitLines`) | cart sidebar, `/reservation`, `/api/cart/*` |
 | `src/lib/availability.ts` | Item (+ Unit count) | `getStockCounts`, `getDailyAvailability`, `getAvailableForRange`, `getOccupiedToday`, `getOverbookedOrders`, `setDailyAvailability`, `getHandedOut`, `getRealAvailability` | shop, cart, reservation, orders, admin |
-| `src/lib/availabilityCalendar.ts` | Item, Set | `getProductVariantCalendars` | `/products/[slug]` |
+| `src/lib/availabilityCalendar.ts` | Item, Kit | `getProductArticleCalendars` | `/products/[slug]` |
 | `src/lib/reservation.ts` | Item | `getReservationAvailability`, `getCartLineAvailability` | `/api/reservation/availability`, `/api/orders/create` |
-| `src/lib/orders.ts` | Item, Set | `createOrder`, `rescheduleOrder` | `/api/orders/*` |
+| `src/lib/orders.ts` | Item, Kit | `createOrder`, `rescheduleOrder` | `/api/orders/*` |
 | `src/lib/moderatorOrders.ts` | Item, Product | `getPendingRequestRows`, `getOrderDetail`, `getFollowingRentalWorries` | `/moderator/*`, `/api/moderator/*` |
 
 ### What the functions do and use
@@ -221,24 +221,24 @@ Only files in `src/lib/` touch the stock tables. Pages, API routes and component
 | `getWizardItems` | Lists non-archived items, split into unassigned and assigned, with stock and attributes | `items.*`, `products.title/description`, `productAttributeKeys`, `itemAttributeValues`, unit stock, `getRealAvailability` |
 | `createItem` | Inserts an item with N blank units | `items`, `units.itemId` |
 | `archiveItems` / `setItemsImage` | Bulk soft-delete or image update | `items.archived`, `items.imageUrl` |
-| `setItemsProduct` | Assigns items to a product. Items that change product get their attribute values wiped and replaced with blanks for the new product's keys. Fails if the product already has sets | `items.productId`, `sets.productId/archived`, `itemAttributeValues`, `productAttributeKeys` |
-| `setItemAttributeValue` / `setBulkAttributeValues` | Sets one key's value on one or many items. Creates the key on the product if it's missing and gives every item on the product a blank value for it | `items.productId`, `productAttributeKeys`, `itemAttributeValues` |
+| `setItemsProduct` | Assigns items to a product. Items that change product get their attribute values wiped and replaced with blanks for the new product's keys. Fails if the product already has kits | `items.productId`, `kits.productId/archived`, `itemAttributeValues`, `productAttributeKeys` |
+| `setItemAttributeValue` / `setBulkAttributeValues` | Kits one key's value on one or many items. Creates the key on the product if it's missing and gives every item on the product a blank value for it | `items.productId`, `productAttributeKeys`, `itemAttributeValues` |
 
-**Set** (`setWizard.ts`, `sets.ts`)
+**Kit** (`kitWizard.ts`, `kits.ts`)
 
 | Function | Does | Uses |
 |---|---|---|
-| `getWizardSets` | Lists non-archived sets with components, stock and an "includes" summary | `sets.*`, `setItems`, `items.name/imageUrl/archived`, unit stock, `products.title`, `getHandedOut` |
-| `listComponentItemOptions` | Items the set component picker offers | `items.name/archived`, `products.title` |
-| `createSet` / `archiveSets` / `setSetsImage` / `setSetLabel` | Basic set writes | `sets.*` |
-| `setSetsProduct` | Assigns sets to a product. Fails if the product already has items | `sets.productId`, `items.productId/archived` |
-| `addSetComponent` / `updateSetComponentQuantity` / `removeSetComponent` | Edits which items are in a set and how many of each | `setItems.*`, `items.archived` |
-| `getSetChildrenBulk` | Lists the `(itemId, quantity)` pairs of each set | `setItems` |
-| `getSetChildrenDetailedBulk` | Same, plus display info and stock for each component | `setItems`, `items.imageUrl/archived/name`, `products.title`, unit stock |
-| `getValidSetIds` | Returns the sets that can be ordered: not archived, with at least one component and no archived components | `sets.archived`, `setItems`, `items.archived` |
-| `resolveEntriesToItemQuantities` | Expands set entries into item quantities and adds up quantities for the same item | `setItems` |
-| `setsThatFit` / `computeSetAvailability` | How many whole sets fit, decided by the scarcest component | component stock + reservations |
-| `getSetComponentDisplayBulk` | Builds a set's "includes" display from its components' attribute values | `setItems`, `items.name`, `products.title`, `productAttributeKeys`, `itemAttributeValues` |
+| `getWizardKits` | Lists non-archived kits with components, stock and an "includes" summary | `kits.*`, `kitComponents`, `items.name/imageUrl/archived`, unit stock, `products.title`, `getHandedOut` |
+| `listComponentItemOptions` | Items the kit component picker offers | `items.name/archived`, `products.title` |
+| `createKit` / `archiveKits` / `setKitsImage` / `setKitLabel` | Basic kit writes | `kits.*` |
+| `setKitsProduct` | Assigns sets to a product. Fails if the product already has items | `kits.productId`, `items.productId/archived` |
+| `addKitComponent` / `updateKitComponentQuantity` / `removeKitComponent` | Edits which items are in a kit and how many of each | `kitComponents.*`, `items.archived` |
+| `getKitChildrenBulk` | Lists the `(itemId, quantity)` pairs of each kit | `kitComponents` |
+| `getKitChildrenDetailedBulk` | Same, plus display info and stock for each component | `kitComponents`, `items.imageUrl/archived/name`, `products.title`, unit stock |
+| `getValidKitIds` | Returns the kits that can be ordered: not archived, with at least one component and no archived components | `kits.archived`, `kitComponents`, `items.archived` |
+| `resolveEntriesToItemQuantities` | Expands kit entries into item quantities and adds up quantities for the same item | `kitComponents` |
+| `kitsThatFit` / `computeKitAvailability` | How many whole kits fit, decided by the scarcest component | component stock + reservations |
+| `getKitComponentDisplayBulk` | Builds a kit's "includes" display from its components' attribute values | `kitComponents`, `items.name`, `products.title`, `productAttributeKeys`, `itemAttributeValues` |
 
 **Unit** (`units.ts`)
 
@@ -254,23 +254,23 @@ Only files in `src/lib/` touch the stock tables. Pages, API routes and component
 
 | Function | Does | Uses |
 |---|---|---|
-| `getShopItems` / `getShopSets` | Lists non-archived variants of published products with today's availability | `items`/`sets`, `products.status/title/slug`, categories, `itemAttributeValues`, set components, unit stock |
+| `getShopItems` / `getShopKits` | Lists non-archived variants of published products with today's availability | `items`/`kits`, `products.status/title/slug`, categories, `itemAttributeValues`, kit components, unit stock |
 | `getShopGridProducts` | Turns the variants into one tile per product (item products first) | output of the two above |
-| `getShopProductBySlug` | Product page: product, links, attribute key order, item and set variants | `products.*`, `productLinks`, `productAttributeKeys`, `items`, `itemAttributeValues`, `sets`, `setItems` |
-| `getCartLines` | Builds displayable cart lines from the cart cookie. Drops archived or unpublished entries | `items`/`sets`, `products.status/title/slug/thumbnail`, `itemAttributeValues`, set components, unit stock |
+| `getShopProductBySlug` | Product page: product, links, attribute key order, item and kit variants | `products.*`, `productLinks`, `productAttributeKeys`, `items`, `itemAttributeValues`, `kits`, `kitComponents` |
+| `getCartLines` | Builds displayable cart lines from the cart cookie. Drops archived or unpublished entries | `items`/`kits`, `products.status/title/slug/thumbnail`, `itemAttributeValues`, kit components, unit stock |
 | `getStockCounts` | Stock per item | `items.id`, `units` (via `activeUnitCount`) |
 | `getDailyAvailability` / `getAvailableForRange` / `getOccupiedToday` | Stock minus quantities held by orders, per day | item stock, `orderItems.itemId` + orders |
 | `getOverbookedOrders` | Orders on days where stock < bookings, e.g. after a unit is taken out of service | item stock, orders |
 | `getHandedOut` / `getRealAvailability` | What is physically on the shelf now | item stock, active orders |
-| `setDailyAvailability` | Per-day count of whole sets that fit | component per-day availability |
-| `getProductVariantCalendars` | 28-day calendar for each variant of a product | `items.productId/archived`, `sets.productId/archived`, `setItems`, item stock |
-| `getReservationAvailability` / `getCartLineAvailability` | Checks whether requested items (or each set's components) are free across a date range | item stock, claims |
+| `setDailyAvailability` | Per-day count of whole kits that fit | component per-day availability |
+| `getProductArticleCalendars` | 28-day calendar for each variant of a product | `items.productId/archived`, `kits.productId/archived`, `kitComponents`, item stock |
+| `getReservationAvailability` / `getCartLineAvailability` | Checks whether requested items (or each kit's components) are free across a date range | item stock, claims |
 
 **Orders** (`orders.ts`, `moderatorOrders.ts`)
 
 | Function | Does | Uses |
 |---|---|---|
-| `createOrder` | Drops invalid entries, expands sets into items, re-checks availability, inserts `orderItems` (items only) | `items.archived`, `getValidSetIds`, `resolveEntriesToItemQuantities`, item stock |
+| `createOrder` | Drops invalid entries, expands kits into items, re-checks availability, inserts `orderItems` (items only) | `items.archived`, `getValidKitIds`, `resolveEntriesToItemQuantities`, item stock |
 | `rescheduleOrder` | Re-checks the order's items for the new dates | `orderItems.itemId`, item stock |
 | `getPendingRequestRows` | Moderator request queue: each order's item names and quantities | `orderItems`, `items.name` |
 | `getOrderDetail` | Moderator view of one order. Flags items that are archived or unpublished and items that are double-booked | `items.name/imageUrl/archived`, `products.status`, item stock |

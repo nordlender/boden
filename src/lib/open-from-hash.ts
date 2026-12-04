@@ -2,7 +2,7 @@
 // from the Catalogue's Add menu, then moves focus to its first field.
 //
 // Two kinds of panel:
-// - a ui/Modal <dialog> (Add product / item / set): shown with showModal(), which doesn't
+// - a ui/Modal <dialog> (Add product / item / kit): shown with showModal(), which doesn't
 //   scroll the page.
 // - a collapsed ui/AddPanel, i.e. an ExpandBox (Add units): opened
 //   by clicking its own trigger rather than flipping attributes, so

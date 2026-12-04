@@ -1,6 +1,6 @@
 // The catalogue's product edit mode saves everything at once: the details,
 // new attribute columns, the variant, every row's values and name, new rows,
-// and each set's label and contents (productSaveForm.ts parses the form).
+// and each kit's label and contents (productSaveForm.ts parses the form).
 // One transaction, so a half-applied edit can't happen.
 //
 // Publishing is guarded here (the editor also checks as you type): a
@@ -9,12 +9,12 @@
 // product stays Unpublished, and the caller reports why, so nothing the
 // admin typed is lost.
 import { db, type Tx } from '../db/client';
-import { items, itemAttributeValues, products, productAttributeKeys, productLinks, sets, setItems, units } from '../db/schema';
+import { items, itemAttributeValues, products, productAttributeKeys, productLinks, kits, kitComponents, units } from '../db/schema';
 import { and, eq, inArray } from 'drizzle-orm';
 import { applyVariantKeys, assertValidClassification, insertAttributeKeys, insertLinks, ProductInputError, uniqueProductSlug } from './products';
-import { assertProductAcceptsKind, ProductKindConflictError } from './wizardVariants';
+import { assertProductAcceptsKind, ProductKindConflictError } from './wizardArticles';
 import { blockingIssues, listingIssues, type ListingIssue } from './productReadiness';
-import { resolveVariantName } from './variantNames';
+import { resolveArticleName } from './articleNames';
 import type { ProductSaveInput } from './productSaveForm';
 
 // Why a save was refused, as a stable code: the save route sends the admin
@@ -38,9 +38,9 @@ function slugBase(name: string, fallback: string): string {
 	return name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).join('-') || fallback;
 }
 
-// Items and sets each keep a unique slug; checked on the save's own
+// Items and kits each keep a unique slug; checked on the save's own
 // transaction so two saves can't pick the same one.
-function uniqueSlug(tx: Tx, table: typeof items | typeof sets, name: string, fallback: string): string {
+function uniqueSlug(tx: Tx, table: typeof items | typeof kits, name: string, fallback: string): string {
 	const base = slugBase(name, fallback);
 	let candidate = base;
 	for (let suffix = 2; tx.select({ id: table.id }).from(table).where(eq(table.slug, candidate)).get(); suffix++) {
@@ -56,7 +56,7 @@ export async function saveProduct(productId: number, input: ProductSaveInput): P
 		if (error instanceof SaveError) return { ok: false, error: error.message, code: error.code };
 		// e.g. a sub-category from another category (assertValidClassification)
 		if (error instanceof ProductInputError) return { ok: false, error: error.message, code: 'invalid' };
-		if (error instanceof ProductKindConflictError) return { ok: false, error: 'A product holds items or sets, not both', code: 'kind_conflict' };
+		if (error instanceof ProductKindConflictError) return { ok: false, error: 'A product holds items or kits, not both', code: 'kind_conflict' };
 		throw error;
 	}
 }
@@ -84,27 +84,27 @@ function save(tx: Tx, productId: number, input: ProductSaveInput): SaveProductRe
 
 	// --- What's in it -------------------------------------------------------
 	const ownItems = tx.select({ id: items.id }).from(items).where(and(eq(items.productId, productId), eq(items.archived, false))).all();
-	const ownSets = tx.select({ id: sets.id }).from(sets).where(and(eq(sets.productId, productId), eq(sets.archived, false))).all();
+	const ownKits = tx.select({ id: kits.id }).from(kits).where(and(eq(kits.productId, productId), eq(kits.archived, false))).all();
 	const ownItemIds = new Set(ownItems.map((row) => row.id));
-	const ownSetIds = new Set(ownSets.map((row) => row.id));
+	const ownKitIds = new Set(ownKits.map((row) => row.id));
 	for (const row of input.items) {
 		if (row.ref.kind === 'existing' && !ownItemIds.has(row.ref.id)) throw new SaveError('row_moved', 'An item is no longer under this product');
 	}
-	for (const row of input.sets) {
-		if (row.ref.kind === 'existing' && !ownSetIds.has(row.ref.id)) throw new SaveError('row_moved', 'A set is no longer under this product');
+	for (const row of input.kits) {
+		if (row.ref.kind === 'existing' && !ownKitIds.has(row.ref.id)) throw new SaveError('row_moved', 'A kit is no longer under this product');
 	}
 	if (input.items.some((row) => row.ref.kind === 'new')) assertProductAcceptsKind(tx, productId, 'item');
-	if (input.sets.some((row) => row.ref.kind === 'new')) assertProductAcceptsKind(tx, productId, 'set');
+	if (input.kits.some((row) => row.ref.kind === 'new')) assertProductAcceptsKind(tx, productId, 'kit');
 
 	// Every component must be a real, current item.
-	const componentIds = [...new Set(input.sets.flatMap((set) => set.components.map((component) => component.itemId)))];
+	const componentIds = [...new Set(input.kits.flatMap((kit) => kit.components.map((component) => component.itemId)))];
 	if (componentIds.length > 0) {
 		const usable = tx.select({ id: items.id }).from(items).where(and(inArray(items.id, componentIds), eq(items.archived, false))).all();
-		if (usable.length !== componentIds.length) throw new SaveError('component_gone', 'A set holds an item that no longer exists');
+		if (usable.length !== componentIds.length) throw new SaveError('component_gone', 'A kit holds an item that no longer exists');
 	}
 
 	// --- Publish guard ------------------------------------------------------
-	// The state after this save: submitted rows, plus any of its items or sets
+	// The state after this save: submitted rows, plus any of its items or kits
 	// the form didn't send (as they are in the database).
 	const submittedItemIds = new Set(input.items.flatMap((row) => (row.ref.kind === 'existing' ? [row.ref.id] : [])));
 	const unsentItemIds = [...ownItemIds].filter((id) => !submittedItemIds.has(id));
@@ -120,11 +120,11 @@ function save(tx: Tx, productId: number, input: ProductSaveInput): SaveProductRe
 		...input.items.map((row) => ({ attributes: [...row.values].map(([key, value]) => ({ key, value })) })),
 		...unsentItemIds.map((id) => ({ attributes: unsentValues.filter((value) => value.itemId === id) })),
 	];
-	const submittedSetIds = new Set(input.sets.flatMap((row) => (row.ref.kind === 'existing' ? [row.ref.id] : [])));
-	const unsentSetIds = [...ownSetIds].filter((id) => !submittedSetIds.has(id));
-	const unsentSets = unsentSetIds.map((id) => ({
-		label: tx.select({ label: sets.label }).from(sets).where(eq(sets.id, id)).get()?.label ?? null,
-		componentCount: tx.select({ id: setItems.id }).from(setItems).where(eq(setItems.setId, id)).all().length,
+	const submittedKitIds = new Set(input.kits.flatMap((row) => (row.ref.kind === 'existing' ? [row.ref.id] : [])));
+	const unsentKitIds = [...ownKitIds].filter((id) => !submittedKitIds.has(id));
+	const unsentKits = unsentKitIds.map((id) => ({
+		label: tx.select({ label: kits.label }).from(kits).where(eq(kits.id, id)).get()?.label ?? null,
+		componentCount: tx.select({ id: kitComponents.id }).from(kitComponents).where(eq(kitComponents.kitId, id)).all().length,
 	}));
 	const issues = listingIssues({
 		thumbnailImageUrl: input.details.thumbnailImageUrl ?? null,
@@ -132,7 +132,7 @@ function save(tx: Tx, productId: number, input: ProductSaveInput): SaveProductRe
 		categoryId: input.details.categoryId ?? null,
 		keys: keyNames.map((name) => ({ name, isVariant: name === variant })),
 		items: readinessItems,
-		sets: [...input.sets.map((set) => ({ label: set.label, componentCount: set.components.length })), ...unsentSets],
+		kits: [...input.kits.map((kit) => ({ label: kit.label, componentCount: kit.components.length })), ...unsentKits],
 	});
 	const blocked = input.details.status === 'published' ? blockingIssues(issues) : [];
 	const status = blocked.length > 0 ? 'hidden' : (input.details.status ?? 'hidden');
@@ -176,7 +176,7 @@ function save(tx: Tx, productId: number, input: ProductSaveInput): SaveProductRe
 
 	// --- Items --------------------------------------------------------------
 	for (const row of input.items) {
-		const name = resolveVariantName(row.name, title, variant ? row.values.get(variant) : null);
+		const name = resolveArticleName(row.name, title, variant ? row.values.get(variant) : null);
 		if (row.ref.kind === 'existing') {
 			// A row only sends the cells it has; keep the stored value of any
 			// other column rather than blanking it.
@@ -203,23 +203,23 @@ function save(tx: Tx, productId: number, input: ProductSaveInput): SaveProductRe
 		}
 	}
 
-	// --- Sets ---------------------------------------------------------------
-	for (const row of input.sets) {
-		const name = resolveVariantName(row.name, title, row.label);
-		let setId: number;
+	// --- Kits ---------------------------------------------------------------
+	for (const row of input.kits) {
+		const name = resolveArticleName(row.name, title, row.label);
+		let kitId: number;
 		if (row.ref.kind === 'existing') {
-			setId = row.ref.id;
-			tx.update(sets).set({ name, label: row.label || null }).where(eq(sets.id, setId)).run();
-			tx.delete(setItems).where(eq(setItems.setId, setId)).run();
+			kitId = row.ref.id;
+			tx.update(kits).set({ name, label: row.label || null }).where(eq(kits.id, kitId)).run();
+			tx.delete(kitComponents).where(eq(kitComponents.kitId, kitId)).run();
 		} else {
-			setId = tx
-				.insert(sets)
-				.values({ name, label: row.label || null, slug: uniqueSlug(tx, sets, name, 'set'), productId })
-				.returning({ id: sets.id })
+			kitId = tx
+				.insert(kits)
+				.values({ name, label: row.label || null, slug: uniqueSlug(tx, kits, name, 'kit'), productId })
+				.returning({ id: kits.id })
 				.get().id;
 		}
 		if (row.components.length > 0) {
-			tx.insert(setItems).values(row.components.map((component) => ({ setId, itemId: component.itemId, quantity: component.quantity }))).run();
+			tx.insert(kitComponents).values(row.components.map((component) => ({ kitId, itemId: component.itemId, quantity: component.quantity }))).run();
 		}
 	}
 

@@ -1,7 +1,7 @@
 ---
 // Replaces AttributesButton. Toggles the sibling details panel (bigger
 // image, description, attributes/components — see catalogue/ItemRow.astro and
-// sets/SetRow.astro) open/closed. Not a native <details>/<summary> — the
+// kits/KitRow.astro) open/closed. Not a native <details>/<summary> — the
 // row also holds a SelectIcon checkbox, and summary's whole-element
 // click-to-toggle would fire on every click inside it, including the
 // checkbox. A plain button + a delegated click listener (matching
@@ -9,7 +9,7 @@
 //
 // Targets the row/panel via `[data-details-row]`/`[data-details-panel]`
 // rather than hardcoded `.item-row`/`.item-details` classes, so both
-// catalogue/ItemRow.astro and sets/SetRow.astro (which keep their own distinct class
+// catalogue/ItemRow.astro and kits/KitRow.astro (which keep their own distinct class
 // names for styling/scoping) can share this one component and script.
 import MorphIcon from 'morphicons/astro';
 import { detailsToggle } from '../../lib/icon-nodes';
@@ -20,7 +20,7 @@ interface Props {
 	// docs/schema.md Work item: "UI cue for a product with no attribute
 	// template yet" — a small red hint on this button when the row has some
 	// row-specific reason to draw attention (item: product with zero
-	// attribute keys; set: no components yet, or an archived component).
+	// attribute keys; kit: no components yet, or an archived component).
 	warning?: boolean;
 	warningLabel?: string;
 }

@@ -14,7 +14,7 @@
 //   - "action" slot: trailing control at the end of the row (e.g. a remove
 //     button, an adjustable qty input)
 //   - "below" slot: content under the whole row, indented to line up with
-//     the name (e.g. a set's component list) — the indent is derived from
+//     the name (e.g. a kit's component list) — the indent is derived from
 //     `thumbnailSize` + `gap` here, so callers never hand-compute it
 //
 // Default-slot content sits in a flex column, so give inline pieces like a
@@ -52,8 +52,8 @@ interface Props {
 	newTab?: boolean;
 	attributes?: Attribute[];
 	// Pre-formatted text for the line under the name, used instead of
-	// `attributes` when given — for a set line, whose short label isn't an
-	// attribute list (see lib/cart.ts's CartSetLine).
+	// `attributes` when given — for a kit line, whose short label isn't an
+	// attribute list (see lib/cart.ts's CartKitLine).
 	subtitle?: string | null;
 	quantity?: number | null;
 	// 'line' (default): name, then attributes, then "Qty: N", each on their

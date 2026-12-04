@@ -1,14 +1,14 @@
-// /api/wizard/items/set-image and /api/wizard/sets/set-image — `kind` picks
+// /api/wizard/items/set-image and /api/wizard/kits/set-image — `kind` picks
 // the table (see lib/wizardRoutes.ts).
 // Also gated by src/middleware/prefixes.ts's ROUTE_RULES — see ../items.ts.
 
 import type { APIRoute } from 'astro';
-import { updateVariants } from '../../../../lib/wizardVariants';
-import { readVariantRequest } from '../../../../lib/wizardRoutes';
+import { updateArticles } from '../../../../lib/wizardArticles';
+import { readArticleRequest } from '../../../../lib/wizardRoutes';
 import { safeRedirectTarget } from '../../../../lib/http';
 
 export const POST: APIRoute = async (context) => {
-	const req = await readVariantRequest(context);
+	const req = await readArticleRequest(context);
 	if (req instanceof Response) return req;
 	const { route, form, ids } = req;
 
@@ -19,7 +19,7 @@ export const POST: APIRoute = async (context) => {
 	}
 
 	try {
-		await updateVariants(route.kind, ids, { imageUrl });
+		await updateArticles(route.kind, ids, { imageUrl });
 	} catch {
 		return new Response('Could not set image', { status: 400 });
 	}

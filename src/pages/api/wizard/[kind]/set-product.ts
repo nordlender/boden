@@ -1,19 +1,19 @@
-// /api/wizard/items/set-product and /api/wizard/sets/set-product. Unlike
+// /api/wizard/items/set-product and /api/wizard/kits/set-product. Unlike
 // archive/set-image the two kinds don't share one lib function — items fan
-// out attribute values on reassignment, sets don't — so `kind` picks which.
+// out attribute values on reassignment, kits don't — so `kind` picks which.
 // Also gated by src/middleware/prefixes.ts's ROUTE_RULES — see ../items.ts.
 
 import type { APIRoute } from 'astro';
 import { setItemsProduct } from '../../../../lib/wizard';
-import { setSetsProduct } from '../../../../lib/setWizard';
-import { ProductKindConflictError } from '../../../../lib/wizardVariants';
-import { readVariantRequest } from '../../../../lib/wizardRoutes';
+import { setKitsProduct } from '../../../../lib/kitWizard';
+import { ProductKindConflictError } from '../../../../lib/wizardArticles';
+import { readArticleRequest } from '../../../../lib/wizardRoutes';
 import { safeRedirectTarget, requirePositiveIntFields } from '../../../../lib/http';
 
-const assign = { item: setItemsProduct, set: setSetsProduct };
+const assign = { item: setItemsProduct, kit: setKitsProduct };
 
 export const POST: APIRoute = async (context) => {
-	const req = await readVariantRequest(context);
+	const req = await readArticleRequest(context);
 	if (req instanceof Response) return req;
 	const { route, form, ids } = req;
 

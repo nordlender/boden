@@ -4,9 +4,9 @@
 // through.
 export const icons = {
 	product: 'tabler:package',
-	// A set is a *bundle* of items, so a distinct icon from
-	// `product`'s single package (see schema.ts's `sets` table comment).
-	set: 'tabler:box-multiple',
+	// A kit is a *bundle* of items, so a distinct icon from
+	// `product`'s single package (see schema.ts's `kits` table comment).
+	kit: 'tabler:box-multiple',
 	// The Catalogue's Add menu (components/catalogue/AddMenu.astro): one icon
 	// per kind of thing an admin adds. `item` matches the admin hub's Items
 	// tile (a cube); `unit` is a physical object with a serial, hence a barcode.

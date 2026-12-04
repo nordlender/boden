@@ -32,7 +32,7 @@ export function isPositiveInteger(value: number): boolean {
  * call — replaces each caller re-deriving the same `Number(form.get(...))` +
  * `isPositiveInteger` check (and usually the same error message) for its own
  * id/quantity fields, which had already drifted into copy-pasted duplicates
- * across a few src/pages/api/wizard/set-component-*.ts routes.
+ * across a few src/pages/api/wizard/kit-component-*.ts routes.
  *
  * Returns `null` — not a partial object — the moment any named field is
  * missing or not a positive integer, so a caller only has one thing to check
@@ -49,8 +49,8 @@ export function requirePositiveIntFields<K extends string>(form: FormData, keys:
 }
 
 /**
- * Parses the "create a named thing" form shared by the item and set wizards'
- * create routes (items.ts / sets.ts) — a required `name` plus an optional
+ * Parses the "create a named thing" form shared by the item and kit wizards'
+ * create routes (items.ts / kits.ts) — a required `name` plus an optional
  * `imageUrl`, both trimmed. Returns `null` when `name` is missing or blank, so
  * the caller only has to supply its own noun for the 400 message.
  */

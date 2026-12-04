@@ -3,7 +3,7 @@ import { items, orders, orderItems } from '../db/schema';
 import { and, eq, inArray } from 'drizzle-orm';
 import type { CartEntry } from './cart';
 import type { Role } from './auth';
-import { getValidSetIds, resolveEntriesToItemQuantities } from './sets';
+import { getValidKitIds, resolveEntriesToItemQuantities } from './kits';
 import { isForeignKeyViolation, isUniqueConstraintViolation } from './db-errors';
 import { getReservationAvailability, isValidDateRange } from './reservation';
 import { MEMBER_CANCELLABLE_STATUS, MEMBER_DELETABLE_STATUS, type OrderStatus } from './orderStatus';
@@ -60,8 +60,8 @@ function insertOrder(
     fromDate: string;
     toDate: string;
     // Always already resolved down to real items (see
-    // resolveEntriesToItemQuantities) — a set never reaches this far; orders
-    // always reference items, never sets (see schema.ts's `sets` comment).
+    // resolveEntriesToItemQuantities) — a kit never reaches this far; orders
+    // always reference items, never kits (see schema.ts's `kits` comment).
     entries: { itemId: number; quantity: number }[];
     contactName: string;
     contactEmail: string;
@@ -126,12 +126,12 @@ function insertOrder(
   throw new Error('Failed to generate a unique order code');
 }
 
-// Used by createOrder: drops cart entries pointing at items/sets that no
+// Used by createOrder: drops cart entries pointing at items/kits that no
 // longer exist or were archived — stock shortfall itself is resolved later by
 // the moderator at the confirm step (see
 // orderItems.retrievedQuantity), not here.
 //
-// Deliberately not checked here: item/set product.status. Unlike
+// Deliberately not checked here: item/kit product.status. Unlike
 // getCartLines (src/lib/cart.ts), this doesn't drop an entry whose product
 // was unpublished after it was added to the cart — so a stale/tampered cart
 // can still produce an orderItems row for it. Accepted for now rather than
@@ -142,7 +142,7 @@ function insertOrder(
 // of it being a hard failure. See the moderator-workflow-deferred memory.
 async function resolveOrderableEntries(cartEntries: CartEntry[]): Promise<CartEntry[]> {
   const itemIds = cartEntries.filter((e): e is { itemId: number; quantity: number } => 'itemId' in e).map((e) => e.itemId);
-  const setIds = cartEntries.filter((e): e is { setId: number; quantity: number } => 'setId' in e).map((e) => e.setId);
+  const kitIds = cartEntries.filter((e): e is { kitId: number; quantity: number } => 'kitId' in e).map((e) => e.kitId);
 
   const validItems = itemIds.length
     ? await db
@@ -151,9 +151,9 @@ async function resolveOrderableEntries(cartEntries: CartEntry[]): Promise<CartEn
         .where(and(inArray(items.id, itemIds), eq(items.archived, false)))
     : [];
   const validItemIds = new Set(validItems.map((i) => i.id));
-  const validSetIds = await getValidSetIds(setIds);
+  const validKitIds = await getValidKitIds(kitIds);
 
-  return cartEntries.filter((e) => ('itemId' in e ? validItemIds.has(e.itemId) : validSetIds.has(e.setId)));
+  return cartEntries.filter((e) => ('itemId' in e ? validItemIds.has(e.itemId) : validKitIds.has(e.kitId)));
 }
 
 export async function createOrder(input: CreateOrderInput): Promise<CreateOrderResult> {
@@ -161,10 +161,10 @@ export async function createOrder(input: CreateOrderInput): Promise<CreateOrderR
   if (entriesToOrder.length === 0) {
     return { ok: false, error: 'empty_cart' };
   }
-  // Expand any set entries into their component items and merge everything
-  // down to one summed quantity per itemId — see sets.ts's
+  // Expand any kit entries into their component items and merge everything
+  // down to one summed quantity per itemId — see kits.ts's
   // resolveEntriesToItemQuantities. orderItems always references items,
-  // never sets (schema.ts's `sets` comment) — this is the one place that
+  // never kits (schema.ts's `kits` comment) — this is the one place that
   // resolution happens for a real checkout.
   const resolvedEntries = await resolveEntriesToItemQuantities(entriesToOrder);
   if (resolvedEntries.length === 0) {

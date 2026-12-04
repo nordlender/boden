@@ -1,14 +1,14 @@
-// /api/wizard/items/archive and /api/wizard/sets/archive — `kind` picks the
+// /api/wizard/items/archive and /api/wizard/kits/archive — `kind` picks the
 // table (see lib/wizardRoutes.ts).
 // Also gated by src/middleware/prefixes.ts's ROUTE_RULES — see ../items.ts.
 
 import type { APIRoute } from 'astro';
-import { updateVariants } from '../../../../lib/wizardVariants';
-import { readVariantRequest } from '../../../../lib/wizardRoutes';
+import { updateArticles } from '../../../../lib/wizardArticles';
+import { readArticleRequest } from '../../../../lib/wizardRoutes';
 import { safeRedirectTarget } from '../../../../lib/http';
 
 export const POST: APIRoute = async (context) => {
-	const req = await readVariantRequest(context);
+	const req = await readArticleRequest(context);
 	if (req instanceof Response) return req;
 	const { route, form, ids } = req;
 
@@ -19,7 +19,7 @@ export const POST: APIRoute = async (context) => {
 	}
 
 	try {
-		await updateVariants(route.kind, ids, { archived: true });
+		await updateArticles(route.kind, ids, { archived: true });
 	} catch {
 		// Same as set-image.ts: a clean 400 rather than a 500 carrying the raw
 		// driver message (e.g. SQLITE_BUSY).

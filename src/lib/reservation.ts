@@ -77,11 +77,11 @@ export function getReservationAvailability(
 
 // A cart line (see cart.ts's CartLine) at the granularity the reservation
 // page actually renders — a plain item line's itemRequirements is just
-// itself; a set line's is its components, already expanded (quantity
-// multiplied by however many of the set are requested) by whoever built
-// this — see sets.ts's resolveEntriesToItemQuantities/getSetChildrenBulk.
+// itself; a kit line's is its components, already expanded (quantity
+// multiplied by however many of the kit are requested) by whoever built
+// this — see kits.ts's resolveEntriesToItemQuantities/getKitChildrenBulk.
 export interface ReservationLine {
-	key: string; // cart.ts's entryKey — 'item:<id>' or 'set:<id>'
+	key: string; // cart.ts's entryKey — 'item:<id>' or 'kit:<id>'
 	itemRequirements: { itemId: number; quantity: number }[];
 }
 
@@ -92,11 +92,11 @@ export interface ReservationLineAvailability {
 
 // Rolls per-item availability (getReservationAvailability) up to the
 // cart-line granularity the reservation page renders. A plain item line is
-// available iff its own item is; a set line is available iff *every* one of
+// available iff its own item is; a kit line is available iff *every* one of
 // its components is. Every line's demand for a given item is merged into
 // one quantity before checking — the whole point being that a component
 // shared by two different lines (the same chalk bag sold loose and inside a
-// set, say) is checked once against its real combined demand, not
+// kit, say) is checked once against its real combined demand, not
 // independently per line against the same stock.
 export function getCartLineAvailability(
 	range: ReservationDateRange,

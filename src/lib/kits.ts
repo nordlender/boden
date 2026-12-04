@@ -1,23 +1,23 @@
-// Set composition — the schema-level primitives for src/db/schema.ts's
-// sets/setItems tables. A set never appears in an order (orderItems always
-// references items — see schema.ts), so every consumer here (cart.ts's set
+// Kit composition — the schema-level primitives for src/db/schema.ts's
+// kits/kitComponents tables. A kit never appears in an order (orderItems always
+// references items — see schema.ts), so every consumer here (cart.ts's kit
 // cart lines, orders.ts's order creation, reservation.ts's cart-line
-// availability, shop.ts's catalogue) needs the same thing: a set's
+// availability, shop.ts's catalogue) needs the same thing: a kit's
 // composition, expanded/merged down to real item quantities.
 import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../db/client';
-import { sets } from '../db/schema';
+import { kits } from '../db/schema';
 import { itemStockExtras } from './units';
 
-export interface SetChild {
+export interface KitChild {
 	itemId: number;
 	quantity: number;
 }
 
-export interface SetChildDetail extends SetChild {
+export interface KitChildDetail extends KitChild {
 	// Customer-facing — the component's own product title, never its
 	// items.name (that field is internal/admin-only everywhere else in this
-	// codebase, see schema.ts's comment on it, and a set's children are
+	// codebase, see schema.ts's comment on it, and a kit's children are
 	// shown to customers). Falls back to the item's internal name only in
 	// the degenerate case of an unassigned component item, same fallback
 	// cart.ts already uses for a plain item line's own productTitle.
@@ -27,38 +27,38 @@ export interface SetChildDetail extends SetChild {
 	stockCount: number;
 }
 
-export async function getSetChildrenBulk(setIds: number[]): Promise<Map<number, SetChild[]>> {
-	if (setIds.length === 0) return new Map();
-	const rows = await db.query.setItems.findMany({
-		where: (t, { inArray: inArrayCol }) => inArrayCol(t.setId, setIds),
+export async function getKitChildrenBulk(kitIds: number[]): Promise<Map<number, KitChild[]>> {
+	if (kitIds.length === 0) return new Map();
+	const rows = await db.query.kitComponents.findMany({
+		where: (t, { inArray: inArrayCol }) => inArrayCol(t.kitId, kitIds),
 	});
 
-	const bySet = new Map<number, SetChild[]>();
+	const byKit = new Map<number, KitChild[]>();
 	for (const row of rows) {
-		const list = bySet.get(row.setId) ?? [];
+		const list = byKit.get(row.kitId) ?? [];
 		list.push({ itemId: row.itemId, quantity: row.quantity });
-		bySet.set(row.setId, list);
+		byKit.set(row.kitId, list);
 	}
-	return bySet;
+	return byKit;
 }
 
-export async function getSetChildren(setId: number): Promise<SetChild[]> {
-	return (await getSetChildrenBulk([setId])).get(setId) ?? [];
+export async function getKitChildren(kitId: number): Promise<KitChild[]> {
+	return (await getKitChildrenBulk([kitId])).get(kitId) ?? [];
 }
 
-// Same as getSetChildrenBulk, joined against the component items — used
-// wherever a set needs to be *displayed* (cart/reservation rows' indented
+// Same as getKitChildrenBulk, joined against the component items — used
+// wherever a kit needs to be *displayed* (cart/reservation rows' indented
 // children, the shop catalogue), not just resolved to quantities.
-export async function getSetChildrenDetailedBulk(setIds: number[]): Promise<Map<number, SetChildDetail[]>> {
-	if (setIds.length === 0) return new Map();
-	const rows = await db.query.setItems.findMany({
-		where: (t, { inArray: inArrayCol }) => inArrayCol(t.setId, setIds),
+export async function getKitChildrenDetailedBulk(kitIds: number[]): Promise<Map<number, KitChildDetail[]>> {
+	if (kitIds.length === 0) return new Map();
+	const rows = await db.query.kitComponents.findMany({
+		where: (t, { inArray: inArrayCol }) => inArrayCol(t.kitId, kitIds),
 		with: { item: { extras: itemStockExtras, with: { product: true } } },
 	});
 
-	const bySet = new Map<number, SetChildDetail[]>();
+	const byKit = new Map<number, KitChildDetail[]>();
 	for (const row of rows) {
-		const list = bySet.get(row.setId) ?? [];
+		const list = byKit.get(row.kitId) ?? [];
 		list.push({
 			itemId: row.itemId,
 			quantity: row.quantity,
@@ -67,63 +67,63 @@ export async function getSetChildrenDetailedBulk(setIds: number[]): Promise<Map<
 			archived: row.item.archived,
 			stockCount: row.item.stockCount,
 		});
-		bySet.set(row.setId, list);
+		byKit.set(row.kitId, list);
 	}
-	return bySet;
+	return byKit;
 }
 
-// Only ever true|false checked against: a soft-deleted set behaves like an
+// Only ever true|false checked against: a soft-deleted kit behaves like an
 // archived item everywhere (cart.ts, orders.ts) — dropped silently rather
-// than erroring, same precedent as items.archived. A set with an archived
+// than erroring, same precedent as items.archived. A kit with an archived
 // *component* is treated the same way, dropped as a whole rather than
 // silently resolving to fewer items than it promises — without this, an
-// archived component reachable only through a set (never added to a cart
+// archived component reachable only through a kit (never added to a cart
 // directly) would bypass the exact same archived-item check a plain item
 // entry already gets in orders.ts's resolveOrderableEntries.
-export async function getValidSetIds(setIds: number[]): Promise<Set<number>> {
-	if (setIds.length === 0) return new Set();
+export async function getValidKitIds(kitIds: number[]): Promise<Set<number>> {
+	if (kitIds.length === 0) return new Set();
 	const rows = await db
-		.select({ id: sets.id })
-		.from(sets)
-		.where(and(inArray(sets.id, setIds), eq(sets.archived, false)));
-	const nonArchivedSetIds = rows.map((row) => row.id);
-	if (nonArchivedSetIds.length === 0) return new Set();
+		.select({ id: kits.id })
+		.from(kits)
+		.where(and(inArray(kits.id, kitIds), eq(kits.archived, false)));
+	const nonArchivedKitIds = rows.map((row) => row.id);
+	if (nonArchivedKitIds.length === 0) return new Set();
 
-	const childrenBySet = await getSetChildrenDetailedBulk(nonArchivedSetIds);
+	const childrenByKit = await getKitChildrenDetailedBulk(nonArchivedKitIds);
 	return new Set(
-		nonArchivedSetIds.filter((id) => {
-			const children = childrenBySet.get(id) ?? [];
-			// A set with no components at all isn't orderable either — without
+		nonArchivedKitIds.filter((id) => {
+			const children = childrenByKit.get(id) ?? [];
+			// A kit with no components at all isn't orderable either — without
 			// the length check, `[].every(...)` would make it vacuously valid.
 			return children.length > 0 && children.every((child) => !child.archived);
 		}),
 	);
 }
 
-export type ResolvableEntry = { itemId: number; quantity: number } | { setId: number; quantity: number };
+export type ResolvableEntry = { itemId: number; quantity: number } | { kitId: number; quantity: number };
 
 // Shared by src/lib/cart.ts (computing a cart's total demand per item, e.g.
 // for the reservation-availability check) and src/lib/orders.ts (what
 // actually gets inserted as orderItems at checkout — see schema.ts's note
-// that orders/rentals always reference items, never sets). Expands every
-// set entry into its components (quantity multiplied by how many sets were
+// that orders/rentals always reference items, never kits). Expands every
+// kit entry into its components (quantity multiplied by how many kits were
 // requested) and merges everything down to one summed quantity per itemId —
 // merging, not just concatenating, is what makes a component shared by two
 // different cart lines (e.g. the same chalk bag sold loose *and* inside a
-// set) correctly counted once against real stock, rather than checked twice
+// kit) correctly counted once against real stock, rather than checked twice
 // against the same stock independently.
 export async function resolveEntriesToItemQuantities(
 	entries: ResolvableEntry[],
 ): Promise<{ itemId: number; quantity: number }[]> {
-	const setIds = entries.filter((entry): entry is { setId: number; quantity: number } => 'setId' in entry).map((entry) => entry.setId);
-	const childrenBySet = await getSetChildrenBulk(setIds);
+	const kitIds = entries.filter((entry): entry is { kitId: number; quantity: number } => 'kitId' in entry).map((entry) => entry.kitId);
+	const childrenByKit = await getKitChildrenBulk(kitIds);
 
 	const totals = new Map<number, number>();
 	for (const entry of entries) {
 		if ('itemId' in entry) {
 			totals.set(entry.itemId, (totals.get(entry.itemId) ?? 0) + entry.quantity);
 		} else {
-			for (const child of childrenBySet.get(entry.setId) ?? []) {
+			for (const child of childrenByKit.get(entry.kitId) ?? []) {
 				totals.set(child.itemId, (totals.get(child.itemId) ?? 0) + child.quantity * entry.quantity);
 			}
 		}
@@ -132,36 +132,36 @@ export async function resolveEntriesToItemQuantities(
 }
 
 /**
- * How many whole sets fit, given how many of each component are available:
- * the scarcest component (available / quantity per set) decides, never below
- * zero. A set with no components fits zero. Shared by computeSetAvailability
+ * How many whole kits fit, given how many of each component are available:
+ * the scarcest component (available / quantity per kit) decides, never below
+ * zero. A kit with no components fits zero. Shared by computeKitAvailability
  * and availability.ts's per-day setDailyAvailability.
  */
-export function setsThatFit(components: { available: number; quantity: number }[]): number {
+export function kitsThatFit(components: { available: number; quantity: number }[]): number {
 	if (components.length === 0) return 0;
 	return Math.max(0, Math.min(...components.map((c) => Math.floor(c.available / c.quantity))));
 }
 
-// Max number of the set orderable right now: the smallest ratio of any
-// component's current stock to how many of it the set needs — one
-// insufficient component caps the whole set, same idea as items'
-// stockCount/inStock split but computed on the fly rather than stored (a set
+// Max number of the kit orderable right now: the smallest ratio of any
+// component's current stock to how many of it the kit needs — one
+// insufficient component caps the whole kit, same idea as items'
+// stockCount/inStock split but computed on the fly rather than stored (a kit
 // has no stock of its own).
-export function computeSetAvailability(
+export function computeKitAvailability(
 	children: { itemId: number; quantity: number; stockCount: number }[],
 	reservedByItem: Map<number, number>,
 ): { stockCount: number; inStock: number } {
 	return {
-		stockCount: setsThatFit(children.map((child) => ({ available: child.stockCount, quantity: child.quantity }))),
-		inStock: setsThatFit(
+		stockCount: kitsThatFit(children.map((child) => ({ available: child.stockCount, quantity: child.quantity }))),
+		inStock: kitsThatFit(
 			children.map((child) => ({ available: child.stockCount - (reservedByItem.get(child.itemId) ?? 0), quantity: child.quantity })),
 		),
 	};
 }
 
 // ---------------------------------------------------------------------------
-// Set contents display — a set has no attribute template of its own (see
-// schema.ts's `sets.label` comment): what it "includes" is derived
+// Kit contents display — a kit has no attribute template of its own (see
+// schema.ts's `kits.label` comment): what it "includes" is derived
 // automatically from its components' own, already-existing attribute
 // values, never entered separately by an admin. Components that share the
 // exact same attribute-key signature (same product template) are rendered
@@ -170,7 +170,7 @@ export function computeSetAvailability(
 // signature, or none with attributes at all — is just a line.
 // ---------------------------------------------------------------------------
 
-export interface SetComponentTableRow {
+export interface KitComponentTableRow {
 	productTitle: string;
 	quantity: number;
 	// Aligned to the table's own `keys` — null where this row's own item has
@@ -180,20 +180,20 @@ export interface SetComponentTableRow {
 	values: (string | null)[];
 }
 
-export interface SetComponentTable {
+export interface KitComponentTable {
 	kind: 'table';
 	keys: string[];
-	rows: SetComponentTableRow[];
+	rows: KitComponentTableRow[];
 }
 
-export interface SetComponentLine {
+export interface KitComponentLine {
 	kind: 'line';
 	productTitle: string;
 	quantity: number;
 	attributes: { key: string; value: string }[];
 }
 
-export type SetComponentDisplay = SetComponentTable | SetComponentLine;
+export type KitComponentDisplay = KitComponentTable | KitComponentLine;
 
 interface ComponentRow {
 	quantity: number;
@@ -211,14 +211,14 @@ interface ComponentInfo {
 	valueByKey: Map<string, string>;
 }
 
-// Groups a set's components by whether they share the exact same
+// Groups a kit's components by whether they share the exact same
 // attribute-key signature (same set of key names, in the same order — keys
 // come from a per-product template, so this really means "do these
 // components' products define an identical attribute schema"). A group of
 // 2+ components sharing a non-empty signature becomes one table, since the
 // same columns then mean the same thing across every row; a lone component,
 // or one whose product has no attribute keys at all, is just a line.
-function buildComponentDisplay(rows: ComponentRow[]): SetComponentDisplay[] {
+function buildComponentDisplay(rows: ComponentRow[]): KitComponentDisplay[] {
 	const components: ComponentInfo[] = rows.map((row) => ({
 		productTitle: row.item.product?.title ?? row.item.name,
 		quantity: row.quantity,
@@ -236,7 +236,7 @@ function buildComponentDisplay(rows: ComponentRow[]): SetComponentDisplay[] {
 		groups.set(signature, group);
 	}
 
-	const display: SetComponentDisplay[] = [];
+	const display: KitComponentDisplay[] = [];
 	for (const [signature, group] of groups) {
 		const keys = signature ? signature.split('\u0000') : [];
 		// Drop a column entirely if every row in the group left it blank — a
@@ -273,10 +273,10 @@ function buildComponentDisplay(rows: ComponentRow[]): SetComponentDisplay[] {
 	return display;
 }
 
-export async function getSetComponentDisplayBulk(setIds: number[]): Promise<Map<number, SetComponentDisplay[]>> {
-	if (setIds.length === 0) return new Map();
-	const rows = await db.query.setItems.findMany({
-		where: (t, { inArray: inArrayCol }) => inArrayCol(t.setId, setIds),
+export async function getKitComponentDisplayBulk(kitIds: number[]): Promise<Map<number, KitComponentDisplay[]>> {
+	if (kitIds.length === 0) return new Map();
+	const rows = await db.query.kitComponents.findMany({
+		where: (t, { inArray: inArrayCol }) => inArrayCol(t.kitId, kitIds),
 		with: {
 			item: {
 				with: {
@@ -287,20 +287,20 @@ export async function getSetComponentDisplayBulk(setIds: number[]): Promise<Map<
 		},
 	});
 
-	const rowsBySet = new Map<number, ComponentRow[]>();
+	const rowsByKit = new Map<number, ComponentRow[]>();
 	for (const row of rows) {
-		const list = rowsBySet.get(row.setId) ?? [];
+		const list = rowsByKit.get(row.kitId) ?? [];
 		list.push(row);
-		rowsBySet.set(row.setId, list);
+		rowsByKit.set(row.kitId, list);
 	}
 
-	const result = new Map<number, SetComponentDisplay[]>();
-	for (const setId of setIds) {
-		result.set(setId, buildComponentDisplay(rowsBySet.get(setId) ?? []));
+	const result = new Map<number, KitComponentDisplay[]>();
+	for (const kitId of kitIds) {
+		result.set(kitId, buildComponentDisplay(rowsByKit.get(kitId) ?? []));
 	}
 	return result;
 }
 
-export async function getSetComponentDisplay(setId: number): Promise<SetComponentDisplay[]> {
-	return (await getSetComponentDisplayBulk([setId])).get(setId) ?? [];
+export async function getKitComponentDisplay(kitId: number): Promise<KitComponentDisplay[]> {
+	return (await getKitComponentDisplayBulk([kitId])).get(kitId) ?? [];
 }

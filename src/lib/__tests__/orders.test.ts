@@ -35,13 +35,13 @@ const CONTACT = {
 // same pattern as src/lib/__tests__/cart.test.ts and reservation.test.ts.
 // Deterministic ids: itemA=1, itemB=2, itemC=3 (the only rows ever inserted
 // into `items` here, and sqlite autoincrement counters start at 1 per table
-// per in-memory db instance). setX=1 (the only row ever inserted into
-// `sets`), resolving to 1× item B + 1× item C.
+// per in-memory db instance). kitX=1 (the only row ever inserted into
+// `kits`), resolving to 1× item B + 1× item C.
 const ITEM_A_ID = 1;
 const ITEM_B_ID = 2;
 const ITEM_C_ID = 3;
-const SET_X_ID = 1;
-const SET_Y_ID = 2; // contains only item D, which is archived
+const KIT_X_ID = 1;
+const KIT_Y_ID = 2; // contains only item D, which is archived
 
 vi.mock('../../db/client', async () => {
 	const { createTestDb, insertItems } = await import('../../db/testDb');
@@ -60,18 +60,18 @@ vi.mock('../../db/client', async () => {
 	await insertItems(db, { productId: product.id, slug: 'item-b', name: 'Item B', stockCount: 5 });
 	await insertItems(db, { productId: product.id, slug: 'item-c', name: 'Item C', stockCount: 5 });
 	// vi.mock factories are hoisted above top-level const declarations, so
-	// these use literal ids (1/2/3) rather than the ITEM_*_ID/SET_X_ID
+	// these use literal ids (1/2/3) rather than the ITEM_*_ID/KIT_X_ID
 	// constants declared above — same reason the item inserts below do too.
-	await db.insert(schema.sets).values({ productId: product.id, slug: 'set-x', name: 'Set X' });
-	await db.insert(schema.setItems).values([
-		{ setId: 1, itemId: 2, quantity: 1 },
-		{ setId: 1, itemId: 3, quantity: 1 },
+	await db.insert(schema.kits).values({ productId: product.id, slug: 'kit-x', name: 'Kit X' });
+	await db.insert(schema.kitComponents).values([
+		{ kitId: 1, itemId: 2, quantity: 1 },
+		{ kitId: 1, itemId: 3, quantity: 1 },
 	]);
-	// Item D (archived) and Set Y (containing it) — for the "a set with an
+	// Item D (archived) and Kit Y (containing it) — for the "a kit with an
 	// archived component is dropped whole, not partially resolved" case.
 	await insertItems(db, { productId: product.id, slug: 'item-d', name: 'Item D', stockCount: 5, archived: true });
-	await db.insert(schema.sets).values({ productId: product.id, slug: 'set-y', name: 'Set Y' });
-	await db.insert(schema.setItems).values({ setId: 2, itemId: 4, quantity: 1 });
+	await db.insert(schema.kits).values({ productId: product.id, slug: 'kit-y', name: 'Kit Y' });
+	await db.insert(schema.kitComponents).values({ kitId: 2, itemId: 4, quantity: 1 });
 	await db.insert(schema.users).values({ id: 'member-1', name: 'Member', email: 'member@example.com' });
 	const [otherUser] = await db.insert(schema.users).values({ id: 'other-user', name: 'Other', email: 'other@example.com' }).returning();
 
@@ -168,8 +168,8 @@ describe('createOrder', () => {
 		expect(result).toEqual({ ok: false, error: 'user_not_found' });
 	});
 
-	it('resolves a set entry into its component items at checkout', async () => {
-		const result = await placeOrder([{ setId: SET_X_ID, quantity: 2 }], '2026-02-10', '2026-02-12');
+	it('resolves a kit entry into its component items at checkout', async () => {
+		const result = await placeOrder([{ kitId: KIT_X_ID, quantity: 2 }], '2026-02-10', '2026-02-12');
 
 		expect(result.ok).toBe(true);
 		if (!result.ok) return;
@@ -181,11 +181,11 @@ describe('createOrder', () => {
 		]);
 	});
 
-	it('merges a direct item entry with the same item pulled in via a set into one summed orderItems row', async () => {
+	it('merges a direct item entry with the same item pulled in via a kit into one summed orderItems row', async () => {
 		const result = await placeOrder(
 			[
 				{ itemId: ITEM_B_ID, quantity: 1 },
-				{ setId: SET_X_ID, quantity: 1 }, // also resolves to 1× item B
+				{ kitId: KIT_X_ID, quantity: 1 }, // also resolves to 1× item B
 			],
 			'2026-02-15',
 			'2026-02-16',
@@ -200,11 +200,11 @@ describe('createOrder', () => {
 		expect(rows.find((row) => row.itemId === ITEM_C_ID)?.requestedQuantity).toBe(1);
 	});
 
-	it('drops a set entry whole when one of its components is archived, rather than partially resolving it', async () => {
+	it('drops a kit entry whole when one of its components is archived, rather than partially resolving it', async () => {
 		const result = await placeOrder(
 			[
 				{ itemId: ITEM_B_ID, quantity: 1 },
-				{ setId: SET_Y_ID, quantity: 1 }, // resolves only to item D, which is archived
+				{ kitId: KIT_Y_ID, quantity: 1 }, // resolves only to item D, which is archived
 			],
 			'2026-02-20',
 			'2026-02-21',
@@ -213,13 +213,13 @@ describe('createOrder', () => {
 		expect(result.ok).toBe(true);
 		if (!result.ok) return;
 
-		// Only item B (the direct entry) made it in — set Y contributed nothing.
+		// Only item B (the direct entry) made it in — kit Y contributed nothing.
 		const rows = await orderItemRows(result.orderId);
 		expect(rows.map((row) => row.itemId)).toEqual([ITEM_B_ID]);
 	});
 
-	it('rejects with empty_cart when the only entry is a set whose sole component is archived', async () => {
-		const result = await placeOrder([{ setId: SET_Y_ID, quantity: 1 }], '2026-02-22', '2026-02-23');
+	it('rejects with empty_cart when the only entry is a kit whose sole component is archived', async () => {
+		const result = await placeOrder([{ kitId: KIT_Y_ID, quantity: 1 }], '2026-02-22', '2026-02-23');
 
 		expect(result).toEqual({ ok: false, error: 'empty_cart' });
 	});

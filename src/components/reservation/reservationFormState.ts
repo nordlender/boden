@@ -4,7 +4,7 @@
 // see POST /api/reservation/availability and src/lib/orders.ts's
 // createOrder.
 //
-// Submit is blocked until every line (item or set) in the cart is available
+// Submit is blocked until every line (item or kit) in the cart is available
 // for the chosen dates; the member either picks different dates or removes
 // the unavailable lines from their cart (POST /api/cart/remove).
 //
@@ -16,12 +16,12 @@ import { daysInclusive } from '../../lib/dates';
 import { deriveReservationStatus, type ReservationStatusInput } from '../../lib/reservationStatus';
 
 // A cart line's reservation-relevant shape — `key` is cart.ts's entryKey
-// ('item:<id>' or 'set:<id>'), matching this line's `[data-line-key]`
+// ('item:<id>' or 'kit:<id>'), matching this line's `[data-line-key]`
 // attribute (ReservationItemRow.astro) and what POST
 // /api/reservation/availability expects per line.
 export type ReservationCartLineRef =
 	| { key: string; itemId: number; quantity: number }
-	| { key: string; setId: number; quantity: number };
+	| { key: string; kitId: number; quantity: number };
 
 export function initReservationForm(initialCartLines: ReservationCartLineRef[], maxRentalDays: number): void {
 	// Mutable: removing an unavailable line drops it from here so later
@@ -124,7 +124,7 @@ export function initReservationForm(initialCartLines: ReservationCartLineRef[], 
 		if (!line) return;
 		const body = new FormData();
 		if ('itemId' in line) body.set('itemId', String(line.itemId));
-		else body.set('setId', String(line.setId));
+		else body.set('kitId', String(line.kitId));
 		try {
 			// The endpoint answers with a redirect to /reservation, which we don't
 			// want to follow — only the cookie update matters here.

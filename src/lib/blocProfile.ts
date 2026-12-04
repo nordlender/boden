@@ -17,7 +17,7 @@ export interface BlocProfile {
 }
 
 // Auth.js's oauth callback handler (getUserAndAccount in @auth/core) always
-// overwrites the id our provider's profile() sets with a fresh
+// overwrites the id our provider's profile() kits with a fresh
 // crypto.randomUUID() (it reserves `user.id` for an adapter-assigned identity
 // and carries the provider's own id separately as account.providerAccountId),
 // so `user.id` / the shaped `profile` object passed around by Auth.js never

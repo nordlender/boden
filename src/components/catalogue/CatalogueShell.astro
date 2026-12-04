@@ -1,6 +1,6 @@
 ---
 // One admin Catalogue, two tabs: /admin/products (every product with its
-// items or sets) and /admin/units each render inside this shell, so they
+// items or kits) and /admin/units each render inside this shell, so they
 // share a header (title + the Add menu), a tab row with live counts, and
 // one search box. The routes stay separate pages — a tab is a plain link,
 // the search is a plain GET form — so every tab is linkable and works
@@ -14,12 +14,12 @@ import Page from '../ui/Page.astro';
 import AppIcon from '../icons/AppIcon.astro';
 import AddMenu from './AddMenu.astro';
 import AddProductDialog from './AddProductDialog.astro';
-import AddVariantDialog from './AddVariantDialog.astro';
+import AddArticleDialog from './AddArticleDialog.astro';
 import { inputClasses } from '../../lib/form-styles';
 import type { PageWidth } from '../../lib/layout-styles';
 import { getCatalogueCounts, listItemPickerOptions, readSearchQuery, type CatalogueTab } from '../../lib/catalogue';
 import { listProductOptions } from '../../lib/wizard';
-import { listComponentItemOptions } from '../../lib/setWizard';
+import { listComponentItemOptions } from '../../lib/kitWizard';
 
 interface Props {
 	tab: CatalogueTab;
@@ -101,11 +101,11 @@ const titles: Record<CatalogueTab, string> = { products: 'Products', units: 'Uni
 
 		<slot />
 
-		{/* Add → Product / Item / Set, on every tab (opened by AddMenu, or a
+		{/* Add → Product / Item / Kit, on every tab (opened by AddMenu, or a
 		    #add-…-panel hash via lib/open-from-hash.ts). */}
 		<AddProductDialog />
-		<AddVariantDialog kind="item" products={productOptions} contentsOptions={contentsOptions} />
-		<AddVariantDialog kind="set" products={productOptions} contentsOptions={contentsOptions} />
+		<AddArticleDialog kind="item" products={productOptions} contentsOptions={contentsOptions} />
+		<AddArticleDialog kind="kit" products={productOptions} contentsOptions={contentsOptions} />
 	</Page>
 </AdminLayout>
 

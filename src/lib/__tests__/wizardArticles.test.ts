@@ -13,50 +13,50 @@ vi.mock('../../db/client', () => ({
 	},
 }));
 
-const { updateVariants } = await import('../wizardVariants');
-const { variantRoute } = await import('../wizardRoutes');
+const { updateArticles } = await import('../wizardArticles');
+const { articleRoute } = await import('../wizardRoutes');
 
 function seedRows(database: BetterSQLite3Database<typeof schema>) {
 	const item = database.insert(schema.items).values({ slug: 'item-1', name: 'Item 1' }).returning({ id: schema.items.id }).get();
-	const set = database.insert(schema.sets).values({ slug: 'set-1', name: 'Set 1' }).returning({ id: schema.sets.id }).get();
-	return { itemId: item.id, setId: set.id };
+	const kit = database.insert(schema.kits).values({ slug: 'kit-1', name: 'Kit 1' }).returning({ id: schema.kits.id }).get();
+	return { itemId: item.id, kitId: kit.id };
 }
 
-describe('wizardVariants', () => {
+describe('wizardArticles', () => {
 	beforeEach(() => {
 		testDb = createTestDb();
 	});
 
-	describe('updateVariants', () => {
+	describe('updateArticles', () => {
 		it('archives only rows of the given kind', async () => {
-			const { itemId, setId } = seedRows(testDb);
+			const { itemId, kitId } = seedRows(testDb);
 
-			await updateVariants('set', [setId], { archived: true });
+			await updateArticles('kit', [kitId], { archived: true });
 
-			const [set] = testDb.select({ archived: schema.sets.archived }).from(schema.sets).where(inArray(schema.sets.id, [setId])).all();
+			const [kit] = testDb.select({ archived: schema.kits.archived }).from(schema.kits).where(inArray(schema.kits.id, [kitId])).all();
 			const [item] = testDb.select({ archived: schema.items.archived }).from(schema.items).where(inArray(schema.items.id, [itemId])).all();
-			expect(set.archived).toBe(true);
+			expect(kit.archived).toBe(true);
 			expect(item.archived).toBe(false);
 		});
 
 		it('sets the image only on rows of the given kind', async () => {
-			const { itemId, setId } = seedRows(testDb);
+			const { itemId, kitId } = seedRows(testDb);
 
-			await updateVariants('item', [itemId], { imageUrl: '/img/a.jpg' });
+			await updateArticles('item', [itemId], { imageUrl: '/img/a.jpg' });
 
 			const [item] = testDb.select({ imageUrl: schema.items.imageUrl }).from(schema.items).where(inArray(schema.items.id, [itemId])).all();
-			const [set] = testDb.select({ imageUrl: schema.sets.imageUrl }).from(schema.sets).where(inArray(schema.sets.id, [setId])).all();
+			const [kit] = testDb.select({ imageUrl: schema.kits.imageUrl }).from(schema.kits).where(inArray(schema.kits.id, [kitId])).all();
 			expect(item.imageUrl).toBe('/img/a.jpg');
-			expect(set.imageUrl).toBeNull();
+			expect(kit.imageUrl).toBeNull();
 		});
 	});
 
-	describe('variantRoute', () => {
+	describe('articleRoute', () => {
 		it('maps the URL segment to its kind and rejects anything else', () => {
-			expect(variantRoute('items')?.kind).toBe('item');
-			expect(variantRoute('sets')?.kind).toBe('set');
-			expect(variantRoute('constructor')).toBeNull();
-			expect(variantRoute(undefined)).toBeNull();
+			expect(articleRoute('items')?.kind).toBe('item');
+			expect(articleRoute('kits')?.kind).toBe('kit');
+			expect(articleRoute('constructor')).toBeNull();
+			expect(articleRoute(undefined)).toBeNull();
 		});
 	});
 });

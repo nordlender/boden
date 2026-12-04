@@ -184,48 +184,48 @@ describe('getCartLineAvailability', () => {
 		expect(available).toEqual({ key: 'item:2', available: true });
 	});
 
-	it('reports a set line unavailable when any one of its components is', () => {
+	it('reports a kit line unavailable when any one of its components is', () => {
 		// Item A only has 1 free unit during this overlap (see the mock db
-		// setup above) — a set needing 2 of item A plus some of item B (which
+		// setup above) — a kit needing 2 of item A plus some of item B (which
 		// has plenty) is unavailable overall, because one insufficient
-		// component caps the whole set.
+		// component caps the whole kit.
 		const [availability] = getCartLineAvailability({ from: '2026-01-06', to: '2026-01-08' }, [
 			{
-				key: 'set:1',
+				key: 'kit:1',
 				itemRequirements: [
 					{ itemId: ITEM_A_ID, quantity: 2 },
 					{ itemId: ITEM_B_ID, quantity: 1 },
 				],
 			},
 		]);
-		expect(availability).toEqual({ key: 'set:1', available: false });
+		expect(availability).toEqual({ key: 'kit:1', available: false });
 	});
 
-	it('reports a set line available when every one of its components is', () => {
+	it('reports a kit line available when every one of its components is', () => {
 		const [availability] = getCartLineAvailability({ from: '2026-01-06', to: '2026-01-08' }, [
 			{
-				key: 'set:1',
+				key: 'kit:1',
 				itemRequirements: [
 					{ itemId: ITEM_A_ID, quantity: 1 },
 					{ itemId: ITEM_B_ID, quantity: 1 },
 				],
 			},
 		]);
-		expect(availability).toEqual({ key: 'set:1', available: true });
+		expect(availability).toEqual({ key: 'kit:1', available: true });
 	});
 
 	it('merges demand for a component shared by two different lines before checking either', () => {
 		// Item A has only 1 free unit during this overlap. A plain item line
-		// wanting 1 unit and a set line also needing 1 unit of the same item
+		// wanting 1 unit and a kit line also needing 1 unit of the same item
 		// together demand 2 — more than the 1 actually free — so both lines
 		// come back unavailable, even though neither alone would exceed it.
 		const availabilities = getCartLineAvailability({ from: '2026-01-06', to: '2026-01-08' }, [
 			{ key: 'item:1', itemRequirements: [{ itemId: ITEM_A_ID, quantity: 1 }] },
-			{ key: 'set:1', itemRequirements: [{ itemId: ITEM_A_ID, quantity: 1 }] },
+			{ key: 'kit:1', itemRequirements: [{ itemId: ITEM_A_ID, quantity: 1 }] },
 		]);
 		expect(availabilities).toEqual([
 			{ key: 'item:1', available: false },
-			{ key: 'set:1', available: false },
+			{ key: 'kit:1', available: false },
 		]);
 	});
 });

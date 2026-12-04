@@ -41,7 +41,7 @@ function slugify(input: string): string {
 	return base || 'product';
 }
 
-// Same collision-avoidance shape as wizard.ts's uniqueItemSlug/setWizard.ts's
+// Same collision-avoidance shape as wizard.ts's uniqueItemSlug/kitWizard.ts's
 // equivalent. Runs on the caller's transaction so the check and the write
 // that follows can't interleave with another save.
 export function uniqueProductSlug(tx: Tx, title: string, excludeId?: number): string {

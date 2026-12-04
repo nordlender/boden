@@ -15,9 +15,9 @@ export const POST: APIRoute = async ({ request, cookies, redirect, url: requestU
 	const form = await request.formData();
 	// A product's variant picker (VariantPicker.astro) submits exactly one of
 	// these, toggling which hidden input is enabled as the selected variant
-	// changes between an item and a set.
+	// changes between an item and a kit.
 	const rawItemId = form.get('itemId');
-	const rawSetId = form.get('setId');
+	const rawKitId = form.get('kitId');
 	// The product page's quantity is a hidden input driven by its +/- stepper
 	// (VariantPicker.astro), always carrying a valid value from real use — but
 	// that's client-side only, so an empty/tampered value is still handled
@@ -29,21 +29,21 @@ export const POST: APIRoute = async ({ request, cookies, redirect, url: requestU
 		return new Response('Invalid quantity', { status: 400 });
 	}
 
-	const kind = parseCartEntryKind(rawItemId, rawSetId);
+	const kind = parseCartEntryKind(rawItemId, rawKitId);
 	if (!kind) {
-		return new Response('Missing item or set', { status: 400 });
+		return new Response('Missing item or kit', { status: 400 });
 	}
 
-	const id = Number(kind === 'item' ? rawItemId : rawSetId);
+	const id = Number(kind === 'item' ? rawItemId : rawKitId);
 	if (!Number.isInteger(id) || id <= 0) {
-		return new Response(kind === 'item' ? 'Invalid item' : 'Invalid set', { status: 400 });
+		return new Response(kind === 'item' ? 'Invalid item' : 'Invalid kit', { status: 400 });
 	}
 
 	// A shopper can only ever reach this from a rendered product page, so an
 	// id that doesn't resolve to a live, published-product row means a
 	// stale/tampered request, not a normal flow to redirect through.
 	if (!(await isCartEntryAvailable(kind, id))) {
-		return new Response(kind === 'item' ? 'Item not available' : 'Set not available', { status: 404 });
+		return new Response(kind === 'item' ? 'Item not available' : 'Kit not available', { status: 404 });
 	}
 
 	addToCart(cookies, { ...cartEntryRef(kind, id), quantity });

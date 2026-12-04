@@ -6,7 +6,7 @@
 import { db } from '../db/client';
 import { products, units } from '../db/schema';
 import { count, ne } from 'drizzle-orm';
-import { listComponentItemOptions } from './setWizard';
+import { listComponentItemOptions } from './kitWizard';
 
 export type CatalogueTab = 'products' | 'units';
 

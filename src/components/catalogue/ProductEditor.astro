@@ -2,14 +2,14 @@
 // A product in edit mode (/admin/products?edit=<id>): its table turns into
 // fields, and the rest of the product opens below it. One form, one Save
 // (POST /api/products/[id]/save, lib/productSave.ts): values, the variant,
-// new columns, new rows, names, set contents, details and shop visibility
+// new columns, new rows, names, kit contents, details and shop visibility
 // all commit together, or not at all.
 //
 //   contents   items: one column per key; the key name is the variant
 //              radio (click the chosen one again, or Clear, to unset), + Column
-//              adds a key, + Add item a row. Sets: label (their variant),
-//              name and contents, + Add set. An empty product asks which.
-//   names      blank = auto: product title + variant value (variantNames.ts),
+//              adds a key, + Add item a row. Kits: label (their variant),
+//              name and contents, + Add kit. An empty product asks which.
+//   names      blank = auto: product title + variant value (articleNames.ts),
 //              shown as the placeholder and kept in step as you type.
 //   To fix     productReadiness.ts, recomputed live from the fields; issues
 //              that block publishing keep Published off.
@@ -19,11 +19,11 @@ import AppIcon from '../icons/AppIcon.astro';
 import FloatingBar from '../ui/FloatingBar.astro';
 import Callout from '../ui/Callout.astro';
 import TextMorphButton from '../ui/TextMorphButton.astro';
-import VariantThumb from './VariantThumb.astro';
-import SetContentsField, { type ContentsOption } from './SetContentsField.astro';
+import ArticleThumb from './ArticleThumb.astro';
+import KitContentsField, { type ContentsOption } from './KitContentsField.astro';
 import ProductDetailsFields from './ProductDetailsFields.astro';
 import { attributeValue, type ListingIssue } from '../../lib/productReadiness';
-import { autoVariantName, isAutoName } from '../../lib/variantNames';
+import { autoArticleName, isAutoName } from '../../lib/articleNames';
 import { hintClasses, inputSmClasses } from '../../lib/form-styles';
 import type { ProductOverview } from '../../lib/productAdmin';
 import type { CategoryOption, SubcategoryOption } from '../../lib/products';
@@ -46,9 +46,9 @@ const saveErrors: Record<string, string> = {
 	no_title: 'The product needs a title.',
 	column_exists: 'A new column had the same name as one the product already has. Nothing you changed was kept; add the column again with another name.',
 	no_such_column: 'The column members choose by no longer exists. Nothing you changed was kept; pick it again and redo your changes.',
-	row_moved: 'An item or set was moved or deleted while you were editing. Nothing you changed was kept; make your changes again.',
-	component_gone: 'A set held an item that has since been deleted. Nothing you changed was kept; make your changes again without it.',
-	kind_conflict: 'A product holds items or sets, not both.',
+	row_moved: 'An item or kit was moved or deleted while you were editing. Nothing you changed was kept; make your changes again.',
+	component_gone: 'A kit held an item that has since been deleted. Nothing you changed was kept; make your changes again without it.',
+	kind_conflict: 'A product holds items or kits, not both.',
 	product_gone: 'This product no longer exists.',
 	invalid: "Something in the details doesn't fit, e.g. a sub-category from another category.",
 };
@@ -56,11 +56,11 @@ const saveErrorText = saveError ? (saveErrors[saveError] ?? 'The changes could n
 const pid = `product-${product.id}`;
 const formId = `${pid}-edit-form`;
 const variant = product.keys.find((key) => key.isVariant) ?? null;
-const showItems = product.kind !== 'sets';
-const showSets = product.kind !== 'items';
+const showItems = product.kind !== 'kits';
+const showKits = product.kind !== 'items';
 const empty = product.kind === 'empty';
-// Sets can only go into a product of sets: a set can't contain itself, and
-// items already in sets stay pickable.
+// Kits can only go into a product of kits: a kit can't contain itself, and
+// items already in kits stay pickable.
 const options = contentsOptions;
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -77,8 +77,8 @@ const itemName = (item: ProductOverview['items'][number]) => {
 	const value = variant ? attributeValue(item, variant.name) : null;
 	return isAutoName(item.name, product.title, value) ? '' : item.name;
 };
-const itemPlaceholder = (item: ProductOverview['items'][number]) => autoVariantName(product.title, variant ? attributeValue(item, variant.name) : null);
-const setName = (set: ProductOverview['sets'][number]) => (isAutoName(set.name, product.title, set.label) ? '' : set.name);
+const itemPlaceholder = (item: ProductOverview['items'][number]) => autoArticleName(product.title, variant ? attributeValue(item, variant.name) : null);
+const kitName = (kit: ProductOverview['kits'][number]) => (isAutoName(kit.name, product.title, kit.label) ? '' : kit.name);
 
 const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to fix', 'things to fix');
 ---
@@ -102,10 +102,10 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 	<div id={`${pid}-contents`} class="scroll-mt-24">
 		{empty && (
 			<div class="flex flex-col items-start gap-controls px-card py-card" data-kind-chooser>
-				<p class="text-sm text-text-muted">Nothing in this product yet. A product holds items or sets, not both.</p>
+				<p class="text-sm text-text-muted">Nothing in this product yet. A product holds items or kits, not both.</p>
 				<div class="flex flex-wrap gap-controls">
 					<button type="button" class={addButton} data-start-kind="items"><AppIcon name="item" size={16} /> Add an item</button>
-					<button type="button" class={addButton} data-start-kind="sets"><AppIcon name="set" size={16} /> Add a set</button>
+					<button type="button" class={addButton} data-start-kind="kits"><AppIcon name="kit" size={16} /> Add a kit</button>
 				</div>
 			</div>
 		)}
@@ -144,7 +144,7 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 									<tr class="border-b border-border last:border-0" data-item-row>
 										<td class="py-2 pr-3 pl-card align-top">
 											<div class="flex items-start gap-3">
-												<VariantThumb src={item.imageUrl} name={item.name} />
+												<ArticleThumb src={item.imageUrl} name={item.name} />
 												<div class="flex min-w-0 flex-1 flex-col gap-1">
 													<input type="hidden" name="rowRef[]" value={ref} />
 													<input type="text" name="rowName[]" value={itemName(item)} placeholder={itemPlaceholder(item) || 'Name'} aria-label={`Name of item #${item.id}, blank for automatic`} class={nameInput} data-name-input />
@@ -180,7 +180,7 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 					<tr class="border-b border-border bg-accent-subtle/40 last:border-0" data-item-row data-new-row>
 						<td class="py-2 pr-3 pl-card align-top">
 							<div class="flex items-start gap-3">
-								<VariantThumb src={null} name="New item" />
+								<ArticleThumb src={null} name="New item" />
 								<div class="flex min-w-0 flex-1 flex-col gap-1">
 									<input type="hidden" name="rowRef[]" value="" data-row-ref />
 									<input type="text" name="rowName[]" value="" placeholder="Name" aria-label="Name of the new item, blank for automatic" class={nameInput} data-name-input />
@@ -215,9 +215,9 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 			</div>
 		)}
 
-		{showSets && (
-			<div hidden={empty} data-kind-block="sets">
-				<p class:list={[hintClasses, 'px-card pt-4 pb-2']}>Members choose a set by its <strong class="font-semibold text-selected-text">label</strong>.</p>
+		{showKits && (
+			<div hidden={empty} data-kind-block="kits">
+				<p class:list={[hintClasses, 'px-card pt-4 pb-2']}>Members choose a kit by its <strong class="font-semibold text-selected-text">label</strong>.</p>
 				<div class="overflow-x-auto">
 					<table class="w-full border-collapse text-sm">
 						<thead>
@@ -228,26 +228,26 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 								<th scope="col" class="w-px pr-card"><span class="sr-only">Remove</span></th>
 							</tr>
 						</thead>
-						<tbody data-set-rows>
-							{product.sets.map((set) => {
-								const ref = `s${set.id}`;
+						<tbody data-kit-rows>
+							{product.kits.map((kit) => {
+								const ref = `s${kit.id}`;
 								return (
-									<tr class="border-b border-border last:border-0" data-set-row>
+									<tr class="border-b border-border last:border-0" data-kit-row>
 										<td class="py-2 pr-3 pl-card align-top">
 											<div class="flex items-start gap-3">
-												<VariantThumb src={set.imageUrl} name={set.name} />
+												<ArticleThumb src={kit.imageUrl} name={kit.name} />
 												<div class="flex min-w-0 flex-1 flex-col gap-1">
-													<input type="hidden" name="setRef[]" value={ref} />
-													<input type="text" name="setName[]" value={setName(set)} placeholder={autoVariantName(product.title, set.label) || 'Name'} aria-label={`Name of set #${set.id}, blank for automatic`} class={nameInput} data-name-input />
-													<p class="text-xs tabular-nums text-text-muted">#{set.id} · Set</p>
+													<input type="hidden" name="kitRef[]" value={ref} />
+													<input type="text" name="kitName[]" value={kitName(kit)} placeholder={autoArticleName(product.title, kit.label) || 'Name'} aria-label={`Name of kit #${kit.id}, blank for automatic`} class={nameInput} data-name-input />
+													<p class="text-xs tabular-nums text-text-muted">#{kit.id} · Set</p>
 												</div>
 											</div>
 										</td>
 										<td class:list={[cell, 'bg-selected-subtle']}>
-											<input type="text" name="setLabel[]" value={set.label ?? ''} placeholder="e.g. M" aria-label={`Label of set #${set.id}`} class={cellInput} data-label-input />
+											<input type="text" name="kitLabel[]" value={kit.label ?? ''} placeholder="e.g. M" aria-label={`Label of kit #${kit.id}`} class={cellInput} data-label-input />
 										</td>
 										<td class={cell}>
-											<SetContentsField options={options} setRef={ref} label={`Contents of ${set.name}`} components={set.components.map((c) => ({ itemId: c.itemId, name: c.productTitle ? `${c.productTitle} · ${c.name}` : c.name, quantity: c.quantity }))} />
+											<KitContentsField options={options} kitRef={ref} label={`Contents of ${kit.name}`} components={kit.components.map((c) => ({ itemId: c.itemId, name: c.productTitle ? `${c.productTitle} · ${c.name}` : c.name, quantity: c.quantity }))} />
 										</td>
 										<td class="pr-card"></td>
 									</tr>
@@ -257,25 +257,25 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 					</table>
 				</div>
 				<div class="border-t border-border px-card py-2">
-					<button type="button" class={addButton} data-add-set-row><AppIcon name="plus" size={16} /> Add set</button>
+					<button type="button" class={addButton} data-add-kit-row><AppIcon name="plus" size={16} /> Add kit</button>
 				</div>
 
-				<template data-new-set-template>
-					<tr class="border-b border-border bg-accent-subtle/40 last:border-0" data-set-row data-new-row>
+				<template data-new-kit-template>
+					<tr class="border-b border-border bg-accent-subtle/40 last:border-0" data-kit-row data-new-row>
 						<td class="py-2 pr-3 pl-card align-top">
 							<div class="flex items-start gap-3">
-								<VariantThumb src={null} name="New set" />
+								<ArticleThumb src={null} name="New kit" />
 								<div class="flex min-w-0 flex-1 flex-col gap-1">
-									<input type="hidden" name="setRef[]" value="__REF__" />
-									<input type="text" name="setName[]" value="" placeholder="Name" aria-label="Name of the new set, blank for automatic" class={nameInput} data-name-input />
-									<p class="text-xs text-text-muted">New set</p>
+									<input type="hidden" name="kitRef[]" value="__REF__" />
+									<input type="text" name="kitName[]" value="" placeholder="Name" aria-label="Name of the new kit, blank for automatic" class={nameInput} data-name-input />
+									<p class="text-xs text-text-muted">New kit</p>
 								</div>
 							</div>
 						</td>
 						<td class:list={[cell, 'bg-selected-subtle']}>
-							<input type="text" name="setLabel[]" value="" placeholder="e.g. M" aria-label="Label of the new set" class={cellInput} data-label-input />
+							<input type="text" name="kitLabel[]" value="" placeholder="e.g. M" aria-label="Label of the new kit" class={cellInput} data-label-input />
 						</td>
-						<td class={cell}><SetContentsField options={options} setRef="__REF__" label="Contents of the new set" /></td>
+						<td class={cell}><KitContentsField options={options} kitRef="__REF__" label="Contents of the new kit" /></td>
 						<td class="pr-card align-top"><button type="button" class={`${removeButton} mt-1`} data-remove-row>Remove</button></td>
 					</tr>
 				</template>
@@ -330,7 +330,7 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 
 <script>
 	import { listingIssues, type ListingIssue } from '../../lib/productReadiness';
-	import { autoVariantName } from '../../lib/variantNames';
+	import { autoArticleName } from '../../lib/articleNames';
 
 	document.querySelectorAll<HTMLFormElement>('[data-product-editor]').forEach((form) => {
 		const productId = form.action.match(/products\/(\d+)\/save/)?.[1];
@@ -339,7 +339,7 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 		const q = <T extends Element = HTMLElement>(selector: string, root: ParentNode = form) => root.querySelector<T>(selector);
 		const qa = <T extends Element = HTMLElement>(selector: string, root: ParentNode = form) => [...root.querySelectorAll<T>(selector)];
 		const itemsBlock = q('[data-kind-block="items"]');
-		const setsBlock = q('[data-kind-block="sets"]');
+		const kitsBlock = q('[data-kind-block="kits"]');
 		const chooser = q('[data-kind-chooser]');
 		let counter = 0;
 		let dirty = false;
@@ -404,10 +404,10 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 			if (removeRow) {
 				removeRow.closest('tr')?.remove();
 				// An empty product that lost its only new row can pick again.
-				if (chooser && !qa('[data-item-row], [data-set-row]').length) {
+				if (chooser && !qa('[data-item-row], [data-kit-row]').length) {
 					chooser.hidden = false;
 					if (itemsBlock) itemsBlock.hidden = true;
-					if (setsBlock) setsBlock.hidden = true;
+					if (kitsBlock) kitsBlock.hidden = true;
 				}
 				changed();
 			}
@@ -455,19 +455,19 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 			changed();
 		}
 
-		function addSetRow() {
+		function addKitRow() {
 			const ref = `n${++counter}`;
-			const template = q<HTMLTemplateElement>('[data-new-set-template]')!;
+			const template = q<HTMLTemplateElement>('[data-new-kit-template]')!;
 			const row = (template.content.cloneNode(true) as DocumentFragment).firstElementChild as HTMLElement;
 			qa<HTMLInputElement>('input[value="__REF__"]', row).forEach((input) => (input.value = ref));
-			qa('[data-set-ref="__REF__"]', row).forEach((el) => (el.dataset.setRef = ref));
-			q('[data-set-rows]')!.append(row);
+			qa('[data-kit-ref="__REF__"]', row).forEach((el) => (el.dataset.kitRef = ref));
+			q('[data-kit-rows]')!.append(row);
 			q<HTMLInputElement>('[data-label-input]', row)!.focus();
 			changed();
 		}
 
 		q('[data-add-item-row]')?.addEventListener('click', addItemRow);
-		q('[data-add-set-row]')?.addEventListener('click', addSetRow);
+		q('[data-add-kit-row]')?.addEventListener('click', addKitRow);
 		qa<HTMLButtonElement>('[data-start-kind]').forEach((button) =>
 			button.addEventListener('click', () => {
 				const kind = button.dataset.startKind;
@@ -476,8 +476,8 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 					itemsBlock!.hidden = false;
 					addItemRow();
 				} else {
-					setsBlock!.hidden = false;
-					addSetRow();
+					kitsBlock!.hidden = false;
+					addKitRow();
 				}
 			}),
 		);
@@ -492,8 +492,8 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 						attributes: qa('td[data-col]', row).map((td) => ({ key: q<HTMLInputElement>('[data-cell-key]', td)!.value.trim(), value: q<HTMLInputElement>('[data-cell-value]', td)!.value })).filter((a) => a.key),
 					}))
 				: [];
-			const sets = shown(setsBlock)
-				? qa('[data-set-row]').map((row) => ({ label: q<HTMLInputElement>('[data-label-input]', row)!.value.trim() || null, componentCount: qa('input[name="compItem[]"]', row).length }))
+			const kits = shown(kitsBlock)
+				? qa('[data-kit-row]').map((row) => ({ label: q<HTMLInputElement>('[data-label-input]', row)!.value.trim() || null, componentCount: qa('input[name="compItem[]"]', row).length }))
 				: [];
 			return listingIssues({
 				thumbnailImageUrl: q<HTMLInputElement>('[data-thumbnail-input]')!.value,
@@ -501,7 +501,7 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 				categoryId: q<HTMLSelectElement>('[data-category-select]')!.value ? 1 : null,
 				keys,
 				items,
-				sets,
+				kits,
 			});
 		}
 
@@ -568,12 +568,12 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 			const variantValues = new Map<string, number>();
 			qa('[data-item-row]').forEach((row) => {
 				const value = variant ? q<HTMLInputElement>(`td[data-col="${variant.dataset.col}"] [data-cell-value]`, row)?.value ?? '' : '';
-				q<HTMLInputElement>('[data-name-input]', row)!.placeholder = autoVariantName(productTitle, value) || 'Name';
+				q<HTMLInputElement>('[data-name-input]', row)!.placeholder = autoArticleName(productTitle, value) || 'Name';
 				const trimmed = value.trim();
 				if (trimmed) variantValues.set(trimmed, (variantValues.get(trimmed) ?? 0) + 1);
 			});
-			qa('[data-set-row]').forEach((row) => {
-				q<HTMLInputElement>('[data-name-input]', row)!.placeholder = autoVariantName(productTitle, q<HTMLInputElement>('[data-label-input]', row)!.value) || 'Name';
+			qa('[data-kit-row]').forEach((row) => {
+				q<HTMLInputElement>('[data-name-input]', row)!.placeholder = autoArticleName(productTitle, q<HTMLInputElement>('[data-label-input]', row)!.value) || 'Name';
 			});
 
 			// Blank cells and repeated variant values get the warning edge.
@@ -613,7 +613,7 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 					Boolean(q<HTMLInputElement>('[data-variant-radio]', th)?.checked) ||
 					qa<HTMLInputElement>(`td[data-col="${th.dataset.col}"] [data-cell-value]`).some((cell) => cell.value.trim() !== '');
 				const clash = name !== '' && all.some((other) => other !== th && columnName(other).toLocaleLowerCase() === name);
-				// A hidden block (the product went with sets) sends nothing anyway.
+				// A hidden block (the product went with kits) sends nothing anyway.
 				const message = !shown(itemsBlock) ? '' : clash ? 'There is already a column with this name.' : !name && inUse ? 'Name this column, or remove it.' : '';
 				input.setCustomValidity(message);
 				if (message) input.setAttribute('aria-invalid', 'true');
@@ -629,7 +629,7 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 				.filter((th) => th.hasAttribute('data-new-col') && !columnName(th))
 				.forEach((th) => qa<HTMLInputElement>(`[data-col="${th.dataset.col}"] input`).forEach((input) => (input.disabled = true)));
 			// The kind not chosen sends nothing.
-			[itemsBlock, setsBlock].forEach((block) => {
+			[itemsBlock, kitsBlock].forEach((block) => {
 				if (block && block.hidden) qa<HTMLInputElement>('input, select', block).forEach((input) => (input.disabled = true));
 			});
 		});

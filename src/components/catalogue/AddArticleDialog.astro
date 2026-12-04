@@ -1,26 +1,26 @@
 ---
-// Add → Item and Add → Set: one dialog, two kinds (POST /api/wizard/items
-// or /api/wizard/sets). Both ask the same things in the same order:
+// Add → Item and Add → Kit: one dialog, two kinds (POST /api/wizard/items
+// or /api/wizard/kits). Both ask the same things in the same order:
 //
 //   Assign to product   only products that can take this kind (a product
-//                       holds items or sets, never both), "New product…"
+//                       holds items or kits, never both), "New product…"
 //                       to make one on the spot (Unpublished), or none.
 //   variant value       the product's variant column for an item (e.g. Size),
-//                       the label for a set: what members pick it by.
+//                       the label for a kit: what members pick it by.
 //   Name                optional once there's a product: blank is product +
-//                       value, lowercase (lib/variantNames.ts), shown live.
+//                       value, lowercase (lib/articleNames.ts), shown live.
 //   Image               ImageMenu without its own Apply.
-//   Contents            sets only, optional (SetContentsField).
+//   Contents            kits only, optional (KitContentsField).
 import Modal from '../ui/Modal.astro';
 import TextMorphButton from '../ui/TextMorphButton.astro';
 import ImageMenu from '../wizard/ImageMenu.astro';
-import SetContentsField, { type ContentsOption } from './SetContentsField.astro';
+import KitContentsField, { type ContentsOption } from './KitContentsField.astro';
 import { compactLabelClasses, formClasses, hintClasses, inputClasses } from '../../lib/form-styles';
 import { actionRowClasses, sectionTitleClasses } from '../../lib/layout-styles';
 import type { ProductOption } from '../../lib/wizard';
 
 interface Props {
-	kind: 'item' | 'set';
+	kind: 'item' | 'kit';
 	products: ProductOption[];
 	contentsOptions: ContentsOption[];
 }
@@ -28,12 +28,12 @@ interface Props {
 const { kind, products, contentsOptions } = Astro.props;
 const id = `add-${kind}-panel`;
 const formId = `add-${kind}-form`;
-const noun = kind === 'item' ? 'item' : 'set';
+const noun = kind === 'item' ? 'item' : 'kit';
 const fits = products.filter((product) => product.kind === 'empty' || product.kind === `${kind}s`);
 ---
 <Modal id={id} labelledBy={`${id}-title`}>
 	<h2 id={`${id}-title`} class={sectionTitleClasses}>Add {noun}</h2>
-	<form id={formId} method="post" action={`/api/wizard/${kind}s`} class={formClasses} data-add-variant={kind} data-reset-on-close>
+	<form id={formId} method="post" action={`/api/wizard/${kind}s`} class={formClasses} data-add-article={kind} data-reset-on-close>
 		<div>
 			<label class={compactLabelClasses} for={`${id}-product`}>Assign to product</label>
 			<select id={`${id}-product`} name="productId" class:list={['w-full', inputClasses]} data-product-choice>
@@ -45,7 +45,7 @@ const fits = products.filter((product) => product.kind === 'empty' || product.ki
 				))}
 				<option value="new">New product…</option>
 			</select>
-			<p class:list={[hintClasses, 'mt-snug']}>Products that hold {kind === 'item' ? 'sets' : 'items'} aren't offered: a product holds one or the other.</p>
+			<p class:list={[hintClasses, 'mt-snug']}>Products that hold {kind === 'item' ? 'kits' : 'items'} aren't offered: a product holds one or the other.</p>
 		</div>
 
 		<div hidden data-new-product>
@@ -70,10 +70,10 @@ const fits = products.filter((product) => product.kind === 'empty' || product.ki
 			<ImageMenu formId={formId} apply={false} />
 		</div>
 
-		{kind === 'set' && (
+		{kind === 'kit' && (
 			<div>
 				<span class={compactLabelClasses}>Contents (optional)</span>
-				<SetContentsField options={contentsOptions} label="Contents" />
+				<KitContentsField options={contentsOptions} label="Contents" />
 			</div>
 		)}
 
@@ -85,10 +85,10 @@ const fits = products.filter((product) => product.kind === 'empty' || product.ki
 </Modal>
 
 <script>
-	import { autoVariantName, normalizeName } from '../../lib/variantNames';
+	import { autoArticleName, normalizeName } from '../../lib/articleNames';
 
-	document.querySelectorAll<HTMLFormElement>('[data-add-variant]').forEach((form) => {
-		const kind = form.dataset.addVariant;
+	document.querySelectorAll<HTMLFormElement>('[data-add-article]').forEach((form) => {
+		const kind = form.dataset.addArticle;
 		const choice = form.querySelector<HTMLSelectElement>('[data-product-choice]')!;
 		const newProduct = form.querySelector<HTMLElement>('[data-new-product]')!;
 		const newProductInput = form.querySelector<HTMLInputElement>('[data-new-product-input]')!;
@@ -109,14 +109,14 @@ const fits = products.filter((product) => product.kind === 'empty' || product.ki
 			newProductInput.required = isNew;
 
 			// Items ask for the value only when the product has a variant
-			// column; sets always have a label once they're under a product.
-			const showVariant = hasProduct && (kind === 'set' || (!isNew && variant !== ''));
+			// column; kits always have a label once they're under a product.
+			const showVariant = hasProduct && (kind === 'kit' || (!isNew && variant !== ''));
 			variantField.hidden = !showVariant;
 			variantInput.disabled = !showVariant;
 			if (kind === 'item' && variant) variantLabel.textContent = variant;
 
 			name.required = !hasProduct;
-			const auto = hasProduct ? autoVariantName(title, showVariant ? variantInput.value : '') : '';
+			const auto = hasProduct ? autoArticleName(title, showVariant ? variantInput.value : '') : '';
 			name.placeholder = auto ? `${auto} (automatic)` : hasProduct ? 'Automatic' : '';
 		}
 

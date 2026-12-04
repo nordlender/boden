@@ -13,7 +13,7 @@ const complete: ReadinessInput = {
 		{ attributes: [{ key: 'Size', value: 'S' }, { key: 'Color', value: 'Red' }] },
 		{ attributes: [{ key: 'Size', value: 'L' }, { key: 'Color', value: 'Red' }] },
 	],
-	sets: [],
+	kits: [],
 };
 
 const kinds = (input: ReadinessInput) => listingIssues(input).map((issue) => issue.kind);
@@ -27,9 +27,9 @@ describe('listingIssues', () => {
 		expect(kinds({ ...complete, thumbnailImageUrl: ' ', description: null, categoryId: null })).toEqual(['no_photo', 'no_description', 'no_category']);
 	});
 
-	it('flags a product with nothing under it, but not one that only holds sets', () => {
+	it('flags a product with nothing under it, but not one that only holds kits', () => {
 		expect(kinds({ ...complete, keys: [], items: [] })).toEqual(['empty']);
-		expect(kinds({ ...complete, keys: [], items: [], sets: [{ label: 'S', componentCount: 2 }, { label: 'M', componentCount: 2 }] })).toEqual([]);
+		expect(kinds({ ...complete, keys: [], items: [], kits: [{ label: 'S', componentCount: 2 }, { label: 'M', componentCount: 2 }] })).toEqual([]);
 	});
 
 	it('asks for a template when items have no keys, and a variant when several items share one', () => {
@@ -52,13 +52,13 @@ describe('listingIssues', () => {
 		expect(kinds(repeated)).toEqual(['variant_repeats']);
 	});
 
-	it('flags empty sets and sets members cannot tell apart', () => {
+	it('flags empty kits and kits members cannot tell apart', () => {
 		const base = { ...complete, keys: [], items: [] };
-		expect(kinds({ ...base, sets: [{ label: 'S', componentCount: 0 }] })).toEqual(['set_empty']);
-		expect(kinds({ ...base, sets: [{ label: 'S', componentCount: 1 }, { label: null, componentCount: 1 }] })).toEqual(['set_label_missing']);
-		expect(kinds({ ...base, sets: [{ label: 'S', componentCount: 1 }, { label: 'S', componentCount: 1 }] })).toEqual(['set_label_repeats']);
-		// One set needs no label: there's nothing to pick between.
-		expect(kinds({ ...base, sets: [{ label: null, componentCount: 1 }] })).toEqual([]);
+		expect(kinds({ ...base, kits: [{ label: 'S', componentCount: 0 }] })).toEqual(['kit_empty']);
+		expect(kinds({ ...base, kits: [{ label: 'S', componentCount: 1 }, { label: null, componentCount: 1 }] })).toEqual(['kit_label_missing']);
+		expect(kinds({ ...base, kits: [{ label: 'S', componentCount: 1 }, { label: 'S', componentCount: 1 }] })).toEqual(['kit_label_repeats']);
+		// One kit needs no label: there's nothing to pick between.
+		expect(kinds({ ...base, kits: [{ label: null, componentCount: 1 }] })).toEqual([]);
 	});
 
 	it('marks structural problems as blocking and unfinished details as not', () => {

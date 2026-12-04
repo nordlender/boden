@@ -63,26 +63,26 @@ vi.mock('../../db/client', async () => {
     { itemId: 5, attributeId: lengthKey.id, value: '80m' },
   ]);
 
-  // Sets — same autoincrement-per-table determinism as items above:
-  // testSet.id === 1, archivedSet.id === 2, hiddenProductSet.id === 3.
-  const [testSet] = await db
-    .insert(schema.sets)
-    .values({ productId: product.id, slug: 'test-set', name: 'Test Set (internal)', label: 'M' })
+  // Kits — same autoincrement-per-table determinism as items above:
+  // testKit.id === 1, archivedKit.id === 2, hiddenProductKit.id === 3.
+  const [testKit] = await db
+    .insert(schema.kits)
+    .values({ productId: product.id, slug: 'test-kit', name: 'Test Kit (internal)', label: 'M' })
     .returning();
-  await db.insert(schema.setItems).values([
-    { setId: testSet.id, itemId: 1, quantity: 1 },
-    { setId: testSet.id, itemId: 2, quantity: 2 },
+  await db.insert(schema.kitComponents).values([
+    { kitId: testKit.id, itemId: 1, quantity: 1 },
+    { kitId: testKit.id, itemId: 2, quantity: 2 },
   ]);
-  await db.insert(schema.sets).values({ productId: product.id, slug: 'archived-set', name: 'Archived Set', archived: true });
-  await db.insert(schema.sets).values({ productId: hiddenProduct.id, slug: 'hidden-product-set', name: 'Hidden Product Set' });
-  // emptySet.id === 4 (no components); archivedComponentSet.id === 5 (its
+  await db.insert(schema.kits).values({ productId: product.id, slug: 'archived-kit', name: 'Archived Kit', archived: true });
+  await db.insert(schema.kits).values({ productId: hiddenProduct.id, slug: 'hidden-product-kit', name: 'Hidden Product Kit' });
+  // emptyKit.id === 4 (no components); archivedComponentKit.id === 5 (its
   // only component is the archived item 3) — both visible but unorderable.
-  await db.insert(schema.sets).values({ productId: product.id, slug: 'empty-set', name: 'Empty Set' });
-  const [archivedComponentSet] = await db
-    .insert(schema.sets)
-    .values({ productId: product.id, slug: 'archived-component-set', name: 'Archived Component Set' })
+  await db.insert(schema.kits).values({ productId: product.id, slug: 'empty-kit', name: 'Empty Kit' });
+  const [archivedComponentKit] = await db
+    .insert(schema.kits)
+    .values({ productId: product.id, slug: 'archived-component-kit', name: 'Archived Component Kit' })
     .returning();
-  await db.insert(schema.setItems).values({ setId: archivedComponentSet.id, itemId: 3, quantity: 1 });
+  await db.insert(schema.kitComponents).values({ kitId: archivedComponentKit.id, itemId: 3, quantity: 1 });
 
   return { db };
 });
@@ -145,9 +145,9 @@ describe('cart', () => {
     expect(getCart(cookies)).toEqual([{ itemId: 42, quantity: 3 }]);
   });
 
-  it('addToCart adds a new set entry to an empty cart', () => {
-    addToCart(cookies, { setId: 1, quantity: 2 });
-    expect(getCart(cookies)).toEqual([{ setId: 1, quantity: 2 }]);
+  it('addToCart adds a new kit entry to an empty cart', () => {
+    addToCart(cookies, { kitId: 1, quantity: 2 });
+    expect(getCart(cookies)).toEqual([{ kitId: 1, quantity: 2 }]);
   });
 
   it('addToCart increments quantity for an existing itemId rather than duplicating it', () => {
@@ -156,18 +156,18 @@ describe('cart', () => {
     expect(getCart(cookies)).toEqual([{ itemId: 42, quantity: 5 }]);
   });
 
-  it('addToCart increments quantity for an existing setId rather than duplicating it', () => {
-    addToCart(cookies, { setId: 1, quantity: 1 });
-    addToCart(cookies, { setId: 1, quantity: 2 });
-    expect(getCart(cookies)).toEqual([{ setId: 1, quantity: 3 }]);
+  it('addToCart increments quantity for an existing kitId rather than duplicating it', () => {
+    addToCart(cookies, { kitId: 1, quantity: 1 });
+    addToCart(cookies, { kitId: 1, quantity: 2 });
+    expect(getCart(cookies)).toEqual([{ kitId: 1, quantity: 3 }]);
   });
 
-  it('keeps an item entry and a set entry with the same numeric id as separate lines', () => {
+  it('keeps an item entry and a kit entry with the same numeric id as separate lines', () => {
     addToCart(cookies, { itemId: 1, quantity: 1 });
-    addToCart(cookies, { setId: 1, quantity: 1 });
+    addToCart(cookies, { kitId: 1, quantity: 1 });
     expect(getCart(cookies)).toEqual([
       { itemId: 1, quantity: 1 },
-      { setId: 1, quantity: 1 },
+      { kitId: 1, quantity: 1 },
     ]);
   });
 
@@ -203,10 +203,10 @@ describe('updateCartQuantity', () => {
     expect(getCart(cookies)).toEqual([{ itemId: 1, quantity: 5 }]);
   });
 
-  it('sets the quantity for an existing set entry', () => {
-    addToCart(cookies, { setId: 1, quantity: 2 });
-    updateCartQuantity(cookies, { setId: 1 }, 5);
-    expect(getCart(cookies)).toEqual([{ setId: 1, quantity: 5 }]);
+  it('sets the quantity for an existing kit entry', () => {
+    addToCart(cookies, { kitId: 1, quantity: 2 });
+    updateCartQuantity(cookies, { kitId: 1 }, 5);
+    expect(getCart(cookies)).toEqual([{ kitId: 1, quantity: 5 }]);
   });
 
   it('adds a new item entry when it was not already in the cart', () => {
@@ -214,9 +214,9 @@ describe('updateCartQuantity', () => {
     expect(getCart(cookies)).toEqual([{ itemId: 9, quantity: 4 }]);
   });
 
-  it('adds a new set entry when it was not already in the cart', () => {
-    updateCartQuantity(cookies, { setId: 9 }, 4);
-    expect(getCart(cookies)).toEqual([{ setId: 9, quantity: 4 }]);
+  it('adds a new kit entry when it was not already in the cart', () => {
+    updateCartQuantity(cookies, { kitId: 9 }, 4);
+    expect(getCart(cookies)).toEqual([{ kitId: 9, quantity: 4 }]);
   });
 
   it('removes the line when quantity is set to 0', () => {
@@ -263,10 +263,10 @@ describe('removeFromCart', () => {
     expect(getCart(cookies)).toEqual([{ itemId: 2, quantity: 1 }]);
   });
 
-  it('removes the matching set entry without touching an item entry sharing the same id', () => {
+  it('removes the matching kit entry without touching an item entry sharing the same id', () => {
     addToCart(cookies, { itemId: 1, quantity: 1 });
-    addToCart(cookies, { setId: 1, quantity: 1 });
-    removeFromCart(cookies, { setId: 1 });
+    addToCart(cookies, { kitId: 1, quantity: 1 });
+    removeFromCart(cookies, { kitId: 1 });
     expect(getCart(cookies)).toEqual([{ itemId: 1, quantity: 1 }]);
   });
 
@@ -278,10 +278,10 @@ describe('removeFromCart', () => {
 });
 
 describe('parseCartEntries', () => {
-  it('parses item and set entries', () => {
-    expect(parseCartEntries('[{"itemId":1,"quantity":2},{"setId":3,"quantity":1}]')).toEqual([
+  it('parses item and kit entries', () => {
+    expect(parseCartEntries('[{"itemId":1,"quantity":2},{"kitId":3,"quantity":1}]')).toEqual([
       { itemId: 1, quantity: 2 },
-      { setId: 3, quantity: 1 },
+      { kitId: 3, quantity: 1 },
     ]);
   });
 
@@ -299,18 +299,18 @@ describe('parseCartEntries', () => {
     ['null entry', '[null]'],
     ['number entry', '[1]'],
     ['array entry', '[[1,1]]'],
-    ['both ids', '[{"itemId":1,"setId":1,"quantity":1}]'],
+    ['both ids', '[{"itemId":1,"kitId":1,"quantity":1}]'],
     ['no id', '[{"quantity":1}]'],
     ['no quantity', '[{"itemId":1}]'],
     ['unknown field', '[{"itemId":1,"quantity":1,"extra":true}]'],
-    ['__proto__ field', '[{"itemId":1,"quantity":1,"__proto__":{"setId":1}}]'],
+    ['__proto__ field', '[{"itemId":1,"quantity":1,"__proto__":{"kitId":1}}]'],
     ['zero quantity', '[{"itemId":1,"quantity":0}]'],
     ['negative quantity', '[{"itemId":1,"quantity":-2}]'],
     ['fractional quantity', '[{"itemId":1,"quantity":1.5}]'],
     ['string quantity', '[{"itemId":1,"quantity":"2"}]'],
     ['unsafe integer quantity', '[{"itemId":1,"quantity":1e300}]'],
     ['string id', '[{"itemId":"1","quantity":1}]'],
-    ['negative id', '[{"setId":-1,"quantity":1}]'],
+    ['negative id', '[{"kitId":-1,"quantity":1}]'],
     ['unsafe integer id', '[{"itemId":9007199254740993,"quantity":1}]'],
     ['duplicate line', '[{"itemId":1,"quantity":1},{"itemId":1,"quantity":2}]'],
   ])('rejects %s', (_label, raw) => {
@@ -364,12 +364,12 @@ describe('subtractFromCart', () => {
   it('removes ordered lines and keeps lines added since', () => {
     setCart(cookies, [
       { itemId: 1, quantity: 2 },
-      { setId: 1, quantity: 1 },
+      { kitId: 1, quantity: 1 },
       { itemId: 2, quantity: 1 },
     ]);
     subtractFromCart(cookies, [
       { itemId: 1, quantity: 2 },
-      { setId: 1, quantity: 1 },
+      { kitId: 1, quantity: 1 },
     ]);
     expect(getCart(cookies)).toEqual([{ itemId: 2, quantity: 1 }]);
   });
@@ -386,12 +386,12 @@ describe('subtractFromCart', () => {
     expect(getCart(cookies)).toEqual([]);
   });
 
-  it('does not confuse an item and a set sharing an id', () => {
+  it('does not confuse an item and a kit sharing an id', () => {
     setCart(cookies, [
       { itemId: 1, quantity: 1 },
-      { setId: 1, quantity: 1 },
+      { kitId: 1, quantity: 1 },
     ]);
-    subtractFromCart(cookies, [{ setId: 1, quantity: 1 }]);
+    subtractFromCart(cookies, [{ kitId: 1, quantity: 1 }]);
     expect(getCart(cookies)).toEqual([{ itemId: 1, quantity: 1 }]);
   });
 });
@@ -467,14 +467,14 @@ describe('getCartLines', () => {
     expect(result.map((line) => line.quantity)).toEqual([1, 3]);
   });
 
-  it('joins a cookie set entry against sets/products for display, with resolved children', async () => {
-    // testSet resolves to item 1 (stock 5, qty 1 per set) and item 2 (stock
-    // 2, qty 2 per set) — the set's own inStock/stockCount is capped by
+  it('joins a cookie kit entry against kits/products for display, with resolved children', async () => {
+    // testKit resolves to item 1 (stock 5, qty 1 per kit) and item 2 (stock
+    // 2, qty 2 per kit) — the kit's own inStock/stockCount is capped by
     // item 2 (floor(2/2) = 1), not item 1 (floor(5/1) = 5).
-    setCart(cookies, [{ setId: 1, quantity: 1 }]);
+    setCart(cookies, [{ kitId: 1, quantity: 1 }]);
     expect(await getCartLines(cookies)).toEqual([
       {
-        setId: 1,
+        kitId: 1,
         productSlug: 'test-rope',
         productTitle: 'Test Rope',
         imageUrl: '/rope-thumb.jpg',
@@ -483,43 +483,43 @@ describe('getCartLines', () => {
         inStock: 1,
         label: 'M',
         children: [
-          { itemId: 1, productTitle: 'Test Rope', quantityPerSet: 1 },
-          { itemId: 2, productTitle: 'Test Rope', quantityPerSet: 2 },
+          { itemId: 1, productTitle: 'Test Rope', quantityPerKit: 1 },
+          { itemId: 2, productTitle: 'Test Rope', quantityPerKit: 2 },
         ],
       },
     ]);
   });
 
-  it('drops set entries for sets that have since been archived', async () => {
-    setCart(cookies, [{ setId: 2, quantity: 1 }]);
+  it('drops kit entries for kits that have since been archived', async () => {
+    setCart(cookies, [{ kitId: 2, quantity: 1 }]);
     expect(await getCartLines(cookies)).toEqual([]);
   });
 
-  it('drops set entries whose product has since been unpublished', async () => {
-    setCart(cookies, [{ setId: 3, quantity: 1 }]);
+  it('drops kit entries whose product has since been unpublished', async () => {
+    setCart(cookies, [{ kitId: 3, quantity: 1 }]);
     expect(await getCartLines(cookies)).toEqual([]);
   });
 
-  it('reports a set with no components as having nothing in stock', async () => {
-    setCart(cookies, [{ setId: 4, quantity: 1 }]);
+  it('reports a kit with no components as having nothing in stock', async () => {
+    setCart(cookies, [{ kitId: 4, quantity: 1 }]);
     const [line] = await getCartLines(cookies);
-    expect(line).toMatchObject({ setId: 4, stockCount: 0, inStock: 0 });
+    expect(line).toMatchObject({ kitId: 4, stockCount: 0, inStock: 0 });
   });
 
-  it('reports a set with an archived component as having nothing in stock', async () => {
-    setCart(cookies, [{ setId: 5, quantity: 1 }]);
+  it('reports a kit with an archived component as having nothing in stock', async () => {
+    setCart(cookies, [{ kitId: 5, quantity: 1 }]);
     const [line] = await getCartLines(cookies);
-    expect(line).toMatchObject({ setId: 5, stockCount: 0, inStock: 0 });
+    expect(line).toMatchObject({ kitId: 5, stockCount: 0, inStock: 0 });
   });
 
-  it('preserves cart order when items and sets are mixed', async () => {
+  it('preserves cart order when items and kits are mixed', async () => {
     setCart(cookies, [
       { itemId: 2, quantity: 1 },
-      { setId: 1, quantity: 2 },
+      { kitId: 1, quantity: 2 },
     ]);
     const result = await getCartLines(cookies);
     expect(result).toHaveLength(2);
     expect('itemId' in result[0] && result[0].itemId).toBe(2);
-    expect('setId' in result[1] && result[1].setId).toBe(1);
+    expect('kitId' in result[1] && result[1].kitId).toBe(1);
   });
 });

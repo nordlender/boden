@@ -3,49 +3,49 @@
 // src/lib/availability.ts's per-day model.
 import { db } from '../db/client';
 import { getDailyAvailability, getStockCounts, setDailyAvailability } from './availability';
-import { getSetChildrenBulk } from './sets';
+import { getKitChildrenBulk } from './kits';
 import { todayIsoInOslo } from './dates';
 
 // Four weeks, starting today.
 export const CALENDAR_DAYS = 28;
 
-export interface VariantCalendar {
-	// "item-<id>" / "set-<id>" — matches VariantPicker's data-selected-variant.
+export interface ArticleCalendar {
+	// "item-<id>" / "kit-<id>" — matches VariantPicker's data-selected-variant.
 	key: string;
-	// Units (or whole sets) available per day, index 0 = `start`. Never negative.
+	// Units (or whole kits) available per day, index 0 = `start`. Never negative.
 	daily: number[];
-	// The most that could ever be available (stockCount, or whole sets).
+	// The most that could ever be available (stockCount, or whole kits).
 	total: number;
 }
 
-export function variantKey(kind: 'item' | 'set', id: number): string {
+export function articleKey(kind: 'item' | 'kit', id: number): string {
 	return `${kind}-${id}`;
 }
 
 /** Calendars for every non-archived variant of a product, starting today. */
-export async function getProductVariantCalendars(productId: number): Promise<{ start: string; calendars: VariantCalendar[] }> {
+export async function getProductArticleCalendars(productId: number): Promise<{ start: string; calendars: ArticleCalendar[] }> {
 	const start = todayIsoInOslo();
-	const [itemRows, setRows] = await Promise.all([
+	const [itemRows, kitRows] = await Promise.all([
 		db.query.items.findMany({ where: (t, { and, eq }) => and(eq(t.productId, productId), eq(t.archived, false)), columns: { id: true } }),
-		db.query.sets.findMany({ where: (t, { and, eq }) => and(eq(t.productId, productId), eq(t.archived, false)), columns: { id: true } }),
+		db.query.kits.findMany({ where: (t, { and, eq }) => and(eq(t.productId, productId), eq(t.archived, false)), columns: { id: true } }),
 	]);
 
-	const componentsBySet = await getSetChildrenBulk(setRows.map((s) => s.id));
-	const allItemIds = [...itemRows.map((i) => i.id), ...[...componentsBySet.values()].flat().map((c) => c.itemId)];
+	const componentsByKit = await getKitChildrenBulk(kitRows.map((s) => s.id));
+	const allItemIds = [...itemRows.map((i) => i.id), ...[...componentsByKit.values()].flat().map((c) => c.itemId)];
 	const daily = getDailyAvailability(allItemIds, start, CALENDAR_DAYS, { today: start });
 	const stock = getStockCounts(allItemIds);
 
-	const calendars: VariantCalendar[] = [
+	const calendars: ArticleCalendar[] = [
 		...itemRows.map((item) => ({
-			key: variantKey('item', item.id),
+			key: articleKey('item', item.id),
 			daily: (daily.get(item.id) ?? []).map((n) => Math.max(0, n)),
 			total: stock.get(item.id) ?? 0,
 		})),
-		...setRows.map((set) => {
-			const components = componentsBySet.get(set.id) ?? [];
+		...kitRows.map((kit) => {
+			const components = componentsByKit.get(kit.id) ?? [];
 			const totalDaily = new Map(components.map((c) => [c.itemId, new Array<number>(CALENDAR_DAYS).fill(stock.get(c.itemId) ?? 0)]));
 			return {
-				key: variantKey('set', set.id),
+				key: articleKey('kit', kit.id),
 				daily: setDailyAvailability(components, daily, CALENDAR_DAYS),
 				total: setDailyAvailability(components, totalDaily, 1)[0],
 			};

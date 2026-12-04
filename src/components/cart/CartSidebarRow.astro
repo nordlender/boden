@@ -1,7 +1,7 @@
 ---
 import ItemLine from '../ui/ItemLine.astro';
 import Badge from '../ui/Badge.astro';
-import SetChildrenList from './SetChildrenList.astro';
+import KitChildrenList from './KitChildrenList.astro';
 import type { CartLine } from '../../lib/cart';
 import { inputSmClasses } from '../../lib/form-styles';
 
@@ -10,11 +10,11 @@ interface Props {
 }
 
 const { item } = Astro.props;
-const isSet = 'setId' in item;
+const isKit = 'kitId' in item;
 // Sidebar quantity fields are collected by name for the bulk "Update cart"
-// request (see api/cart/update-all.ts) — set lines carry a `set_` infix so
-// an item and a set sharing a numeric id can't collide.
-const inputKey = isSet ? `set_${item.setId}` : String(item.itemId);
+// request (see api/cart/update-all.ts) — kit lines carry a `kit_` infix so
+// an item and a kit sharing a numeric id can't collide.
+const inputKey = isKit ? `kit_${item.kitId}` : String(item.itemId);
 ---
 
 <div data-cart-row class="py-stack">
@@ -22,12 +22,12 @@ const inputKey = isSet ? `set_${item.setId}` : String(item.itemId);
 		imageUrl={item.imageUrl}
 		name={item.productTitle}
 		href={item.productSlug ? `/products/${item.productSlug}` : null}
-		attributes={isSet ? [] : item.attributes}
-		subtitle={isSet ? item.label : null}
+		attributes={isKit ? [] : item.attributes}
+		subtitle={isKit ? item.label : null}
 		thumbnailSize={48}
 		class="flex-wrap"
 	>
-		{isSet && <Badge class="mt-0.5 self-start">Set</Badge>}
+		{isKit && <Badge class="mt-0.5 self-start">Set</Badge>}
 		<Fragment slot="action">
 			<label class="sr-only" for={`sidebar-quantity-${inputKey}`}>
 				Quantity for {item.productTitle} (0 removes it)
@@ -42,6 +42,6 @@ const inputKey = isSet ? `set_${item.setId}` : String(item.itemId);
 				class:list={['w-16 shrink-0', inputSmClasses]}
 			/>
 		</Fragment>
-		{isSet && <SetChildrenList slot="below" components={item.children} quantity={item.quantity} />}
+		{isKit && <KitChildrenList slot="below" components={item.children} quantity={item.quantity} />}
 	</ItemLine>
 </div>

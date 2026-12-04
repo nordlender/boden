@@ -62,7 +62,7 @@ Use these instead of hand-rolling the same classes per page:
 | Page wrapper | `ui/Page.astro` | Gutter, top/bottom padding, `gap-section` between header and body, `gap-region` between body blocks, optional `title`/`description` header with `before-title`/`subtitle`/`actions` slots. `width`: `narrow` (forms), `medium` (reading flows), `wide` (tools/tables), `full` (shop grid). |
 | Card / panel | `ui/Card.astro` | `p-card`, `gap-stack`, optional `title` + `actions` slot. `padding="none"` for edge-to-edge lists/tables. |
 | Alerts | `ui/Callout.astro` | Use for every error/warning/info box. Don't hand-roll `border-error-border bg-error-subtle p-3`. |
-| "Add new X" panel | `ui/AddPanel.astro` | Shared shell for add item / add set / add units: tinted box, expand trigger, your fields in the slot, Cancel + Save row. |
+| "Add new X" panel | `ui/AddPanel.astro` | Shared shell for add item / add kit / add units: tinted box, expand trigger, your fields in the slot, Cancel + Save row. |
 | Back link | `ui/BackLink.astro` | "← Back to X" in `Page`'s `before-title` slot on every detail page. |
 | Headings, card shell, action rows, empty states, menus, floating panels, action tiles | `lib/layout-styles.ts` | `pageTitleClasses`, `cardTitleClasses`, `sectionTitleClasses`, `eyebrowClasses`, `cardClasses`, `cardHeaderClasses`, `cardFooterClasses`, `actionRowClasses`, `emptyStateClasses`, `emptyStateFramedClasses`, `menuPanelClasses`, `menuItemClasses`, `floatingPanelClasses`, `actionTileClasses`, `pageWidthClasses` |
 | Form fields | `lib/form-styles.ts` | `formClasses`, `fieldClasses`, `labelClasses`, `compactLabelClasses`, `hintClasses`, `inlineErrorClasses`, `inputClasses` (40px), `inputSmClasses` (32px), `textareaClasses`, `readonlyInputClasses` |
@@ -142,7 +142,7 @@ static content: explanatory notices, standing warnings, and anything that
 contains form controls (the checkout disclaimer).
 
 **Item rows.** In `ui/ItemLine`, put content that belongs under the whole
-row (a set's component list) in the `below` slot. It indents itself to the
+row (a kit's component list) in the `below` slot. It indents itself to the
 name, so don't hand-compute a `ml-*` from the thumbnail size. Inline
 pieces in the default slot (badges) need `self-start`.
 

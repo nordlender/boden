@@ -43,10 +43,10 @@ interface Props {
 const { product, categories, subcategories, contentsOptions, publishBlocked = false, saveError = null, listUrl } = Astro.props;
 const saveErrors: Record<string, string> = {
 	no_title: 'The product needs a title.',
-	column_exists: 'A new column had the same name as one the product already has. Give it another name.',
-	no_such_column: 'The column members choose by no longer exists. Pick it again.',
-	row_moved: 'An item or set was moved or deleted while you were editing. Its row is gone now; check the rest and save again.',
-	component_gone: 'A set held an item that has since been deleted. Check the set contents and save again.',
+	column_exists: 'A new column had the same name as one the product already has. Nothing you changed was kept; add the column again with another name.',
+	no_such_column: 'The column members choose by no longer exists. Nothing you changed was kept; pick it again and redo your changes.',
+	row_moved: 'An item or set was moved or deleted while you were editing. Nothing you changed was kept; make your changes again.',
+	component_gone: 'A set held an item that has since been deleted. Nothing you changed was kept; make your changes again without it.',
 	kind_conflict: 'A product holds items or sets, not both.',
 	product_gone: 'This product no longer exists.',
 	invalid: "Something in the details doesn't fit, e.g. a sub-category from another category.",
@@ -420,11 +420,18 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 			wasChecked = Boolean(label && q<HTMLInputElement>('[data-variant-radio]', label)?.checked);
 		});
 		form.addEventListener('click', (event) => {
-			const radio = event.target as HTMLInputElement;
+			const target = event.target as Element;
+			if (!target.matches('[data-variant-radio]')) {
+				// A click on a variant label is followed by the browser's own
+				// click on its radio: keep the press for that one. Any other
+				// click ends it.
+				if (!target.closest('label')?.querySelector('[data-variant-radio]')) wasChecked = false;
+				return;
+			}
 			const unset = wasChecked;
 			// Only the pointer press right before this click counts.
 			wasChecked = false;
-			if (!radio.matches?.('[data-variant-radio]') || !unset) return;
+			if (!unset) return;
 			q<HTMLInputElement>('[data-variant-none]')!.checked = true;
 			changed();
 		});

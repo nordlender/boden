@@ -64,6 +64,18 @@ describe('submitRequest', () => {
 		expect(b.showError).toHaveBeenLastCalledWith('Offline.');
 	});
 
+	it('keeps the button disabled and shows no error when onSuccess throws after the server accepted', async () => {
+		const { button, showError } = setup();
+		fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+		const onSuccess = () => {
+			throw new Error('navigation failed');
+		};
+
+		await expect(submitRequest({ url: '/api/x', button, showError, errorMessage: 'nope', onSuccess })).rejects.toThrow('navigation failed');
+		expect(button.disabled).toBe(true);
+		expect(showError.mock.calls).toEqual([[null]]);
+	});
+
 	it('sends FormData as-is, with no JSON content type', async () => {
 		fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
 		const form = new FormData();

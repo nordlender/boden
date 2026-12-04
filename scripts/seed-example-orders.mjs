@@ -287,8 +287,6 @@ function seedOrder(order) {
   const returned = order.status === 'returned';
   const rejected = order.status === 'rejected';
   const cancelled = order.status === 'cancelled';
-  // Still holding windows (#369): accepted and not yet done.
-  const holdsWindows = ['scheduled', 'active'].includes(order.status);
 
   const { lastInsertRowid: orderId } = insertOrder.run({
     code: order.code,
@@ -311,7 +309,7 @@ function seedOrder(order) {
     cancelledAt: cancelled ? createdAt + 2 * 86400 : null,
     pickupTime: order.pickupTime,
     returnTime: order.returnTime,
-    ...(holdsWindows ? windowsFor(order) : { pickupDayId: null, returnDayId: null }),
+    ...(accepted ? windowsFor(order) : { pickupDayId: null, returnDayId: null }),
   });
 
   for (const { slug, quantity } of order.items) {

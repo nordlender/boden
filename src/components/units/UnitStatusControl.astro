@@ -24,7 +24,7 @@ const popoverId = `unit-${unit.id}-status`;
 ---
 <div class="group/status flex items-center gap-1">
 	<Badge tone={UNIT_STATUS_TONES[unit.status]}>{UNIT_STATUS_LABELS[unit.status]}</Badge>
-	<ActionPopover id={popoverId} title={`Status of unit #${unit.id}`} confirmLabel="Save status" confirmVariant="primary" formAction="/api/wizard/units" side="left">
+	<ActionPopover id={popoverId} title={`Status of unit #${unit.id}`} confirmLabel="Save status" confirmVariant="primary" formAction="/api/wizard/units" placement="anchor" side="left">
 		<Fragment slot="trigger">
 			<button
 				type="button"

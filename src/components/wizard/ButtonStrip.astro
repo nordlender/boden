@@ -80,7 +80,7 @@ const confirmId = `archive-confirm-${formId}`;
 	    handler below cancels the popover's native open when nothing is
 	    selected (showing the hint instead). Variant flips secondary →
 	    danger-filled once something is selected. */}
-	<ActionPopover id={confirmId} title="Delete selected items?" confirmLabel="Delete" confirmVariant="danger" side="bottom">
+	<ActionPopover id={confirmId} title="Delete selected items?" confirmLabel="Delete" confirmVariant="danger" placement="anchor" side="bottom">
 		<Fragment slot="trigger">
 			<MorphButton
 				variant="secondary"
@@ -96,16 +96,16 @@ const confirmId = `archive-confirm-${formId}`;
 	</ActionPopover>
 </div>
 
-{/* No `popovertarget` invoker element points at this — the archive button below
-	must stay a plain submit button (see the click handler) — so it's shown via
-	`showPopover()` and positioned manually in the click handler rather than by
-	lib/popover.ts's own trigger lookup. */}
+{/* No `popovertarget` invoker element points at this — the delete trigger
+	above already targets the confirm popover (see the click handler) — so it's
+	opened via openPopover() with that trigger passed as its anchor. */}
 <Popover id={archiveHintId} placement="anchor" side="bottom" class="p-0 shadow-lg">
 	<Callout variant="warning">Select at least one item to delete.</Callout>
 </Popover>
 
 <script>
 	import { variantClasses } from '../../lib/button-styles';
+	import { openPopover } from '../../lib/popover';
 
 	function countSelected(formId: string) {
 		return document.querySelectorAll(`input.select-checkbox-input[form="${formId}"]:checked`).length;
@@ -149,10 +149,7 @@ const confirmId = `archive-confirm-${formId}`;
 			event.preventDefault();
 			const hint = document.getElementById(`archive-hint-${formId}`);
 			if (!hint) return;
-			const rect = trigger.getBoundingClientRect();
-			hint.style.left = `${rect.left}px`;
-			hint.style.top = `${rect.bottom + 8}px`;
-			hint.showPopover();
+			openPopover(hint, { anchor: trigger });
 		});
 
 		const confirmPopover = document.getElementById(`archive-confirm-${formId}`);

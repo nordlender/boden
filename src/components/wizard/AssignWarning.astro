@@ -37,7 +37,7 @@ const id = `assign-warning-${variant}`;
 			aria-hidden="true"
 			class="pointer-events-none absolute inset-0 opacity-0"
 		></button>
-		<Popover id={id} side="bottom" labelledBy={`${id}-title`} chrome={false}>
+		<Popover id={id} placement="anchor" side="bottom" labelledBy={`${id}-title`} chrome={false}>
 			<Callout variant="warning" title="Can't assign this product" titleId={`${id}-title`} class="shadow-lg">
 				<slot />
 			</Callout>

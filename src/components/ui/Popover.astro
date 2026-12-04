@@ -5,20 +5,25 @@
 // stays visible and interactable. Outside-click-to-close ("light dismiss")
 // is native browser behavior, free.
 //
-// Positioning is done in JS off the trigger's/container's bounding rect
-// rather than CSS anchor positioning, since anchor positioning isn't yet
-// supported everywhere Popover API is; this keeps behavior consistent
+// Positioning is done in JS (lib/popover.ts) off the anchor's bounding
+// rect rather than CSS anchor positioning, since anchor positioning isn't
+// yet supported everywhere Popover API is; this keeps behavior consistent
 // across browsers without adding a dependency (this codebase hand-rolls
 // its overlay primitives — see Modal.astro).
 //
-// Two placement modes:
-// - "anchor" (default): appears over the trigger element itself, on the
-//   `side` given (default "top" — layered on top of the button that opened
-//   it, like an action confirm; use "right"/"left" for a hint that should
-//   sit beside the thing it explains rather than cover it).
-// - "fill-parent": spans the full width of the trigger's closest
+// Three placement modes:
+// - "center" (default): centered in the viewport, independent of what
+//   opened it — the safe choice for confirms and anything whose trigger
+//   might sit near a viewport edge.
+// - "anchor": attached to the element that opened it (its `popovertarget`
+//   invoker, or the `anchor` passed to openPopover()), on the `side` given
+//   (default "top" — layered on top of the button; use "right"/"left" for a
+//   hint that should sit beside the thing it explains rather than cover
+//   it). Flips to the opposite side when only that one has room, follows
+//   the anchor on scroll/resize, and opens centered if there's no anchor.
+// - "fill-parent": spans the full width of the anchor's closest
 //   [data-popover-container], positioned at that container's left edge,
-//   still vertically over the trigger — the moderator accept/reject row
+//   still vertically over the anchor — the moderator accept/reject row
 //   case, where the popup should fill the buttons' containing div rather
 //   than float freely. The caller is responsible for putting
 //   `data-popover-container` on the element that wraps the *whole* row
@@ -29,7 +34,8 @@ import { floatingPanelClasses } from '../../lib/layout-styles';
 
 interface Props {
 	id: string;
-	placement?: 'anchor' | 'fill-parent';
+	placement?: 'center' | 'anchor' | 'fill-parent';
+	// Only used by placement="anchor".
 	side?: 'top' | 'bottom' | 'left' | 'right';
 	labelledBy?: string;
 	// Set to false when the slotted content already supplies its own visual
@@ -41,7 +47,7 @@ interface Props {
 	class?: string;
 }
 
-const { id, placement = 'anchor', side = 'top', labelledBy, chrome = true, class: className } = Astro.props;
+const { id, placement = 'center', side = 'top', labelledBy, chrome = true, class: className } = Astro.props;
 ---
 
 <div
@@ -52,7 +58,10 @@ const { id, placement = 'anchor', side = 'top', labelledBy, chrome = true, class
 	data-popover-side={side}
 	aria-labelledby={labelledBy}
 	class:list={[
-		'fixed inset-auto m-0 max-w-sm text-text',
+		'fixed max-w-sm text-text',
+		// Centered: the UA popover layout (inset 0 + auto margins) does it.
+		// Anchored: lib/popover.ts sets left/top from the anchor's rect.
+		placement === 'center' ? 'inset-0 m-auto' : 'inset-auto m-0',
 		chrome && floatingPanelClasses,
 		className,
 	]}

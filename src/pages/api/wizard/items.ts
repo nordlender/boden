@@ -11,6 +11,6 @@ export const POST = withRole('admin', async ({ request, redirect, url }) => {
 		return new Response('Item name is required', { status: 400 });
 	}
 
-	await createItem(fields);
+	createItem(fields);
 	return redirect(safeRedirectTarget(form, url.origin));
 });

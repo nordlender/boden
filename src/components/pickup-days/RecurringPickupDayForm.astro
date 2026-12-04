@@ -42,8 +42,10 @@ import { compactLabelClasses, inlineErrorClasses, inputClasses } from '../../lib
 </form>
 
 <script>
+	import { hiddenAttributeError, submitRequest } from '../../lib/submit-request';
+
 	const form = document.querySelector<HTMLFormElement>('[data-recurring-pickup-day-form]');
-	const errorEl = document.querySelector<HTMLElement>('[data-recurring-pickup-day-error]');
+	const showError = hiddenAttributeError(document.querySelector<HTMLElement>('[data-recurring-pickup-day-error]'));
 
 	form?.addEventListener('submit', async (event) => {
 		event.preventDefault();
@@ -54,47 +56,21 @@ import { compactLabelClasses, inlineErrorClasses, inputClasses } from '../../lib
 		const startDate = String(data.get('startDate') ?? '');
 		const endDate = String(data.get('endDate') ?? '');
 
-		errorEl?.setAttribute('hidden', '');
-
 		if (!startTime || !endTime || endTime <= startTime) {
-			if (errorEl) {
-				errorEl.textContent = 'End time must be after start time.';
-				errorEl.removeAttribute('hidden');
-			}
+			showError('End time must be after start time.');
 			return;
 		}
 		if (!startDate || !endDate || endDate < startDate) {
-			if (errorEl) {
-				errorEl.textContent = 'End date must be on or after the start date.';
-				errorEl.removeAttribute('hidden');
-			}
+			showError('End date must be on or after the start date.');
 			return;
 		}
 
-		const submitButton = form.querySelector<HTMLButtonElement>('button[type="submit"]');
-		if (submitButton) submitButton.disabled = true;
-
-		try {
-			const res = await fetch('/api/admin/pickup-days/recurring', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ weekday, startTime, endTime, startDate, endDate }),
-			});
-			if (res.ok) {
-				window.location.reload();
-				return;
-			}
-			if (errorEl) {
-				errorEl.textContent = 'Something went wrong creating this recurring rule. Please try again.';
-				errorEl.removeAttribute('hidden');
-			}
-		} catch {
-			if (errorEl) {
-				errorEl.textContent = 'Something went wrong creating this recurring rule. Please try again.';
-				errorEl.removeAttribute('hidden');
-			}
-		} finally {
-			if (submitButton) submitButton.disabled = false;
-		}
+		await submitRequest({
+			url: '/api/admin/pickup-days/recurring',
+			body: { weekday, startTime, endTime, startDate, endDate },
+			button: form.querySelector<HTMLButtonElement>('button[type="submit"]'),
+			showError,
+			errorMessage: 'Something went wrong creating this recurring rule. Please try again.',
+		});
 	});
 </script>

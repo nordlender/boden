@@ -4,6 +4,7 @@ import { eq, and, inArray } from 'drizzle-orm';
 import { getRealAvailability } from './availability';
 import { itemStockExtras } from './units';
 import { assertProductAcceptsKind } from './wizardVariants';
+import { slugify, uniqueSlug } from './slug';
 
 export interface WizardAttribute {
 	key: string;
@@ -28,25 +29,9 @@ export interface WizardItem {
 	missingAttributeTemplate: boolean;
 }
 
-function slugify(input: string): string {
-	const base = input
-		.toLowerCase()
-		.trim()
-		.replace(/[^a-z0-9]+/g, '-')
-		.replace(/^-+|-+$/g, '');
-	return base || 'item';
-}
-
-async function uniqueItemSlug(name: string): Promise<string> {
-	const base = slugify(name);
-	let candidate = base;
-	let suffix = 2;
-	// Small table — a loop of existence checks is fine, no need for a
-	// cleverer collision-avoidance scheme.
-	while (await db.query.items.findFirst({ where: (t, { eq }) => eq(t.slug, candidate) })) {
-		candidate = `${base}-${suffix++}`;
-	}
-	return candidate;
+// Runs on the caller's transaction — see uniqueSlug.
+function uniqueItemSlug(tx: Tx, name: string): string {
+	return uniqueSlug(slugify(name, 'item'), (slug) => !!tx.select({ id: items.id }).from(items).where(eq(items.slug, slug)).get());
 }
 
 export async function getWizardItems(): Promise<{ unassigned: WizardItem[]; assigned: WizardItem[] }> {
@@ -101,10 +86,10 @@ export async function listProductOptions(): Promise<{ id: number; title: string 
 // Creates the item with `unitCount` blank placeholder units (default 1, the
 // old stockCount default) — the admin fills in brand/serial/etc. per unit
 // afterwards on /admin/items/[id]/units.
-export async function createItem(input: { name: string; imageUrl?: string | null; unitCount?: number }): Promise<number> {
-	const slug = await uniqueItemSlug(input.name);
+export function createItem(input: { name: string; imageUrl?: string | null; unitCount?: number }): number {
 	const unitCount = input.unitCount ?? 1;
 	return db.transaction((tx) => {
+		const slug = uniqueItemSlug(tx, input.name);
 		const created = tx
 			.insert(items)
 			.values({ name: input.name, slug, imageUrl: input.imageUrl?.trim() || null })

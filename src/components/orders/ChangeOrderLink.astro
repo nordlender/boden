@@ -60,13 +60,29 @@ const titleId = `${modalId}-title`;
 }
 
 <script>
-	import { orderSlotErrorMessage } from '../../lib/timeSlots';
+	import { hiddenAttributeError, submitRequest } from '../../lib/submit-request';
+	import { orderSlotErrorMessage, type OrderSlotError } from '../../lib/timeSlots';
 	import type { TimeSlotsChangeDetail } from '../reservation/timeSlotPicker';
+
+	function rescheduleError(body: Record<string, unknown>): string {
+		switch (body.error) {
+			case 'unavailable':
+				return 'One or more items are not available for those dates.';
+			case 'not_modifiable':
+				return `This order can no longer be rescheduled (status: ${body.status}).`;
+			case 'invalid_dates':
+				return 'Please pick a valid date range (within the maximum rental duration).';
+			case 'invalid_time_slots':
+				return body.detail ? orderSlotErrorMessage(body.detail as OrderSlotError) : 'Please choose a pick-up and a return time.';
+			default:
+				return 'This order could not be rescheduled.';
+		}
+	}
 
 	document.querySelectorAll<HTMLElement>('[data-change-order]').forEach((container) => {
 		const orderCode = container.dataset.changeOrder;
 		const confirmButton = container.querySelector<HTMLButtonElement>('[data-change-order-confirm]');
-		const errorEl = container.querySelector<HTMLElement>('[data-change-order-error]');
+		const showError = hiddenAttributeError(container.querySelector<HTMLElement>('[data-change-order-error]'));
 
 		// Starts on the order's current dates and times.
 		const { initialFrom, initialTo, initialPickup, initialReturn } = container.dataset;
@@ -84,7 +100,7 @@ const titleId = `${modalId}-title`;
 			const { from, to } = (event as CustomEvent<{ from?: string; to?: string }>).detail;
 			pending = from && to ? { from, to } : null;
 			refreshConfirm();
-			errorEl?.setAttribute('hidden', '');
+			showError(null);
 		});
 
 		container.addEventListener('time-slots-change', (event) => {
@@ -93,50 +109,19 @@ const titleId = `${modalId}-title`;
 			refreshConfirm();
 		});
 
-		function errorText(body: { error?: string; status?: string; detail?: Parameters<typeof orderSlotErrorMessage>[0] }): string {
-			switch (body.error) {
-				case 'unavailable':
-					return 'One or more items are not available for those dates.';
-				case 'not_modifiable':
-					return `This order can no longer be rescheduled (status: ${body.status}).`;
-				case 'invalid_dates':
-					return 'Please pick a valid date range (within the maximum rental duration).';
-				case 'invalid_time_slots':
-					return body.detail ? orderSlotErrorMessage(body.detail) : 'Please choose a pick-up and a return time.';
-				default:
-					return 'This order could not be rescheduled.';
-			}
-		}
-
 		confirmButton?.addEventListener('click', async () => {
 			if (!orderCode || !pending || !times) return;
 
-			confirmButton.disabled = true;
-			errorEl?.setAttribute('hidden', '');
-
-			try {
-				const res = await fetch(`/api/orders/${orderCode}/reschedule`, {
-					method: 'PATCH',
-					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify({ fromDate: pending.from, toDate: pending.to, pickupTime: times.pickup, returnTime: times.return }),
-				});
-				if (res.ok) {
-					window.location.reload();
-					return;
-				}
-				const body = await res.json().catch(() => ({}));
-				if (errorEl) {
-					errorEl.textContent = errorText(body);
-					errorEl.removeAttribute('hidden');
-				}
-			} catch {
-				if (errorEl) {
-					errorEl.textContent = 'Something went wrong. Please try again.';
-					errorEl.removeAttribute('hidden');
-				}
-			} finally {
-				refreshConfirm();
-			}
+			const sent = await submitRequest({
+				url: `/api/orders/${orderCode}/reschedule`,
+				method: 'PATCH',
+				body: { fromDate: pending.from, toDate: pending.to, pickupTime: times.pickup, returnTime: times.return },
+				button: confirmButton,
+				showError,
+				errorMessage: rescheduleError,
+			});
+			// The dates or times may have changed while the request was out.
+			if (!sent) refreshConfirm();
 		});
 	});
 </script>

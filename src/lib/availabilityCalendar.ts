@@ -5,21 +5,19 @@ import { db } from '../db/client';
 import { getDailyAvailability, getStockCounts, setDailyAvailability } from './availability';
 import { getKitChildrenBulk } from './kits';
 import { todayIsoInOslo } from './dates';
+import { articleKey, type ArticleKind } from './articles';
 
 // Four weeks, starting today.
 export const CALENDAR_DAYS = 28;
 
 export interface ArticleCalendar {
-	// "item-<id>" / "kit-<id>" — matches VariantPicker's data-selected-variant.
+	kind: ArticleKind;
+	// articleKey ("item:<id>" / "kit:<id>") — matches VariantPicker's data-selected-variant.
 	key: string;
 	// Units (or whole kits) available per day, index 0 = `start`. Never negative.
 	daily: number[];
 	// The most that could ever be available (stockCount, or whole kits).
 	total: number;
-}
-
-export function articleKey(kind: 'item' | 'kit', id: number): string {
-	return `${kind}-${id}`;
 }
 
 /** Calendars for every non-archived variant of a product, starting today. */
@@ -37,6 +35,7 @@ export async function getProductArticleCalendars(productId: number): Promise<{ s
 
 	const calendars: ArticleCalendar[] = [
 		...itemRows.map((item) => ({
+			kind: 'item' as const,
 			key: articleKey('item', item.id),
 			daily: (daily.get(item.id) ?? []).map((n) => Math.max(0, n)),
 			total: stock.get(item.id) ?? 0,
@@ -45,6 +44,7 @@ export async function getProductArticleCalendars(productId: number): Promise<{ s
 			const components = componentsByKit.get(kit.id) ?? [];
 			const totalDaily = new Map(components.map((c) => [c.itemId, new Array<number>(CALENDAR_DAYS).fill(stock.get(c.itemId) ?? 0)]));
 			return {
+				kind: 'kit' as const,
 				key: articleKey('kit', kit.id),
 				daily: setDailyAvailability(components, daily, CALENDAR_DAYS),
 				total: setDailyAvailability(components, totalDaily, 1)[0],

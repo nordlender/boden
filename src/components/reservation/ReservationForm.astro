@@ -2,7 +2,8 @@
 import ReservationCalendar from './ReservationCalendar.astro';
 import ReservationItemList from './ReservationItemList.astro';
 import CheckoutForm from '../cart/CheckoutForm.astro';
-import { entryKey, type CartLine } from '../../lib/cart';
+import type { CartLine } from '../../lib/cart';
+import { articleKey } from '../../lib/articles';
 import type { PickupWindowDisplay } from '../../lib/pickupWindowFormat';
 import type { ReservationCartLineRef } from './reservationFormState';
 import Callout from '../ui/Callout.astro';
@@ -23,8 +24,8 @@ const { cartLines, pickupWindows, maxRentalDays, name, email, mobile, hasUnpaidF
 
 const lineRefs: ReservationCartLineRef[] = cartLines.map((line) =>
 	'kitId' in line
-		? { key: entryKey({ kitId: line.kitId }), kitId: line.kitId, quantity: line.quantity }
-		: { key: entryKey({ itemId: line.itemId }), itemId: line.itemId, quantity: line.quantity },
+		? { key: articleKey({ kitId: line.kitId }), kitId: line.kitId, quantity: line.quantity }
+		: { key: articleKey({ itemId: line.itemId }), itemId: line.itemId, quantity: line.quantity },
 );
 ---
 

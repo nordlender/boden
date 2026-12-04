@@ -6,7 +6,7 @@
 // with a skeleton while the per-day counts load.
 //
 // One calendar per variant is rendered; only the selected one shows. The
-// page wrapper carries `data-selected-variant="item-<id>"`/"kit-<id>" (set
+// page wrapper carries `data-selected-variant="item:<id>"`/"kit:<id>" (set
 // server-side to the initial variant, kept current by VariantPicker's
 // script), and the <style> below shows the calendar whose
 // `data-availability-variant` matches — plain CSS, so it works no matter
@@ -21,7 +21,7 @@ interface Props {
 
 const { productId } = Astro.props;
 const { start, calendars } = await getProductArticleCalendars(productId);
-const unit = calendars.some((c) => c.key.startsWith('kit-')) ? 'kits' : undefined;
+const unit = calendars.some((c) => c.kind === 'kit') ? 'kits' : undefined;
 const visibilityCss = calendars
 	.map(({ key }) => `[data-selected-variant="${key}"] [data-availability-variant="${key}"]{display:block}`)
 	.join('');

@@ -2,8 +2,11 @@
 // The hub message board shared by /admin and /moderator (#151, #225): the
 // "Message can't be blank" error, the MessageTable with its "Message" button,
 // and the "New message" modal that posts to /api/messages/add and comes back
-// to this page. Rendered as a fragment, so each piece stays a direct child of
-// the page's layout, as before.
+// to this page. Rendered as a fragment, so the callout and the table are
+// direct children of the page's <Page> body, as before. The <dialog> now
+// sits there too, rather than after </Page>. A closed dialog is display:none
+// and an open one is in the top layer, so it adds no gap. Render it once per
+// page: the modal id and the ?error callout are page-wide (#469).
 import Callout from '../ui/Callout.astro';
 import Modal from '../ui/Modal.astro';
 import Button from '../ui/Button.astro';

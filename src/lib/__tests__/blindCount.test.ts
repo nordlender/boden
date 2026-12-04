@@ -35,6 +35,16 @@ describe('checkCounts', () => {
 		expect(result.counted.map((c) => c.quantity)).toEqual([0, 0]);
 	});
 
+	it.each([' ', ' 0', '0 ', '-0', '+0', '0.0', '0x0', '0e0'])('only accepts plain digits: %j is a mismatch', (raw) => {
+		const result = checkCounts([{ orderItemId: 2, target: 0 }], form({ qty_2: raw }));
+		expect(result.allMatch).toBe(false);
+		expect(result.counted).toEqual([{ orderItemId: 2, quantity: 0 }]);
+	});
+
+	it('accepts leading zeros as plain digits', () => {
+		expect(checkCounts([{ orderItemId: 1, target: 2 }], form({ qty_1: '02' })).allMatch).toBe(true);
+	});
+
 	it('ignores ids that are not order lines', () => {
 		expect(checkCounts(targets, form({ qty_1: '2', qty_2: '0', qty_99: '5' })).counted).toHaveLength(2);
 	});

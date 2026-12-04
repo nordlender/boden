@@ -20,14 +20,16 @@ export interface CountedLine {
 
 /**
  * Checks every target line (not just the ids the form happens to include) for
- * a submitted count equal to its target. A missing or non-numeric count is a
- * mismatch and is recorded as 0.
+ * a submitted count equal to its target. A count must be plain digits: a
+ * missing, blank or otherwise non-digit value (' ', '-1', '2.5', '0x2', '2e0')
+ * is a mismatch and is recorded as 0. The form's number input only sends
+ * digits, so this only matters for requests made outside it.
  */
 export function checkCounts(targets: CountTarget[], form: FormData): { allMatch: boolean; counted: CountedLine[] } {
 	let allMatch = true;
 	const counted = targets.map(({ orderItemId, target }) => {
 		const raw = form.get(`qty_${orderItemId}`);
-		const quantity = typeof raw === 'string' && raw !== '' ? Number(raw) : NaN;
+		const quantity = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : NaN;
 		if (quantity !== target) allMatch = false;
 		return { orderItemId, quantity: Number.isFinite(quantity) ? quantity : 0 };
 	});

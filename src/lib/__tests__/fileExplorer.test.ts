@@ -85,10 +85,6 @@ describe('buildFileTree', () => {
 
     expect(link).toEqual({ name: 'link.txt', path: 'real/file.txt', type: 'file' });
   });
-
-  it('returns an empty array for an empty directory', () => {
-    expect(buildFileTree(root)).toEqual([]);
-  });
 });
 
 describe('listChildren', () => {

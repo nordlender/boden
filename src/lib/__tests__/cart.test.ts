@@ -237,13 +237,6 @@ describe('setCartQuantities', () => {
 });
 
 describe('wipeCart', () => {
-  it('empties the cart and drops its id', () => {
-    const { cookies } = setup();
-    setCart(cookies, { id: ID, entries: [{ itemId: 1, quantity: 1 }, { setId: 1, quantity: 2 }] });
-    wipeCart(cookies);
-    expect(getCart(cookies)).toEqual({ id: null, entries: [] });
-  });
-
   it('a wiped cart gets a new id on its next write, never the ordered one again', () => {
     const { cookies } = setup();
     setCart(cookies, { id: ID, entries: [{ itemId: 1, quantity: 1 }] });

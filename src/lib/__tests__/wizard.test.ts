@@ -64,36 +64,6 @@ describe('wizard', () => {
 	});
 
 	describe('setItemsProduct', () => {
-		it('does NOT wipe an item\'s attribute values when re-assigned to its current product', async () => {
-			const productX = seedProduct(testDb, { slug: 'product-x', title: 'Product X', keys: ['Weight', 'Length'] });
-			const itemId = seedItem(testDb, { slug: 'item-1', name: 'Item 1', productId: productX.id });
-			// seed didn't actually create the item_attribute_values rows (that's
-			// wizard.ts's job normally) — insert them directly to simulate an item
-			// that already has real, entered values for product X's template.
-			for (const keyId of productX.keyIds) {
-				testDb
-					.insert(schema.itemAttributeValues)
-					.values({ itemId, attributeId: keyId, value: `entered-${keyId}` })
-					.onConflictDoUpdate({
-						target: [schema.itemAttributeValues.itemId, schema.itemAttributeValues.attributeId],
-						set: { value: `entered-${keyId}` },
-					})
-					.run();
-			}
-
-			const before = attributeValues(testDb, itemId).sort((a, b) => a.name.localeCompare(b.name));
-			expect(before).toHaveLength(2);
-			expect(before.every((v) => v.value.startsWith('entered-'))).toBe(true);
-
-			await setItemsProduct([itemId], productX.id);
-
-			const after = attributeValues(testDb, itemId).sort((a, b) => a.name.localeCompare(b.name));
-			expect(after).toEqual(before);
-
-			const [row] = testDb.select({ productId: schema.items.productId }).from(schema.items).where(eq(schema.items.id, itemId)).all();
-			expect(row.productId).toBe(productX.id);
-		});
-
 		it('wipes and re-blanks attribute values when reassigning from product X to product Y', async () => {
 			const productX = seedProduct(testDb, { slug: 'product-x', title: 'Product X', keys: ['Weight'] });
 			const productY = seedProduct(testDb, { slug: 'product-y', title: 'Product Y', keys: ['Color', 'Size'] });

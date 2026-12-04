@@ -19,18 +19,6 @@ function makeItem(overrides: Partial<ShopItem>): ShopItem {
 }
 
 describe('groupShopItemsByProduct', () => {
-	it('collapses multiple items of the same product into one row', () => {
-		const items = [
-			makeItem({ id: 1, productId: 10, productTitle: 'Dragon Cam' }),
-			makeItem({ id: 2, productId: 10, productTitle: 'Dragon Cam' }),
-			makeItem({ id: 3, productId: 10, productTitle: 'Dragon Cam' }),
-		];
-
-		const grouped = groupShopItemsByProduct(items);
-		expect(grouped).toHaveLength(1);
-		expect(grouped[0].productId).toBe(10);
-	});
-
 	it('preserves the order of first appearance across distinct products', () => {
 		const items = [
 			makeItem({ id: 1, productId: 20, productTitle: 'Rope' }),

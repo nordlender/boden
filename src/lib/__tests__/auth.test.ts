@@ -1,27 +1,17 @@
 import { describe, it, expect } from 'vitest';
-import { hasRole, ROLE_RANK } from '../auth';
+import { hasRole, type Role } from '../auth';
+
+// Every (role, minimum) pair: a role passes exactly when it ranks at or above
+// the minimum in member < moderator < board < admin.
+const ROLES: Role[] = ['member', 'moderator', 'board', 'admin'];
+const PAIRS = ROLES.flatMap((role, roleRank) => ROLES.map((min, minRank) => [role, min, roleRank >= minRank] as const));
 
 describe('hasRole', () => {
-  it('ranks member < moderator < board < admin', () => {
-    expect(ROLE_RANK.member).toBeLessThan(ROLE_RANK.moderator);
-    expect(ROLE_RANK.moderator).toBeLessThan(ROLE_RANK.board);
-    expect(ROLE_RANK.board).toBeLessThan(ROLE_RANK.admin);
+  it.each(PAIRS)('%s meets minimum %s: %s', (role, min, expected) => {
+    expect(hasRole(role, min)).toBe(expected);
   });
 
-  it('accepts roles at or above the minimum', () => {
-    expect(hasRole('moderator', 'moderator')).toBe(true);
-    expect(hasRole('board', 'moderator')).toBe(true);
-    expect(hasRole('admin', 'moderator')).toBe(true);
-    expect(hasRole('admin', 'admin')).toBe(true);
-  });
-
-  it('rejects roles below the minimum', () => {
-    expect(hasRole('member', 'moderator')).toBe(false);
-    expect(hasRole('moderator', 'admin')).toBe(false);
-    expect(hasRole('board', 'admin')).toBe(false);
-  });
-
-  it('rejects a missing role', () => {
+  it('rejects a missing role, even for the lowest minimum', () => {
     expect(hasRole(undefined, 'member')).toBe(false);
     expect(hasRole(null, 'member')).toBe(false);
   });

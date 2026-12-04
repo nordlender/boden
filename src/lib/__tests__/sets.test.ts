@@ -221,16 +221,13 @@ describe('getSetComponentDisplayBulk', () => {
 });
 
 describe('getSetComponentDisplay', () => {
-	it('is the singular convenience wrapper around the bulk version', async () => {
-		expect(await getSetComponentDisplay(3)).toEqual([
-			{
-				kind: 'table',
-				keys: ['Size'],
-				rows: [
-					{ productTitle: 'Widget', quantity: 1, values: ['S'] },
-					{ productTitle: 'Widget', quantity: 2, values: ['M'] },
-				],
-			},
-		]);
+	// Table, line, no-product line and empty set: the wrapper must agree with
+	// the bulk version for each, and give [] for an unknown set.
+	it.each([3, 4, 5, 2])('matches the bulk result for set %i', async (setId) => {
+		expect(await getSetComponentDisplay(setId)).toEqual((await getSetComponentDisplayBulk([setId])).get(setId));
+	});
+
+	it('returns [] for a set id that does not exist', async () => {
+		expect(await getSetComponentDisplay(999)).toEqual([]);
 	});
 });

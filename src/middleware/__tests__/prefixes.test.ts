@@ -16,37 +16,36 @@ describe('matchesPrefix', () => {
 });
 
 describe('requiredRole', () => {
-  it('requires admin for admin routes', () => {
-    expect(requiredRole('/admin')).toBe('admin');
-    expect(requiredRole('/api/wizard/items')).toBe('admin');
-    expect(requiredRole('/api/admin/pickup-days')).toBe('admin');
-    expect(requiredRole('/api/admin/images')).toBe('admin');
-    expect(requiredRole('/api/products/create')).toBe('admin');
-    expect(requiredRole('/api/products/[id]/update')).toBe('admin');
+  // One real route per ROUTE_RULES entry (written out, not derived from the
+  // table, so a rule changed by mistake fails here).
+  it.each([
+    ['/admin', 'admin'],
+    ['/admin/items', 'admin'],
+    ['/api/wizard/items', 'admin'],
+    ['/api/products/create', 'admin'],
+    ['/api/products/[id]/update', 'admin'],
+    ['/api/admin/pickup-days', 'admin'],
+    ['/api/admin/images', 'admin'],
+    // Moderators may add/delete messages (#225); pin/unpin stay admin-only.
+    ['/api/messages/pin', 'admin'],
+    ['/api/messages/unpin', 'admin'],
+    ['/moderator', 'moderator'],
+    ['/moderator/orders/[id]', 'moderator'],
+    ['/api/moderator/retrieve', 'moderator'],
+    ['/api/messages/add', 'moderator'],
+    ['/api/messages/delete', 'moderator'],
+    ['/checkout/confirm', 'member'],
+    ['/orders', 'member'],
+    ['/orders/[code]', 'member'],
+    ['/reservation/confirm', 'member'],
+    ['/api/reservation/availability', 'member'],
+    ['/api/orders', 'member'],
+  ] as const)('%s requires %s', (route, role) => {
+    expect(requiredRole(route)).toBe(role);
   });
 
-  it('requires moderator for moderator routes, incl. messages add/delete (#225)', () => {
-    expect(requiredRole('/moderator/orders/[id]')).toBe('moderator');
-    expect(requiredRole('/api/moderator/retrieve')).toBe('moderator');
-    expect(requiredRole('/api/messages/add')).toBe('moderator');
-    expect(requiredRole('/api/messages/delete')).toBe('moderator');
-  });
-
-  it('keeps messages pin/unpin admin-only', () => {
-    expect(requiredRole('/api/messages/pin')).toBe('admin');
-    expect(requiredRole('/api/messages/unpin')).toBe('admin');
-  });
-
-  it('requires member for signed-in routes', () => {
-    expect(requiredRole('/reservation/confirm')).toBe('member');
-    expect(requiredRole('/checkout/confirm')).toBe('member');
-    expect(requiredRole('/orders/123')).toBe('member');
-    expect(requiredRole('/api/orders')).toBe('member');
-  });
-
-  it('returns null for public routes', () => {
-    expect(requiredRole('/catalogue')).toBeNull();
-    expect(requiredRole('/api/wizardry')).toBeNull();
+  it.each(['/', '/catalogue', '/products/[slug]', '/api/wizardry', '/api/cart/add', '/administrator'])('%s is public', (route) => {
+    expect(requiredRole(route)).toBeNull();
   });
 });
 

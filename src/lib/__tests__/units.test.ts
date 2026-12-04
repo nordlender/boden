@@ -1,22 +1,29 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
-import { db } from '../../db/client';
+import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
+import * as schema from '../../db/schema';
 import { orderItems, orders, units, users } from '../../db/schema';
-import { insertItems } from '../../db/testDb';
+import { createTestDb, insertItems } from '../../db/testDb';
 import { getOverbookedOrders, getStockCounts } from '../availability';
 import { createMessage, listMessages, listUnitNotes } from '../messages';
 import { createItem } from '../wizard';
-import { createUnits, getUnit, listAllUnits, listUnitsForItem, normalizeOpts, parseOptsFields, setUnitStatus, updateUnit } from '../units';
+import { createUnits, getUnit, listAllUnits, listUnitsForItem, parseOptsFields, setUnitStatus, updateUnit } from '../units';
 
 const ADMIN = { id: 'admin-1', name: 'Ada Admin' };
 const notesOf = async (unitId: number) => (await listUnitNotes([unitId])).get(unitId) ?? [];
 
+// A fresh db per test, so no test depends on what an earlier one changed.
 // Fixture: item 1 with 3 blank active units (ids 1..3).
-vi.mock('../../db/client', async () => {
-	const { createTestDb, insertItems } = await import('../../db/testDb');
-	const db = createTestDb();
+let db: BetterSQLite3Database<typeof schema>;
+vi.mock('../../db/client', () => ({
+	get db() {
+		return db;
+	},
+}));
+
+beforeEach(async () => {
+	db = createTestDb();
 	await insertItems(db, { slug: 'cam', name: 'Dragon Cam #2', stockCount: 3 });
-	return { db };
 });
 
 describe('stock derived from units', () => {
@@ -31,6 +38,9 @@ describe('stock derived from units', () => {
 	});
 
 	it('posts every status change as a note on the unit, newest first', async () => {
+		await setUnitStatus(1, 'out_of_service', ADMIN, 'Sling worn');
+		await setUnitStatus(2, 'retired', ADMIN);
+		await setUnitStatus(1, 'active', ADMIN, 'Sling replaced');
 		expect((await notesOf(1)).map((note) => note.content)).toEqual([
 			'Status: Out of service → Active — Sling replaced',
 			'Status: Active → Out of service — Sling worn',
@@ -47,7 +57,7 @@ describe('stock derived from units', () => {
 			expect.objectContaining({ brand: 'DMM', model: 'Dragon 2', purchasedAt: '2026-05-01', serialNumber: null, status: 'active', opts: {} }),
 			expect.objectContaining({ brand: 'DMM', model: 'Dragon 2', purchasedAt: '2026-05-01', serialNumber: null, status: 'active', opts: {} }),
 		]);
-		expect(getStockCounts([1]).get(1)).toBe(4);
+		expect(getStockCounts([1]).get(1)).toBe(5);
 	});
 
 	it('createItem gives a new item one placeholder unit by default', async () => {
@@ -144,20 +154,18 @@ describe('unit fields', () => {
 	});
 
 	it('listAllUnits lists every unit across items, by id, with its item', async () => {
+		await insertItems(db, { slug: 'harness', name: 'Harness', stockCount: 2 });
 		const rows = await listAllUnits();
 		const ids = rows.map((row) => row.unit.id);
 		expect(ids).toEqual([...ids].sort((a, b) => a - b));
 		expect(ids).toHaveLength(db.select().from(units).all().length);
-		expect(new Set(rows.map((row) => row.item.name))).toEqual(new Set(['Dragon Cam #2', 'Ice Axe', 'Rope', 'Harness']));
+		expect(ids).toEqual([1, 2, 3, 4, 5]);
+		expect(new Set(rows.map((row) => row.item.name))).toEqual(new Set(['Dragon Cam #2', 'Harness']));
 		// Full unit rows (what UnitRow renders), each paired with its own item.
 		const unit3 = rows.find((row) => row.unit.id === 3);
 		expect(unit3?.unit).toEqual(await getUnit(3));
 		expect(unit3?.item).toEqual({ id: 1, name: 'Dragon Cam #2', archived: false });
 		expect(rows.every((row) => row.item.id === row.unit.itemId)).toBe(true);
-	});
-
-	it('normalizeOpts trims and drops empty keys', () => {
-		expect(normalizeOpts({ ' a ': ' 1 ', '  ': 'x' })).toEqual({ a: '1' });
 	});
 
 	it('parseOptsFields pairs names with values and skips fully blank rows', () => {

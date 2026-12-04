@@ -41,10 +41,14 @@ const cell = 'px-3 py-1 group-data-[rows=detailed]/catalogue:py-2';
 const nameBlock = 'flex min-w-0 items-baseline gap-x-2 group-data-[rows=detailed]/catalogue:flex-col group-data-[rows=detailed]/catalogue:items-start';
 const meta = 'shrink-0 text-xs whitespace-nowrap tabular-nums text-text-muted';
 const showLabel = kits.some((kit) => kit.label) || (!mixed && kits.length > 1);
+// The grid's fixed columns in rem (w-12, w-80, w-36 each, w-28): the table's
+// minimum width. (min-w-max would also count the full width of truncated
+// names and values, so every table overflowed and showed a scrollbar.)
+const minWidth = 3 + 20 + keys.length * 9 + (kits.length > 0 && showLabel ? 9 : 0) + (kits.length > 0 ? 20 : 0) + 7;
 const contentsOf = (kit: WizardKit) => (kit.components.length === 0 ? 'Nothing in it yet' : kit.components.map((c) => `${c.quantity}× ${c.name}`).join(', '));
 ---
 <div class="overflow-x-auto">
-	<table class="w-full min-w-max table-fixed border-collapse text-sm">
+	<table class="w-full table-fixed border-collapse text-sm" style={`min-width: ${minWidth}rem`}>
 		<colgroup>
 			<col class="w-12" />
 			<col class="w-80" />

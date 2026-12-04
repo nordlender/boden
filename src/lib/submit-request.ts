@@ -55,17 +55,24 @@ export async function submitRequest(options: SubmitRequestOptions): Promise<bool
 		init.headers = { 'Content-Type': 'application/json', ...options.headers };
 	}
 
+	let res: Response;
 	try {
-		const res = await fetch(url, init);
-		if (res.ok) {
-			onSuccess(res);
-			return true;
-		}
-		const parsed = ((await res.json().catch(() => null)) ?? {}) as Record<string, unknown>;
-		showError(typeof errorMessage === 'string' ? errorMessage : errorMessage(parsed, res));
+		res = await fetch(url, init);
 	} catch {
 		showError(networkError);
+		if (button) button.disabled = false;
+		return false;
 	}
+
+	if (res.ok) {
+		// Outside the try: the server has already accepted the request, so if
+		// onSuccess throws, the button must stay disabled rather than invite a
+		// duplicate send under a misleading network error.
+		onSuccess(res);
+		return true;
+	}
+	const parsed = ((await res.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+	showError(typeof errorMessage === 'string' ? errorMessage : errorMessage(parsed, res));
 	if (button) button.disabled = false;
 	return false;
 }

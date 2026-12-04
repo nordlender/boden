@@ -1,0 +1,150 @@
+---
+// A product's contents as a table, read-only: its items with one column
+// per attribute key (the variant marked with its icon in the head), or its
+// sets with their label and contents. Also the "Needs a product" card's
+// table, with no attribute columns (`keys` empty) and items and sets mixed.
+//
+// Every table on the page shares one fixed column grid (table-fixed +
+// colgroup), so columns line up from product to product instead of each
+// table sizing itself to its own values: select, item, then one equal slot
+// per attribute (values truncate, full value on hover), a spacer that takes
+// the slack, and On shelf pinned right.
+//
+// Row size follows the page root's data-rows on `group/catalogue`: Compact
+// is one line (name, #id and units side by side, small photo); Detailed puts
+// #id · units under the name with a larger photo.
+//
+// The checkbox belongs to the page's one selection form; its cell says the
+// row's kind and product, so the SelectionBar keeps a selection to one kind
+// and knows whether it shares a product.
+import SelectIcon from '../wizard/SelectIcon.astro';
+import StockIndicator from '../wizard/StockIndicator.astro';
+import AppIcon from '../icons/AppIcon.astro';
+import VariantThumb from './VariantThumb.astro';
+import { attributeValue, type ReadinessKey } from '../../lib/productReadiness';
+import type { WizardItem } from '../../lib/wizard';
+import type { WizardSet } from '../../lib/setWizard';
+
+interface Props {
+	formId: string;
+	keys?: ReadinessKey[];
+	items?: WizardItem[];
+	sets?: WizardSet[];
+	// The Needs a product card: rows say whether they're an item or a set.
+	mixed?: boolean;
+}
+
+const { formId, keys = [], items = [], sets = [], mixed = false } = Astro.props;
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const cell = 'px-3 py-1 group-data-[rows=detailed]/catalogue:py-2';
+// Name and its #id · units: one line in Compact, stacked in Detailed.
+const nameBlock = 'flex min-w-0 items-baseline gap-x-2 group-data-[rows=detailed]/catalogue:flex-col group-data-[rows=detailed]/catalogue:items-start';
+const meta = 'shrink-0 text-xs whitespace-nowrap tabular-nums text-text-muted';
+const showLabel = sets.some((set) => set.label) || (!mixed && sets.length > 1);
+const contentsOf = (set: WizardSet) => (set.components.length === 0 ? 'Nothing in it yet' : set.components.map((c) => `${c.quantity}× ${c.name}`).join(', '));
+---
+<div class="overflow-x-auto">
+	<table class="w-full min-w-max table-fixed border-collapse text-sm">
+		<colgroup>
+			<col class="w-12" />
+			<col class="w-80" />
+			{keys.map(() => <col class="w-36" />)}
+			{sets.length > 0 && showLabel && <col class="w-36" />}
+			{sets.length > 0 && <col class="w-80" />}
+			<col />
+			<col class="w-28" />
+		</colgroup>
+		<thead>
+			<tr class="border-b border-border text-left text-xs text-text-muted">
+				<th scope="col" class="py-2 pl-card"><span class="sr-only">Select</span></th>
+				<th scope="col" class="px-3 py-2 font-medium">{mixed ? 'Item or set' : sets.length > 0 ? 'Set' : 'Item'}</th>
+				{keys.map((key) => (
+					<th scope="col" class="truncate px-3 py-2 font-medium" title={key.isVariant ? `${key.name}: members choose by this` : key.name}>
+						<span class:list={['inline-flex max-w-full items-center gap-1', key.isVariant && 'font-semibold text-text']}>
+							{key.isVariant && <AppIcon name="variantOn" size={14} class="shrink-0 text-selected-text" />}
+							<span class="truncate">{key.name}</span>
+						</span>
+					</th>
+				))}
+				{sets.length > 0 && showLabel && (
+					<th scope="col" class="px-3 py-2 font-semibold text-text" title="Members choose a set by its label">
+						<span class="inline-flex items-center gap-1"><AppIcon name="variantOn" size={14} class="shrink-0 text-selected-text" />Label</span>
+					</th>
+				)}
+				{sets.length > 0 && <th scope="col" class="px-3 py-2 font-medium">Contents</th>}
+				<td aria-hidden="true"></td>
+				<th scope="col" class="py-2 pr-card pl-3 text-right font-medium" title="On the shelf now / units owned">On shelf</th>
+			</tr>
+		</thead>
+		<tbody>
+			{items.map((item) => (
+				<tr class="border-b border-border last:border-0 hover:bg-bg-subtle has-[:checked]:bg-selected-subtle/60">
+					<td class="py-0.5 pl-card" data-select-kind="items" data-product-id={item.productId ?? ''}>
+						<SelectIcon itemId={item.id} formId={formId} label={`Select ${item.name}`} />
+					</td>
+					<td class={cell}>
+						<div class="flex items-center gap-2.5">
+							<VariantThumb src={item.imageUrl} name={item.name} />
+							<div class={nameBlock}>
+								<span class="min-w-0 max-w-full truncate font-medium text-text" title={item.name}>{item.name}</span>
+								<span class={meta}>
+									#{item.id}
+									{mixed && <> · Item</>}
+									<span aria-hidden="true"> · </span>
+									<a href={`/admin/items/${item.id}/units`} class="text-accent-text underline-offset-4 hover:underline">{plural(item.totalStock, 'unit', 'units')}</a>
+								</span>
+							</div>
+						</div>
+					</td>
+					{keys.map((key) => {
+						const value = attributeValue(item, key.name);
+						return (
+							<td class:list={[cell, 'truncate']} title={value || 'Blank'}>
+								{value ? (
+									<span class:list={['text-text', key.isVariant && 'font-semibold']}>{value}</span>
+								) : (
+									<span class="text-warning-text">—<span class="sr-only">Blank</span></span>
+								)}
+							</td>
+						);
+					})}
+					{sets.length > 0 && showLabel && <td class={cell}></td>}
+					{sets.length > 0 && <td class={cell}></td>}
+					<td aria-hidden="true"></td>
+					<td class:list={[cell, 'pr-card text-right']}>
+						<a href={`/admin/items/${item.id}/units`} class="rounded-md px-1.5 py-1 hover:bg-bg-subtle" aria-label={`${item.inStock} of ${item.totalStock} on the shelf. Manage units`}>
+							<StockIndicator inStock={item.inStock} total={item.totalStock} />
+						</a>
+					</td>
+				</tr>
+			))}
+			{sets.map((set) => (
+				<tr class="border-b border-border last:border-0 hover:bg-bg-subtle has-[:checked]:bg-selected-subtle/60">
+					<td class="py-0.5 pl-card" data-select-kind="sets" data-product-id={set.productId ?? ''}>
+						<SelectIcon itemId={set.id} formId={formId} name="setIds" label={`Select ${set.name}`} />
+					</td>
+					<td class={cell}>
+						<div class="flex items-center gap-2.5">
+							<VariantThumb src={set.imageUrl} name={set.name} />
+							<div class={nameBlock}>
+								<span class="min-w-0 max-w-full truncate font-medium text-text" title={set.name}>{set.name}</span>
+								<span class={meta}>#{set.id} · Set</span>
+							</div>
+						</div>
+					</td>
+					{keys.map(() => <td class={cell}></td>)}
+					{showLabel && (
+						<td class:list={[cell, 'truncate']} title={set.label ?? 'No label'}>
+							{set.label ? <span class="font-semibold text-text">{set.label}</span> : <span class="text-warning-text">—<span class="sr-only">No label</span></span>}
+						</td>
+					)}
+					<td class:list={[cell, 'truncate', set.components.length === 0 ? 'text-warning-text' : 'text-text-muted']} title={contentsOf(set)}>{contentsOf(set)}</td>
+					<td aria-hidden="true"></td>
+					<td class:list={[cell, 'pr-card text-right']}>
+						<span class="px-1.5"><StockIndicator inStock={set.inStock} total={set.totalStock} /></span>
+					</td>
+				</tr>
+			))}
+		</tbody>
+	</table>
+</div>

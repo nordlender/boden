@@ -44,7 +44,7 @@ function slugify(input: string): string {
 // Same collision-avoidance shape as wizard.ts's uniqueItemSlug/setWizard.ts's
 // equivalent. Runs on the caller's transaction so the check and the write
 // that follows can't interleave with another save.
-function uniqueProductSlug(tx: Tx, title: string, excludeId?: number): string {
+export function uniqueProductSlug(tx: Tx, title: string, excludeId?: number): string {
 	const base = slugify(title);
 	let candidate = base;
 	let suffix = 2;
@@ -60,7 +60,7 @@ export class ProductInputError extends Error {}
 
 // A subcategory only makes sense under its own category, and both ids must
 // exist — the form's client-side filter is just a convenience.
-function assertValidClassification(tx: Tx, categoryId: number | null | undefined, subcategoryId: number | null | undefined): void {
+export function assertValidClassification(tx: Tx, categoryId: number | null | undefined, subcategoryId: number | null | undefined): void {
 	if (categoryId != null && !tx.select({ id: categories.id }).from(categories).where(eq(categories.id, categoryId)).get()) {
 		throw new ProductInputError('Unknown category');
 	}
@@ -121,69 +121,9 @@ export async function createProduct(input: ProductInput): Promise<number> {
 	});
 }
 
-// Attribute keys are additive-only here, same convention wizard.ts's
-// getOrCreateAttributeKey already established for the item-attribute
-// editors: renaming/removing an existing key would either orphan or
-// cascade-delete real item data, so that stays out of scope for this form
-// (see PR description). New names fan a blank value out to every existing
-// item already on this product, same as getOrCreateAttributeKey.
-export async function updateProduct(id: number, input: ProductInput): Promise<void> {
-	const attributeKeyNames = dedupeKeyNames(input.attributeKeys);
-
-	db.transaction((tx) => {
-		assertValidClassification(tx, input.categoryId, input.subcategoryId);
-		const slug = uniqueProductSlug(tx, input.title, id);
-		tx.update(products)
-			.set({
-				slug,
-				title: input.title,
-				description: input.description?.trim() || null,
-				categoryId: input.categoryId ?? null,
-				subcategoryId: input.subcategoryId ?? null,
-				status: input.status ?? 'hidden',
-				thumbnailImageUrl: input.thumbnailImageUrl?.trim() || null,
-				updatedAt: new Date(),
-			})
-			.where(eq(products.id, id))
-			.run();
-
-		tx.delete(productLinks).where(eq(productLinks.productId, id)).run();
-		insertLinks(tx, id, input.links);
-
-		const existingKeys = tx
-			.select({ name: productAttributeKeys.name })
-			.from(productAttributeKeys)
-			.where(eq(productAttributeKeys.productId, id))
-			.all();
-		const existingNames = new Set(existingKeys.map((k) => k.name));
-		const newNames = attributeKeyNames.filter((name) => !existingNames.has(name));
-		insertAttributeKeys(tx, id, newNames);
-		applyVariantKeys(tx, id, input.variantAttributeKeys);
-	});
-}
-
-// The product page's attributes matrix: make one key the variant (or none,
-// with null), without resubmitting the rest of the product.
-export async function setProductVariantKey(productId: number, name: string | null): Promise<void> {
-	db.transaction((tx) => applyVariantKeys(tx, productId, name ? [name] : []));
-}
-
-// The product page's attributes matrix: add keys to the template (same
-// additive-only, blank-value fan-out rules as updateProduct). Names already
-// on the product are skipped.
-export async function addProductAttributeKeys(productId: number, names: string[]): Promise<void> {
-	const wanted = dedupeKeyNames(names);
-	db.transaction((tx) => {
-		const existing = new Set(
-			tx.select({ name: productAttributeKeys.name }).from(productAttributeKeys).where(eq(productAttributeKeys.productId, productId)).all().map((k) => k.name),
-		);
-		insertAttributeKeys(tx, productId, wanted.filter((name) => !existing.has(name)));
-	});
-}
-
 // Unlike adding keys, flagging is freely reversible (no item data is
 // touched), so this runs on edit too: exactly the named keys end up flagged.
-function applyVariantKeys(tx: Tx, productId: number, names: string[] | undefined): void {
+export function applyVariantKeys(tx: Tx, productId: number, names: string[] | undefined): void {
 	if (!names) return;
 	const wanted = new Set(names.map((name) => name.trim()).filter(Boolean));
 	const keys = tx.select({ id: productAttributeKeys.id, name: productAttributeKeys.name }).from(productAttributeKeys).where(eq(productAttributeKeys.productId, productId)).all();
@@ -192,7 +132,7 @@ function applyVariantKeys(tx: Tx, productId: number, names: string[] | undefined
 	}
 }
 
-function dedupeKeyNames(names: string[]): string[] {
+export function dedupeKeyNames(names: string[]): string[] {
 	const seen = new Set<string>();
 	const result: string[] = [];
 	for (const raw of names) {
@@ -204,7 +144,7 @@ function dedupeKeyNames(names: string[]): string[] {
 	return result;
 }
 
-function insertLinks(tx: Tx, productId: number, links: ProductLinkInput[]): void {
+export function insertLinks(tx: Tx, productId: number, links: ProductLinkInput[]): void {
 	const rows = links
 		.map((link) => ({ label: link.label.trim(), url: link.url.trim() }))
 		.filter((link) => link.label && link.url);
@@ -219,7 +159,7 @@ function insertLinks(tx: Tx, productId: number, links: ProductLinkInput[]): void
 // the product a blank value for each — otherwise they'd silently be missing a
 // field the template now defines. On create there are no items yet, so the
 // fan-out is a no-op.
-function insertAttributeKeys(tx: Tx, productId: number, names: string[]): void {
+export function insertAttributeKeys(tx: Tx, productId: number, names: string[]): void {
 	if (names.length === 0) return;
 
 	const last = tx
@@ -243,39 +183,3 @@ function insertAttributeKeys(tx: Tx, productId: number, names: string[]): void {
 		.run();
 }
 
-export interface ProductForEdit {
-	id: number;
-	title: string;
-	slug: string;
-	description: string | null;
-	categoryId: number | null;
-	subcategoryId: number | null;
-	status: 'hidden' | 'published';
-	thumbnailImageUrl: string | null;
-	links: { id: number; label: string; url: string }[];
-	attributeKeys: { id: number; name: string; isVariant: boolean }[];
-}
-
-export async function getProductForEdit(id: number): Promise<ProductForEdit | null> {
-	const product = await db.query.products.findFirst({
-		where: (t, { eq }) => eq(t.id, id),
-		with: {
-			links: true,
-			attributeKeys: { orderBy: (t, { asc }) => asc(t.sortOrder) },
-		},
-	});
-	if (!product) return null;
-
-	return {
-		id: product.id,
-		title: product.title,
-		slug: product.slug,
-		description: product.description,
-		categoryId: product.categoryId,
-		subcategoryId: product.subcategoryId,
-		status: product.status,
-		thumbnailImageUrl: product.thumbnailImageUrl,
-		links: product.links.map((link) => ({ id: link.id, label: link.label, url: link.url })),
-		attributeKeys: product.attributeKeys.map((key) => ({ id: key.id, name: key.name, isVariant: key.isVariant })),
-	};
-}

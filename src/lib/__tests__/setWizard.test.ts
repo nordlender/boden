@@ -15,7 +15,7 @@ vi.mock('../../db/client', () => ({
 	},
 }));
 
-const { setSetsProduct, addSetComponent } = await import('../setWizard');
+const { setSetsProduct, createSet } = await import('../setWizard');
 const { ProductKindConflictError } = await import('../wizardVariants');
 
 function seedProduct(database: BetterSQLite3Database<typeof schema>, slug: string) {
@@ -73,33 +73,35 @@ describe('setWizard', () => {
 		});
 	});
 
-	describe('addSetComponent', () => {
-		it('adds an item, then bumps its quantity when added again', async () => {
+	describe('createSet', () => {
+		const setRow = (id: number) => testDb.select().from(schema.sets).where(eq(schema.sets.id, id)).get()!;
+		const contents = (id: number) =>
+			testDb.select({ itemId: schema.setItems.itemId, quantity: schema.setItems.quantity }).from(schema.setItems).where(eq(schema.setItems.setId, id)).all();
+
+		it('goes straight under its product, named from product and label, with its contents', async () => {
+			const [product] = testDb.insert(schema.products).values({ slug: 'kit', title: 'Indoor Rope Kit' }).returning({ id: schema.products.id }).all();
 			const [item] = testDb.insert(schema.items).values({ slug: 'item-1', name: 'Item 1' }).returning({ id: schema.items.id }).all();
-			const setId = seedSet(testDb, { slug: 'set-1' });
 
-			await addSetComponent(setId, item.id, 1);
-			await addSetComponent(setId, item.id, 2);
+			const id = await createSet({ productId: product.id, label: 'M', components: [{ itemId: item.id, quantity: 1 }, { itemId: item.id, quantity: 2 }] });
 
-			const rows = testDb.select({ quantity: schema.setItems.quantity }).from(schema.setItems).where(eq(schema.setItems.setId, setId)).all();
-			expect(rows).toEqual([{ quantity: 3 }]);
+			expect(setRow(id)).toMatchObject({ name: 'indoor-rope-kit-m', label: 'M', productId: product.id });
+			expect(contents(id)).toEqual([{ itemId: item.id, quantity: 3 }]);
 		});
 
-		it('rejects an archived item', async () => {
-			const [item] = testDb
-				.insert(schema.items)
-				.values({ slug: 'item-1', name: 'Item 1', archived: true })
-				.returning({ id: schema.items.id })
-				.all();
-			const setId = seedSet(testDb, { slug: 'set-1' });
-
-			await expect(addSetComponent(setId, item.id, 1)).rejects.toThrow();
-			expect(testDb.select().from(schema.setItems).all()).toEqual([]);
+		it('needs a name without a product, and refuses archived or missing items', async () => {
+			await expect(createSet({ name: ' ' })).rejects.toThrow();
+			const [archived] = testDb.insert(schema.items).values({ slug: 'old', name: 'old', archived: true }).returning({ id: schema.items.id }).all();
+			await expect(createSet({ name: 'kit', components: [{ itemId: archived.id, quantity: 1 }] })).rejects.toThrow();
+			await expect(createSet({ name: 'kit', components: [{ itemId: 999, quantity: 1 }] })).rejects.toThrow();
+			expect(testDb.select().from(schema.sets).all()).toEqual([]);
 		});
 
-		it('rejects an item that does not exist', async () => {
-			const setId = seedSet(testDb, { slug: 'set-1' });
-			await expect(addSetComponent(setId, 999, 1)).rejects.toThrow();
+		it('takes the new product name when an auto-named set moves', async () => {
+			const [from] = testDb.insert(schema.products).values({ slug: 'a', title: 'Rope Kit' }).returning({ id: schema.products.id }).all();
+			const [to] = testDb.insert(schema.products).values({ slug: 'b', title: 'Trad Rack' }).returning({ id: schema.products.id }).all();
+			const id = await createSet({ productId: from.id, label: 'S' });
+			await setSetsProduct([id], to.id);
+			expect(setRow(id).name).toBe('trad-rack-s');
 		});
 	});
 });

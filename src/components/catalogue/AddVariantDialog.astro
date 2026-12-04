@@ -1,0 +1,142 @@
+---
+// Add → Item and Add → Set: one dialog, two kinds (POST /api/wizard/items
+// or /api/wizard/sets). Both ask the same things in the same order:
+//
+//   Assign to product   only products that can take this kind (a product
+//                       holds items or sets, never both), "New product…"
+//                       to make one on the spot (Unpublished), or none.
+//   variant value       the product's variant column for an item (e.g. Size),
+//                       the label for a set: what members pick it by.
+//   Name                optional once there's a product: blank is product +
+//                       value, lowercase (lib/variantNames.ts), shown live.
+//   Image               ImageMenu without its own Apply.
+//   Contents            sets only, optional (SetContentsField).
+import Modal from '../ui/Modal.astro';
+import TextMorphButton from '../ui/TextMorphButton.astro';
+import ImageMenu from '../wizard/ImageMenu.astro';
+import SetContentsField, { type ContentsOption } from './SetContentsField.astro';
+import { compactLabelClasses, formClasses, hintClasses, inputClasses } from '../../lib/form-styles';
+import { actionRowClasses, sectionTitleClasses } from '../../lib/layout-styles';
+import type { ProductOption } from '../../lib/wizard';
+
+interface Props {
+	kind: 'item' | 'set';
+	products: ProductOption[];
+	contentsOptions: ContentsOption[];
+}
+
+const { kind, products, contentsOptions } = Astro.props;
+const id = `add-${kind}-panel`;
+const formId = `add-${kind}-form`;
+const noun = kind === 'item' ? 'item' : 'set';
+const fits = products.filter((product) => product.kind === 'empty' || product.kind === `${kind}s`);
+---
+<Modal id={id} labelledBy={`${id}-title`}>
+	<h2 id={`${id}-title`} class={sectionTitleClasses}>Add {noun}</h2>
+	<form id={formId} method="post" action={`/api/wizard/${kind}s`} class={formClasses} data-add-variant={kind} data-reset-on-close>
+		<div>
+			<label class={compactLabelClasses} for={`${id}-product`}>Assign to product</label>
+			<select id={`${id}-product`} name="productId" class:list={['w-full', inputClasses]} data-product-choice>
+				<option value="">No product yet</option>
+				{fits.map((product) => (
+					<option value={product.id} data-title={product.title} data-variant={product.variantKey ?? ''}>
+						{product.title}{product.status === 'hidden' ? ' (unpublished)' : ''}
+					</option>
+				))}
+				<option value="new">New product…</option>
+			</select>
+			<p class:list={[hintClasses, 'mt-snug']}>Products that hold {kind === 'item' ? 'sets' : 'items'} aren't offered: a product holds one or the other.</p>
+		</div>
+
+		<div hidden data-new-product>
+			<label class={compactLabelClasses} for={`${id}-new-product`}>New product's name</label>
+			<input id={`${id}-new-product`} name="newProductTitle" type="text" placeholder="e.g. Edelrid Harness" class:list={['w-full', inputClasses]} disabled data-new-product-input />
+		</div>
+
+		<div hidden data-variant-field>
+			<label class={compactLabelClasses} for={`${id}-variant`} data-variant-label>{kind === 'item' ? 'Variant' : 'Label'}</label>
+			<input id={`${id}-variant`} name={kind === 'item' ? 'variantValue' : 'label'} type="text" placeholder="e.g. M" class:list={['w-full', inputClasses]} disabled data-variant-input />
+			<p class:list={[hintClasses, 'mt-snug']}>What members pick this {noun} by.</p>
+		</div>
+
+		<div>
+			<label class={compactLabelClasses} for={`add-${kind}-name`}>Name</label>
+			<input id={`add-${kind}-name`} name="name" type="text" required class:list={['w-full', inputClasses]} data-name-input />
+			<p class:list={[hintClasses, 'mt-snug']} data-name-hint>Lowercase, words joined by hyphens. With a product, leave it blank to name it after the product.</p>
+		</div>
+
+		<div>
+			<span class={compactLabelClasses}>Image (optional)</span>
+			<ImageMenu formId={formId} apply={false} />
+		</div>
+
+		{kind === 'set' && (
+			<div>
+				<span class={compactLabelClasses}>Contents (optional)</span>
+				<SetContentsField options={contentsOptions} label="Contents" />
+			</div>
+		)}
+
+		<div class={actionRowClasses}>
+			<TextMorphButton type="button" action="cancel" data-modal-close />
+			<TextMorphButton type="submit" action="save" variant="primary">Add {noun}</TextMorphButton>
+		</div>
+	</form>
+</Modal>
+
+<script>
+	import { autoVariantName, normalizeName } from '../../lib/variantNames';
+
+	document.querySelectorAll<HTMLFormElement>('[data-add-variant]').forEach((form) => {
+		const kind = form.dataset.addVariant;
+		const choice = form.querySelector<HTMLSelectElement>('[data-product-choice]')!;
+		const newProduct = form.querySelector<HTMLElement>('[data-new-product]')!;
+		const newProductInput = form.querySelector<HTMLInputElement>('[data-new-product-input]')!;
+		const variantField = form.querySelector<HTMLElement>('[data-variant-field]')!;
+		const variantInput = form.querySelector<HTMLInputElement>('[data-variant-input]')!;
+		const variantLabel = form.querySelector<HTMLElement>('[data-variant-label]')!;
+		const name = form.querySelector<HTMLInputElement>('[data-name-input]')!;
+
+		function sync() {
+			const option = choice.selectedOptions[0];
+			const isNew = choice.value === 'new';
+			const title = isNew ? newProductInput.value.trim() : (option?.dataset.title ?? '');
+			const variant = option?.dataset.variant ?? '';
+			const hasProduct = choice.value !== '';
+
+			newProduct.hidden = !isNew;
+			newProductInput.disabled = !isNew;
+			newProductInput.required = isNew;
+
+			// Items ask for the value only when the product has a variant
+			// column; sets always have a label once they're under a product.
+			const showVariant = hasProduct && (kind === 'set' || (!isNew && variant !== ''));
+			variantField.hidden = !showVariant;
+			variantInput.disabled = !showVariant;
+			if (kind === 'item' && variant) variantLabel.textContent = variant;
+
+			name.required = !hasProduct;
+			const auto = hasProduct ? autoVariantName(title, showVariant ? variantInput.value : '') : '';
+			name.placeholder = auto ? `${auto} (automatic)` : hasProduct ? 'Automatic' : '';
+		}
+
+		choice.addEventListener('change', sync);
+		form.addEventListener('input', sync);
+		// Show what a typed name will be saved as.
+		name.addEventListener('blur', () => {
+			if (name.value.trim()) name.value = normalizeName(name.value);
+		});
+
+		// Closing starts the next open blank, and drops the hash so a reload
+		// doesn't reopen it.
+		const dialog = form.closest('dialog');
+		dialog?.addEventListener('close', () => {
+			form.reset();
+			form.querySelectorAll('[data-contents-list]').forEach((list) => list.replaceChildren());
+			form.querySelector('[data-image-url-input]')?.dispatchEvent(new Event('input'));
+			if (location.hash === `#${dialog.id}`) history.replaceState(history.state, '', location.pathname + location.search);
+			requestAnimationFrame(sync);
+		});
+		sync();
+	});
+</script>

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { listingIssues, type ReadinessInput } from '../productReadiness';
+import { blockingIssues, listingIssues, workIssues, type ReadinessInput } from '../productReadiness';
 
 const complete: ReadinessInput = {
 	thumbnailImageUrl: '/uploads/harness.webp',
@@ -13,7 +13,7 @@ const complete: ReadinessInput = {
 		{ attributes: [{ key: 'Size', value: 'S' }, { key: 'Color', value: 'Red' }] },
 		{ attributes: [{ key: 'Size', value: 'L' }, { key: 'Color', value: 'Red' }] },
 	],
-	setCount: 0,
+	sets: [],
 };
 
 const kinds = (input: ReadinessInput) => listingIssues(input).map((issue) => issue.kind);
@@ -29,7 +29,7 @@ describe('listingIssues', () => {
 
 	it('flags a product with nothing under it, but not one that only holds sets', () => {
 		expect(kinds({ ...complete, keys: [], items: [] })).toEqual(['empty']);
-		expect(kinds({ ...complete, keys: [], items: [], setCount: 2 })).toEqual([]);
+		expect(kinds({ ...complete, keys: [], items: [], sets: [{ label: 'S', componentCount: 2 }, { label: 'M', componentCount: 2 }] })).toEqual([]);
 	});
 
 	it('asks for a template when items have no keys, and a variant when several items share one', () => {
@@ -50,5 +50,37 @@ describe('listingIssues', () => {
 	it('flags variant values that repeat', () => {
 		const repeated = { ...complete, items: [complete.items[0], complete.items[0]] };
 		expect(kinds(repeated)).toEqual(['variant_repeats']);
+	});
+
+	it('flags empty sets and sets members cannot tell apart', () => {
+		const base = { ...complete, keys: [], items: [] };
+		expect(kinds({ ...base, sets: [{ label: 'S', componentCount: 0 }] })).toEqual(['set_empty']);
+		expect(kinds({ ...base, sets: [{ label: 'S', componentCount: 1 }, { label: null, componentCount: 1 }] })).toEqual(['set_label_missing']);
+		expect(kinds({ ...base, sets: [{ label: 'S', componentCount: 1 }, { label: 'S', componentCount: 1 }] })).toEqual(['set_label_repeats']);
+		// One set needs no label: there's nothing to pick between.
+		expect(kinds({ ...base, sets: [{ label: null, componentCount: 1 }] })).toEqual([]);
+	});
+
+	it('marks structural problems as blocking and unfinished details as not', () => {
+		const issues = listingIssues({ ...complete, description: null, items: [complete.items[0], complete.items[0]] });
+		expect(blockingIssues(issues).map((issue) => issue.kind)).toEqual(['variant_repeats']);
+		expect(issues.find((issue) => issue.kind === 'no_description')?.blocking).toBe(false);
+	});
+
+	it('only blocks a missing template when there are several items to tell apart', () => {
+		expect(listingIssues({ ...complete, keys: [] })[0]).toMatchObject({ kind: 'no_template', blocking: true });
+		expect(listingIssues({ ...complete, keys: [], items: [{ attributes: [] }] })[0]).toMatchObject({ kind: 'no_template', blocking: false });
+	});
+});
+
+describe('workIssues', () => {
+	const issues = listingIssues({ ...complete, description: null, items: [complete.items[0], complete.items[0]] });
+
+	it('counts only blocking issues while a product is unpublished', () => {
+		expect(workIssues(issues, 'hidden').map((issue) => issue.kind)).toEqual(['variant_repeats']);
+	});
+
+	it('counts everything once members can see it', () => {
+		expect(workIssues(issues, 'published').map((issue) => issue.kind)).toEqual(['variant_repeats', 'no_description']);
 	});
 });

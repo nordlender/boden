@@ -1,15 +1,10 @@
 ---
 // The Catalogue's single "Add" entry point (CatalogueShell's header
-// action), on every tab, so adding anything starts in the same place
-// whichever list you're looking at. Ordered the way gear usually arrives:
-// a new item, its units, then (optionally) bundling it into a set and
-// listing it under a product.
-//
-// Item and Set jump to their tab and open its add panel — the Add item
-// dialog, or the Add set AddPanel (the `#add-…-panel` hash is picked up by
-// lib/open-from-hash.ts). Units always belong to one
-// item, so that row is a picker that goes straight to the chosen item's
-// units page with its "Add units" panel open.
+// action), on both tabs. Product, Item and Set open their dialog
+// (AddProductDialog, AddVariantDialog), which the shell renders on every
+// tab, so adding never leaves the page you're on. Units always belong to
+// one item, so that row is a picker that goes straight to the chosen
+// item's units page with its "Add units" panel open.
 import Dropdown from '../ui/Dropdown.astro';
 import AppIcon from '../icons/AppIcon.astro';
 import { baseClasses, sizeClasses, variantClasses } from '../../lib/button-styles';
@@ -22,10 +17,10 @@ interface Props {
 
 const { itemOptions } = Astro.props;
 
-const links = [
-	{ href: '/admin/items#add-item-panel', icon: 'item', label: 'Item', hint: 'One variant, e.g. “Harness, Green, M”' },
-	{ href: '/admin/sets#add-set-panel', icon: 'set', label: 'Set', hint: 'A bundle of items rented together' },
-	{ href: '/admin/products/new', icon: 'product', label: 'Product', hint: 'The shop listing items are grouped under' },
+const dialogs = [
+	{ target: 'add-product-panel', icon: 'product', label: 'Product', hint: 'A shop listing, e.g. “Edelrid Harness”' },
+	{ target: 'add-item-panel', icon: 'item', label: 'Item', hint: 'One variant, e.g. “Harness, Green, M”' },
+	{ target: 'add-set-panel', icon: 'set', label: 'Set', hint: 'A bundle of items rented together' },
 ] as const;
 ---
 <Dropdown ariaLabel="Add to the catalogue" align="right" panelClass="mt-2 w-[min(20rem,calc(100vw-2rem))]">
@@ -34,14 +29,14 @@ const links = [
 		Add
 	</span>
 
-	{links.slice(0, 1).map((link) => (
-		<a href={link.href} class:list={[menuItemClasses, 'items-start']} data-add-link>
-			<AppIcon name={link.icon} size={18} class="mt-0.5 shrink-0" />
+	{dialogs.map((dialog) => (
+		<button type="button" class:list={[menuItemClasses, 'items-start']} data-open-dialog={dialog.target}>
+			<AppIcon name={dialog.icon} size={18} class="mt-0.5 shrink-0" />
 			<span class="flex flex-col gap-0.5">
-				<span class="font-medium text-text">{link.label}</span>
-				<span class="text-xs text-text-muted">{link.hint}</span>
+				<span class="font-medium text-text">{dialog.label}</span>
+				<span class="text-xs text-text-muted">{dialog.hint}</span>
 			</span>
-		</a>
+		</button>
 	))}
 
 	<form class="add-units-form flex flex-col gap-2 rounded-md px-3 py-2.5" data-add-units>
@@ -64,16 +59,6 @@ const links = [
 			</div>
 		)}
 	</form>
-
-	{links.slice(1).map((link) => (
-		<a href={link.href} class:list={[menuItemClasses, 'items-start']} data-add-link>
-			<AppIcon name={link.icon} size={18} class="mt-0.5 shrink-0" />
-			<span class="flex flex-col gap-0.5">
-				<span class="font-medium text-text">{link.label}</span>
-				<span class="text-xs text-text-muted">{link.hint}</span>
-			</span>
-		</a>
-	))}
 </Dropdown>
 
 <script>
@@ -87,13 +72,10 @@ const links = [
 		});
 	});
 
-	// A link to the page you're already on only changes the hash, which
-	// doesn't reload — open the panel directly instead.
-	document.querySelectorAll<HTMLAnchorElement>('[data-add-link]').forEach((link) => {
-		link.addEventListener('click', () => {
-			if (link.pathname !== location.pathname) return;
-			link.closest('details')?.removeAttribute('open');
-			requestAnimationFrame(() => openPanelFromHash(link.hash));
+	document.querySelectorAll<HTMLButtonElement>('[data-open-dialog]').forEach((button) => {
+		button.addEventListener('click', () => {
+			button.closest('details')?.removeAttribute('open');
+			openPanelFromHash(`#${button.dataset.openDialog}`);
 		});
 	});
 </script>

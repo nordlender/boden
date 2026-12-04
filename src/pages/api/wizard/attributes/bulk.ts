@@ -36,7 +36,9 @@ export const POST: APIRoute = async ({ request, redirect, locals, url }) => {
 		return new Response('Could not save attributes', { status: 400 });
 	}
 	if (!result.ok) {
-		return new Response('Selected items must all share the same product', { status: 409 });
+		return result.error === 'unknown_key'
+			? new Response('That product has no such column. Add columns in the product\'s edit mode.', { status: 400 })
+			: new Response('Selected items must all share the same product', { status: 409 });
 	}
 
 	return redirect(safeRedirectTarget(form, url.origin));

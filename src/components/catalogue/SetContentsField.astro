@@ -1,0 +1,116 @@
+---
+// What's in a set: one line per item with its quantity, and a picker to add
+// another. Used by the product editor (each set row; `setRef` ties the
+// lines to their row as compRef[]) and by the Add set dialog (no ref). Plain
+// fields, compItem[] / compQty[], so removing a line's node drops it from
+// the submission. The picker is a native <select> grouped by product, which
+// type-to-find already searches.
+import { inputSmClasses } from '../../lib/form-styles';
+
+export interface ContentsOption {
+	id: number;
+	name: string;
+	productTitle?: string;
+}
+
+interface Props {
+	options: ContentsOption[];
+	components?: { itemId: number; name: string; quantity: number }[];
+	setRef?: string;
+	label?: string;
+}
+
+const { options, components = [], setRef, label = 'Contents' } = Astro.props;
+
+const groups = new Map<string, ContentsOption[]>();
+for (const option of options) {
+	const title = option.productTitle ?? 'No product yet';
+	groups.set(title, [...(groups.get(title) ?? []), option]);
+}
+const sortedGroups = [...groups].sort(([a], [b]) => a.localeCompare(b));
+const lineClass = 'flex items-center gap-2 text-sm';
+const qtyClass = `w-16 shrink-0 tabular-nums ${inputSmClasses}`;
+const removeClass = 'shrink-0 rounded-md px-2 py-1 text-xs text-text-muted hover:bg-bg-subtle hover:text-error-text focus-visible:outline-2 focus-visible:outline-focus-ring';
+---
+<div class="flex min-w-0 flex-col gap-2" data-set-contents data-set-ref={setRef} data-line-class={lineClass} data-qty-class={qtyClass} data-remove-class={removeClass}>
+	<ul class="flex flex-col gap-1.5" data-contents-list>
+		{components.map((component) => (
+			<li class={lineClass}>
+				{setRef && <input type="hidden" name="compRef[]" value={setRef} data-comp-ref />}
+				<input type="hidden" name="compItem[]" value={component.itemId} />
+				<input type="number" name="compQty[]" value={component.quantity} min="1" step="1" required aria-label={`How many ${component.name}`} class={qtyClass} />
+				<span class="min-w-0 flex-1 truncate text-text" title={component.name}>{component.name}</span>
+				<button type="button" class={removeClass} data-contents-remove>Remove<span class="sr-only"> {component.name}</span></button>
+			</li>
+		))}
+	</ul>
+	<select aria-label={`Add an item to ${label.toLowerCase()}`} class:list={['min-w-0', inputSmClasses]} data-contents-add>
+		<option value="" selected>Add an item…</option>
+		{sortedGroups.map(([title, group]) => (
+			<optgroup label={title}>
+				{group.map((option) => <option value={option.id}>{option.name}</option>)}
+			</optgroup>
+		))}
+	</select>
+</div>
+
+<script>
+	// Delegated, so set rows the product editor adds later work too.
+	document.addEventListener('change', (event) => {
+		const select = event.target;
+		if (!(select instanceof HTMLSelectElement) || !select.matches('[data-contents-add]') || !select.value) return;
+		const field = select.closest<HTMLElement>('[data-set-contents]')!;
+		const list = field.querySelector<HTMLElement>('[data-contents-list]')!;
+		const itemId = select.value;
+		const name = select.selectedOptions[0]?.textContent ?? '';
+		select.value = '';
+
+		// The same item again adds to its quantity rather than a second line.
+		const existing = [...list.querySelectorAll<HTMLInputElement>('input[name="compItem[]"]')].find((input) => input.value === itemId);
+		if (existing) {
+			const qty = existing.parentElement!.querySelector<HTMLInputElement>('input[name="compQty[]"]')!;
+			qty.value = String(Number(qty.value || 0) + 1);
+			qty.dispatchEvent(new Event('input', { bubbles: true }));
+			qty.focus();
+			return;
+		}
+
+		const line = document.createElement('li');
+		line.className = field.dataset.lineClass!;
+		const hidden = (fieldName: string, value: string) => {
+			const input = document.createElement('input');
+			input.type = 'hidden';
+			input.name = fieldName;
+			input.value = value;
+			return input;
+		};
+		if (field.dataset.setRef !== undefined) {
+			const ref = hidden('compRef[]', field.dataset.setRef);
+			ref.setAttribute('data-comp-ref', '');
+			line.append(ref);
+		}
+		line.append(hidden('compItem[]', itemId));
+		const qty = document.createElement('input');
+		Object.assign(qty, { type: 'number', name: 'compQty[]', value: '1', min: '1', step: '1', required: true, className: field.dataset.qtyClass! });
+		qty.setAttribute('aria-label', `How many ${name}`);
+		const label = document.createElement('span');
+		label.className = 'min-w-0 flex-1 truncate text-text';
+		label.textContent = name;
+		const remove = document.createElement('button');
+		remove.type = 'button';
+		remove.className = field.dataset.removeClass!;
+		remove.setAttribute('data-contents-remove', '');
+		remove.textContent = 'Remove';
+		line.append(qty, label, remove);
+		list.append(line);
+		field.dispatchEvent(new Event('input', { bubbles: true }));
+	});
+
+	document.addEventListener('click', (event) => {
+		const button = (event.target as Element | null)?.closest('[data-contents-remove]');
+		if (!button) return;
+		const field = button.closest('[data-set-contents]');
+		button.closest('li')?.remove();
+		field?.dispatchEvent(new Event('input', { bubbles: true }));
+	});
+</script>

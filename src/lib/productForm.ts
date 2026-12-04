@@ -1,11 +1,15 @@
-// Shared form-parsing for /api/products/create and /api/products/[id]/update
-// — both routes accept the exact same field shape, submitted by
-// ProductForm.astro. Kept separate from products.ts's DB layer so it can be
-// unit tested without a database.
+// Parses a product's listing details (title, status, description,
+// category, photo, links) from a form — the details half of the product
+// editor's Save (productSaveForm.ts builds on it). Kept separate from
+// products.ts's DB layer so it can be unit tested without a database.
 import type { ProductInput } from './products';
 import { isPositiveInteger } from './http';
 
-export type ParsedProductForm = { ok: true; input: ProductInput } | { ok: false; error: string };
+// The listing details only: columns and the variant come from the product
+// editor's own fields (productSaveForm.ts).
+export type ProductDetailsInput = Omit<ProductInput, 'attributeKeys' | 'variantAttributeKeys'>;
+
+export type ParsedProductForm = { ok: true; input: ProductDetailsInput } | { ok: false; error: string };
 
 // FormData entries are `string | File`, not always `string` — a bare
 // `.toString()` on a File falls back to Object's default stringification
@@ -42,21 +46,6 @@ export function parseProductForm(form: FormData): ParsedProductForm {
 		.map((label, index) => ({ label: label.trim(), url: (linkUrls[index] ?? '').trim() }))
 		.filter((link) => link.label || link.url);
 
-	const attributeKeys = formStrings(form, 'attributeKey[]')
-		.map((name) => name.trim())
-		.filter(Boolean);
-
-	// A single `variantAttributeKey` (empty means none). Read with getAll so
-	// supporting several variant keys later needs no parser change. A form
-	// without the field at all (the product page's Details form, which leaves
-	// the variant to the attributes matrix) gets undefined, so updateProduct
-	// leaves the current variant alone instead of clearing it.
-	const variantAttributeKeys = form.has('variantAttributeKey')
-		? formStrings(form, 'variantAttributeKey')
-				.map((name) => name.trim())
-				.filter(Boolean)
-		: undefined;
-
 	return {
 		ok: true,
 		input: {
@@ -67,8 +56,6 @@ export function parseProductForm(form: FormData): ParsedProductForm {
 			status,
 			thumbnailImageUrl: formString(form, 'thumbnailImageUrl').trim() || null,
 			links,
-			attributeKeys,
-			variantAttributeKeys,
 		},
 	};
 }

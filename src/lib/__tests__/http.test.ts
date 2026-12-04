@@ -30,48 +30,48 @@ function formWithRedirect(redirectTo?: unknown): FormData {
 
 describe('safeRedirectTarget', () => {
   it('passes through a same-origin absolute path', () => {
-    expect(safeRedirectTarget(formWithRedirect('/admin/items/42'), ORIGIN)).toBe('/admin/items/42');
+    expect(safeRedirectTarget(formWithRedirect('/admin/products/42'), ORIGIN)).toBe('/admin/products/42');
   });
 
   it('preserves query string and hash on a same-origin path', () => {
-    expect(safeRedirectTarget(formWithRedirect('/admin/items?tab=archived#foo'), ORIGIN)).toBe(
-      '/admin/items?tab=archived#foo',
+    expect(safeRedirectTarget(formWithRedirect('/admin/products?tab=archived#foo'), ORIGIN)).toBe(
+      '/admin/products?tab=archived#foo',
     );
   });
 
-  it('falls back to /admin/items for a protocol-relative URL (open redirect)', () => {
-    expect(safeRedirectTarget(formWithRedirect('//evil.com/x'), ORIGIN)).toBe('/admin/items');
+  it('falls back to /admin/products for a protocol-relative URL (open redirect)', () => {
+    expect(safeRedirectTarget(formWithRedirect('//evil.com/x'), ORIGIN)).toBe('/admin/products');
   });
 
-  it('falls back to /admin/items for an absolute cross-origin URL', () => {
-    expect(safeRedirectTarget(formWithRedirect('https://evil.com'), ORIGIN)).toBe('/admin/items');
+  it('falls back to /admin/products for an absolute cross-origin URL', () => {
+    expect(safeRedirectTarget(formWithRedirect('https://evil.com'), ORIGIN)).toBe('/admin/products');
   });
 
-  it('falls back to /admin/items for an absolute cross-origin URL with a matching-looking path', () => {
-    expect(safeRedirectTarget(formWithRedirect('https://evil.com/admin/items'), ORIGIN)).toBe('/admin/items');
+  it('falls back to /admin/products for an absolute cross-origin URL with a matching-looking path', () => {
+    expect(safeRedirectTarget(formWithRedirect('https://evil.com/admin/products'), ORIGIN)).toBe('/admin/products');
   });
 
-  it('falls back to /admin/items when redirectTo is missing', () => {
-    expect(safeRedirectTarget(formWithRedirect(), ORIGIN)).toBe('/admin/items');
+  it('falls back to /admin/products when redirectTo is missing', () => {
+    expect(safeRedirectTarget(formWithRedirect(), ORIGIN)).toBe('/admin/products');
   });
 
-  it('falls back to /admin/items when redirectTo does not start with a slash', () => {
-    expect(safeRedirectTarget(formWithRedirect('admin/items'), ORIGIN)).toBe('/admin/items');
+  it('falls back to /admin/products when redirectTo does not start with a slash', () => {
+    expect(safeRedirectTarget(formWithRedirect('admin/items'), ORIGIN)).toBe('/admin/products');
   });
 
-  it('falls back to /admin/items for a non-string redirectTo (e.g. a File)', () => {
+  it('falls back to /admin/products for a non-string redirectTo (e.g. a File)', () => {
     const form = new FormData();
     form.set('redirectTo', new File(['x'], 'x.txt'));
-    expect(safeRedirectTarget(form, ORIGIN)).toBe('/admin/items');
+    expect(safeRedirectTarget(form, ORIGIN)).toBe('/admin/products');
   });
 
   it('normalizes a non-canonical origin (trailing slash) before comparing', () => {
-    expect(safeRedirectTarget(formWithRedirect('/admin/items/42'), `${ORIGIN}/`)).toBe('/admin/items/42');
+    expect(safeRedirectTarget(formWithRedirect('/admin/products/42'), `${ORIGIN}/`)).toBe('/admin/products/42');
   });
 
   it('normalizes an origin passed as a full URL with a path', () => {
-    expect(safeRedirectTarget(formWithRedirect('/admin/items/42'), `${ORIGIN}/admin/items`)).toBe(
-      '/admin/items/42',
+    expect(safeRedirectTarget(formWithRedirect('/admin/products/42'), `${ORIGIN}/admin/products`)).toBe(
+      '/admin/products/42',
     );
   });
 });

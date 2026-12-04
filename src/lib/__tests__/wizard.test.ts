@@ -19,7 +19,7 @@ vi.mock('../../db/client', () => ({
 
 // Import after the mock is set up so wizard.ts's `import { db }` resolves to
 // the mocked module.
-const { setItemsProduct, setBulkAttributeValues, setAttributeGrid } = await import('../wizard');
+const { setItemsProduct, setBulkAttributeValues, createItem } = await import('../wizard');
 const { ProductKindConflictError } = await import('../wizardVariants');
 
 function seedProduct(database: BetterSQLite3Database<typeof schema>, opts: { slug: string; title: string; keys?: string[] }) {
@@ -171,7 +171,7 @@ describe('wizard', () => {
 
 	describe('setBulkAttributeValues', () => {
 		it('applies every key/value pair to every selected item (batched insert produces correct final values)', async () => {
-			const product = seedProduct(testDb, { slug: 'product-a', title: 'Product A', keys: ['Weight'] });
+			const product = seedProduct(testDb, { slug: 'product-a', title: 'Product A', keys: ['Weight', 'Color'] });
 			const item1 = seedItem(testDb, { slug: 'item-1', name: 'Item 1', productId: product.id });
 			const item2 = seedItem(testDb, { slug: 'item-2', name: 'Item 2', productId: product.id });
 			const item3 = seedItem(testDb, { slug: 'item-3', name: 'Item 3', productId: product.id });
@@ -212,37 +212,58 @@ describe('wizard', () => {
 		});
 	});
 
-	describe('setAttributeGrid', () => {
-		it('saves each cell to its own item and key, trimmed, updating in place', async () => {
-			const product = seedProduct(testDb, { slug: 'harness', title: 'Harness', keys: ['Size', 'Color'] });
-			const small = seedItem(testDb, { slug: 'h-s', name: 'Harness S', productId: product.id });
-			const large = seedItem(testDb, { slug: 'h-l', name: 'Harness L', productId: product.id });
+	it('setBulkAttributeValues refuses keys the product does not have', async () => {
+		const product = seedProduct(testDb, { slug: 'harness', title: 'Harness', keys: ['Size'] });
+		const item = seedItem(testDb, { slug: 'h', name: 'h', productId: product.id });
+		expect(await setBulkAttributeValues([item], [{ key: 'Colour', value: 'Red' }])).toEqual({ ok: false, error: 'unknown_key' });
+		expect(attributeValues(testDb, item)).toEqual([]);
+	});
 
-			expect(
-				await setAttributeGrid(product.id, [
-					{ itemId: small, key: 'Size', value: ' S ' },
-					{ itemId: large, key: 'Size', value: 'L' },
-					{ itemId: large, key: 'Color', value: 'Red' },
-				]),
-			).toEqual({ ok: true });
-			await setAttributeGrid(product.id, [{ itemId: small, key: 'Size', value: 'XS' }]);
+	describe('auto names', () => {
+		const nameOf = (id: number) => testDb.select({ name: schema.items.name }).from(schema.items).where(eq(schema.items.id, id)).get()!.name;
+		function withVariant(title: string, slug: string) {
+			const product = seedProduct(testDb, { slug, title, keys: ['Size', 'Color'] });
+			testDb.update(schema.productAttributeKeys).set({ isVariant: true }).where(eq(schema.productAttributeKeys.id, product.keyIds[0])).run();
+			return product;
+		}
 
-			expect(attributeValues(testDb, small)).toEqual([{ name: 'Size', value: 'XS' }]);
-			expect(attributeValues(testDb, large).sort((a, b) => a.name.localeCompare(b.name))).toEqual([
-				{ name: 'Color', value: 'Red' },
-				{ name: 'Size', value: 'L' },
+		it('createItem derives the name from the product and the variant value', async () => {
+			const product = withVariant('Climbing Harness', 'harness');
+			const id = await createItem({ productId: product.id, variantValue: 'M' });
+			expect(nameOf(id)).toBe('climbing-harness-m');
+			expect(attributeValues(testDb, id).sort((a, b) => a.name.localeCompare(b.name))).toEqual([
+				{ name: 'Color', value: '' },
+				{ name: 'Size', value: 'M' },
 			]);
 		});
 
-		it('refuses items from another product and keys missing from the template', async () => {
-			const product = seedProduct(testDb, { slug: 'harness', title: 'Harness', keys: ['Size'] });
-			const other = seedProduct(testDb, { slug: 'rope', title: 'Rope' });
-			const own = seedItem(testDb, { slug: 'h', name: 'Harness', productId: product.id });
-			const stranger = seedItem(testDb, { slug: 'r', name: 'Rope', productId: other.id });
+		it('createItem normalizes a typed name and requires one without a product', async () => {
+			const id = await createItem({ name: '  Old  Rope!! #3 ' });
+			expect(nameOf(id)).toBe('old-rope-3');
+			await expect(createItem({ name: ' ' })).rejects.toThrow();
+		});
 
-			expect(await setAttributeGrid(product.id, [{ itemId: stranger, key: 'Size', value: 'M' }])).toEqual({ ok: false, error: 'not_on_product' });
-			expect(await setAttributeGrid(product.id, [{ itemId: own, key: 'Colour', value: 'Red' }])).toEqual({ ok: false, error: 'unknown_key' });
-			expect(attributeValues(testDb, own)).toEqual([]);
+		it('createItem refuses a product that holds sets', async () => {
+			const product = seedProduct(testDb, { slug: 'kit', title: 'Kit' });
+			testDb.insert(schema.sets).values({ slug: 'kit-s', name: 'kit-s', productId: product.id }).run();
+			await expect(createItem({ productId: product.id })).rejects.toThrow(ProductKindConflictError);
+		});
+
+		it('follows a changed variant value, but leaves typed names alone', async () => {
+			const product = withVariant('Climbing Harness', 'harness');
+			const auto = await createItem({ productId: product.id, variantValue: 'M' });
+			const typed = await createItem({ productId: product.id, variantValue: 'M', name: 'spare harness' });
+			await setBulkAttributeValues([auto, typed], [{ key: 'Size', value: 'L' }]);
+			expect(nameOf(auto)).toBe('climbing-harness-l');
+			expect(nameOf(typed)).toBe('spare-harness');
+		});
+
+		it('takes the new product name when moved, if it was auto', async () => {
+			const from = withVariant('Climbing Harness', 'harness');
+			const to = seedProduct(testDb, { slug: 'belay', title: 'Belay Device' });
+			const auto = await createItem({ productId: from.id, variantValue: 'M' });
+			await setItemsProduct([auto], to.id);
+			expect(nameOf(auto)).toBe('belay-device');
 		});
 	});
 });

@@ -1,0 +1,35 @@
+---
+// Add → Product: only a name. The product lands Unpublished in the list
+// (POST /api/products/create), open, with Edit beside it; everything else
+// is filled in there.
+import Modal from '../ui/Modal.astro';
+import TextMorphButton from '../ui/TextMorphButton.astro';
+import { compactLabelClasses, formClasses, hintClasses, inputClasses } from '../../lib/form-styles';
+import { actionRowClasses, sectionTitleClasses } from '../../lib/layout-styles';
+
+const id = 'add-product-panel';
+---
+<Modal id={id} labelledBy={`${id}-title`}>
+	<h2 id={`${id}-title`} class={sectionTitleClasses}>Add product</h2>
+	<form method="post" action="/api/products/create" class={formClasses} data-reset-on-close>
+		<div>
+			<label class={compactLabelClasses} for="add-product-name">Product name</label>
+			<input id="add-product-name" name="title" type="text" required placeholder="e.g. Edelrid Harness" class:list={['w-full', inputClasses]} />
+			<p class:list={[hintClasses, 'mt-snug']}>It starts Unpublished. Add its items or sets, then open Edit to finish and publish it.</p>
+		</div>
+		<div class={actionRowClasses}>
+			<TextMorphButton type="button" action="cancel" data-modal-close />
+			<TextMorphButton type="submit" action="add" variant="primary">Add product</TextMorphButton>
+		</div>
+	</form>
+</Modal>
+
+<script>
+	// Closing starts the next open blank, and drops the hash.
+	document.querySelectorAll<HTMLDialogElement>('#add-product-panel').forEach((dialog) => {
+		dialog.addEventListener('close', () => {
+			dialog.querySelector('form')?.reset();
+			if (location.hash === `#${dialog.id}`) history.replaceState(history.state, '', location.pathname + location.search);
+		});
+	});
+</script>

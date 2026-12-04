@@ -1,32 +1,28 @@
-// Shared data for the admin Catalogue — /admin/items, /admin/products,
-// /admin/sets and /admin/units rendered as tabs of one workspace (see
+// Shared data for the admin Catalogue — /admin/products and /admin/units
+// rendered as tabs of one workspace (see
 // components/catalogue/CatalogueShell.astro): the per-tab counts, the
 // `?q=` search matcher every tab filters with, and the item list behind the
 // Add menu's "Units for…" picker.
 import { db } from '../db/client';
-import { items, products, sets, units } from '../db/schema';
-import { count, eq, ne } from 'drizzle-orm';
+import { products, units } from '../db/schema';
+import { count, ne } from 'drizzle-orm';
 import { listComponentItemOptions } from './setWizard';
 
-export type CatalogueTab = 'items' | 'products' | 'sets' | 'units';
+export type CatalogueTab = 'products' | 'units';
 
 export interface CatalogueCounts {
-	items: number;
 	products: number;
-	sets: number;
 	units: number;
 }
 
 // Totals, not filtered by the current search: a tab's count says how much
-// is behind it, the list below says what the search kept. Archived items
-// and sets and retired units are left out, matching what each tab lists
-// first (retired units get their own table further down the Units tab).
+// is behind it, the list below says what the search kept. Retired units are
+// left out, matching what the Units tab lists first (they get their own
+// table further down).
 export function getCatalogueCounts(): CatalogueCounts {
 	const one = (q: { n: number } | undefined) => q?.n ?? 0;
 	return {
-		items: one(db.select({ n: count() }).from(items).where(eq(items.archived, false)).get()),
 		products: one(db.select({ n: count() }).from(products).get()),
-		sets: one(db.select({ n: count() }).from(sets).where(eq(sets.archived, false)).get()),
 		units: one(db.select({ n: count() }).from(units).where(ne(units.status, 'retired')).get()),
 	};
 }

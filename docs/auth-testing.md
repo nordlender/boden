@@ -59,9 +59,9 @@ a multi-line payload, read the raw log directly instead:
    `@auth/core/jwt`'s `getToken()` in `src/lib/auth.ts`); it only exposes
    `user.{id,name,email}` and `bloc.{mobile,...}` (fee/membership flags aren't in the session — they're fetched live on `/reservation`).
 5. To check the route gate itself: while logged out, visit a protected route
-   (`/reservation`, `/orders`, `/admin/items`, `/moderator/requests`) and confirm the redirect to `/auth/login?next=...`; log in and
+   (`/reservation`, `/orders`, `/admin/products`, `/moderator/requests`) and confirm the redirect to `/auth/login?next=...`; log in and
    confirm it lands you back there. To check role gating specifically, test
-   `/admin/items` with a non-admin account (should 403) and an account in
+   `/admin/products` with a non-admin account (should 403) and an account in
    `ADMIN_USER_IDS` (should load); likewise `/moderator/requests` with a
    plain member (403) and an account in `MODERATOR_USER_IDS` (loads).
 

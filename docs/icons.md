@@ -190,6 +190,6 @@ behavior in a browser is a visual check.
 
 `AppIcon.astro`, `src/lib/icons.ts`, `src/lib/icon-nodes.ts`, and the
 item-table/wizard components described in `docs/wizard.md` are built —
-see `src/components/wizard/` and `src/pages/admin/items.astro`. `icons.ts`
+see `src/components/wizard/`, `src/components/catalogue/` and `src/pages/admin/products.astro`. `icons.ts`
 and `icon-nodes.ts` have since grown past the wizard (nav, orders table,
 units, action buttons, ...); read them for the current list.

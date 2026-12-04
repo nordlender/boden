@@ -27,9 +27,9 @@ import { hasRole } from '../../../../lib/auth';
 const OVERBOOK_HORIZON_DAYS = 180;
 
 const itemId = Number(Astro.params.id);
-if (!Number.isInteger(itemId) || itemId <= 0) return Astro.redirect('/admin/items');
+if (!Number.isInteger(itemId) || itemId <= 0) return Astro.redirect('/admin/products');
 const item = await getUnitsPageItem(itemId);
-if (!item) return Astro.redirect('/admin/items');
+if (!item) return Astro.redirect('/admin/products');
 
 const today = todayIsoInOslo();
 const unitRows = (await listUnitsForItem(itemId)).sort(compareUnitsByStatus);
@@ -48,7 +48,7 @@ const tableProps = { notesByUnit, currentUserId, isAdmin, today, redirectTo };
 
 <AdminLayout title={`Units · ${item.name}`}>
 	<Page width="wide" title={item.name}>
-		<BackLink slot="before-title" href="/admin/items">Back to items</BackLink>
+		<BackLink slot="before-title" href={item.productId ? `/admin/products#product-${item.productId}` : '/admin/products#needs-product'}>Back to the catalogue</BackLink>
 		<Fragment slot="subtitle">
 			<p class="text-sm text-text-muted">
 				{item.product?.title ?? 'Unassigned'} · #{item.id}{item.archived && ' · archived'}

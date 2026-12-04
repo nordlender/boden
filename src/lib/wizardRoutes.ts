@@ -15,8 +15,8 @@ interface VariantRoute {
 }
 
 const routes: Record<'items' | 'sets', VariantRoute> = {
-	items: { kind: 'item', idsField: 'itemIds', fallback: '/admin/items' },
-	sets: { kind: 'set', idsField: 'setIds', fallback: '/admin/sets' },
+	items: { kind: 'item', idsField: 'itemIds', fallback: '/admin/products' },
+	sets: { kind: 'set', idsField: 'setIds', fallback: '/admin/products' },
 };
 
 // Explicit comparison rather than `segment in routes` — a segment like

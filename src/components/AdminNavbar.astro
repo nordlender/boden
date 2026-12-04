@@ -2,15 +2,15 @@
 // Mirrors ModeratorNavbar.astro: "Home" (the hub — see /admin/index.astro,
 // issue #151) first, then the existing section links.
 //
-// Items, Products, Sets and Units are tabs of one Catalogue
+// Products and Units are tabs of one Catalogue
 // (components/catalogue/CatalogueShell.astro), so they share one link. Its
-// href is whichever tab you're on (Items otherwise): NavLinks marks the
-// current page by exact href, so this keeps "Catalogue" current on all four.
+// href is whichever tab you're on (Products otherwise): NavLinks marks the
+// current page by exact href, so this keeps "Catalogue" current on both.
 import BaseNavbar from './nav/BaseNavbar.astro';
 
-const CATALOGUE_TABS = ['/admin/items', '/admin/products', '/admin/sets', '/admin/units'];
+const CATALOGUE_TABS = ['/admin/products', '/admin/units'];
 const path = Astro.url.pathname.replace(/\/$/, '');
-const catalogueHref = CATALOGUE_TABS.includes(path) ? path : '/admin/items';
+const catalogueHref = CATALOGUE_TABS.includes(path) ? path : '/admin/products';
 
 const links = [
 	{ href: '/admin', label: 'Home' },

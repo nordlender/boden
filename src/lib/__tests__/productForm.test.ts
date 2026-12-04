@@ -28,37 +28,6 @@ describe('parseProductForm', () => {
 		expect(result.input.links).toEqual([{ label: 'Manual', url: 'https://example.com/manual' }]);
 	});
 
-	it('trims and drops empty attribute-key rows', () => {
-		const result = parseProductForm(
-			formWith([
-				['title', 'Harness'],
-				['attributeKey[]', '  Size '],
-				['attributeKey[]', ''],
-			]),
-		);
-		expect(result.ok).toBe(true);
-		if (!result.ok) return;
-		expect(result.input.attributeKeys).toEqual(['Size']);
-	});
-
-	it('collects variantAttributeKey selections, trimmed and without blanks', () => {
-		const result = parseProductForm(
-			formWith([
-				['title', 'Cams'],
-				['variantAttributeKey', ' #n '],
-			]),
-		);
-		expect(result.ok).toBe(true);
-		if (!result.ok) return;
-		expect(result.input.variantAttributeKeys).toEqual(['#n']);
-
-		const none = parseProductForm(formWith([['title', 'Cams'], ['variantAttributeKey', '']]));
-		expect(none.ok && none.input.variantAttributeKeys).toEqual([]);
-
-		const absent = parseProductForm(formWith([['title', 'Cams']]));
-		expect(absent.ok && absent.input.variantAttributeKeys).toBeUndefined();
-	});
-
 	it('defaults status to hidden for anything other than "published"', () => {
 		const result = parseProductForm(formWith([['title', 'Harness']]));
 		expect(result.ok).toBe(true);

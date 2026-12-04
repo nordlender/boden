@@ -13,6 +13,6 @@ export const POST = withRole('admin', async ({ request, redirect, url }) => {
 		return new Response('Set name is required', { status: 400 });
 	}
 
-	await createSet(fields);
+	createSet(fields);
 	return redirect(safeRedirectTarget(form, url.origin, '/admin/sets'));
 });

@@ -50,10 +50,10 @@ describe('stock derived from units', () => {
 		expect(getStockCounts([1]).get(1)).toBe(4);
 	});
 
-	it('createItem gives a new item one placeholder unit by default', async () => {
-		const itemId = await createItem({ name: 'Ice Axe' });
+	it('createItem gives a new item one placeholder unit by default', () => {
+		const itemId = createItem({ name: 'Ice Axe' });
 		expect(getStockCounts([itemId]).get(itemId)).toBe(1);
-		const withThree = await createItem({ name: 'Rope', unitCount: 3 });
+		const withThree = createItem({ name: 'Rope', unitCount: 3 });
 		expect(getStockCounts([withThree]).get(withThree)).toBe(3);
 	});
 });

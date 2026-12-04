@@ -1,15 +1,12 @@
-import type { APIRoute } from 'astro';
 import { fetchOwnMemberFeeStatus } from '../../../lib/blocFeeStatus';
 import { getCart, loadCart, wipeCart } from '../../../lib/cart';
 import { isCartId, parseCartEntries, sameSnapshot } from '../../../lib/cartEntries';
 import { createOrder, findOrderCodeForCart, type CreateOrderResult } from '../../../lib/orders';
 import { isValidDateRange } from '../../../lib/reservation';
-import { redirectWithError, requireUser } from '../../../lib/http';
+import { redirectWithError, withRole } from '../../../lib/http';
 
-export const POST: APIRoute = async ({ request, cookies, locals, redirect }) => {
-  const authError = requireUser(locals);
-  if (authError) return authError;
-  const userId = locals.user!.id;
+export const POST = withRole('member', async ({ request, cookies, redirect }, user) => {
+  const userId = user.id;
 
   const form = await request.formData();
 
@@ -79,7 +76,7 @@ export const POST: APIRoute = async ({ request, cookies, locals, redirect }) => 
 
   const result = await createOrder({
     userId,
-    role: locals.user!.role,
+    role: user.role,
     note,
     cartEntries,
     cartId,
@@ -104,7 +101,7 @@ export const POST: APIRoute = async ({ request, cookies, locals, redirect }) => 
 
   wipeCart(cookies);
   return redirect(`/checkout/success?order=${result.orderCode}`, 303);
-};
+});
 
 // The /reservation?error= code (see its errorMessages) for a failed order.
 function reservationErrorCode(error: Extract<CreateOrderResult, { ok: false }>['error']): string {

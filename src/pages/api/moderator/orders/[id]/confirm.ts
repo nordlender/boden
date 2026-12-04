@@ -1,11 +1,7 @@
-import type { APIRoute } from 'astro';
 import { confirmRetrieval, getOrderDetail } from '../../../../../lib/moderatorOrders';
-import { parseIdParam, requireModerator } from '../../../../../lib/http';
+import { parseIdParam, withRole } from '../../../../../lib/http';
 
-export const POST: APIRoute = async ({ params, request, locals, redirect }) => {
-	const forbidden = requireModerator(locals);
-	if (forbidden) return forbidden;
-
+export const POST = withRole('moderator', async ({ params, request, redirect }, user) => {
 	const orderId = parseIdParam(params.id);
 	if (orderId === null) {
 		return new Response('Invalid order id', { status: 400 });
@@ -57,7 +53,7 @@ export const POST: APIRoute = async ({ params, request, locals, redirect }) => {
 		return redirect(`/moderator/retrieve/${orderId}/count?${redirectParams.toString()}`, 303);
 	}
 
-	const result = await confirmRetrieval(orderId, locals.user!.id, retrieved);
+	const result = await confirmRetrieval(orderId, user.id, retrieved);
 	if (!result.ok) {
 		// not_acceptable: the order left 'scheduled' between the check above and
 		// the write (member cancelled, another moderator confirmed) — the hub
@@ -75,4 +71,4 @@ export const POST: APIRoute = async ({ params, request, locals, redirect }) => {
 	}
 
 	return redirect(`/moderator/retrieve/${orderId}?confirmed=1`, 303);
-};
+});

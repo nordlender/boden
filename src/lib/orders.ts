@@ -234,7 +234,7 @@ export async function createOrder(input: CreateOrderInput): Promise<CreateOrderR
       return { ok: false, error: 'unavailable', unavailableItemIds: err.itemIds };
     }
     // orders.userId is a FK sourced from the checkout route's ambient
-    // session id (locals.user!.id) rather than a freshly-looked-up row —
+    // session id (the signed-in user's id) rather than a freshly-looked-up row —
     // same defensive-only case as moderatorOrders.ts's confirmRetrieval.
     if (isForeignKeyViolation(err)) {
       return { ok: false, error: 'user_not_found' };

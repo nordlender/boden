@@ -5,18 +5,14 @@ export const prerender = false;
 // src/middleware/prefixes.ts's ROUTE_RULES — defense-in-depth, keep
 // this inline check too.
 
-import type { APIRoute } from 'astro';
 import { MAX_UPLOAD_BYTES, saveImageUpload } from '../../../lib/uploads';
-import { requireAdmin } from '../../../lib/http';
+import { withRole } from '../../../lib/http';
 
 function json(data: unknown, status = 200): Response {
 	return new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 }
 
-export const POST: APIRoute = async ({ request, locals }) => {
-	const forbidden = requireAdmin(locals);
-	if (forbidden) return forbidden;
-
+export const POST = withRole('admin', async ({ request }) => {
 	// Reject an oversized body before buffering it (the multipart framing
 	// adds a little on top of the file itself).
 	const declaredLength = Number(request.headers.get('content-length'));
@@ -36,4 +32,4 @@ export const POST: APIRoute = async ({ request, locals }) => {
 	if (!result.ok) return json({ error: result.error }, result.error === 'too_large' ? 413 : 400);
 
 	return json({ url: result.url, name: result.name }, 201);
-};
+});

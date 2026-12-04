@@ -1,13 +1,9 @@
 // Also gated by src/middleware/prefixes.ts's ROUTE_RULES — defense-in-depth.
 
-import type { APIRoute } from 'astro';
 import { deleteRecurringRule } from '../../../../../lib/pickupDays';
-import { json, jsonError, parseIdParam, requireAdmin } from '../../../../../lib/http';
+import { json, jsonError, parseIdParam, withRole } from '../../../../../lib/http';
 
-export const DELETE: APIRoute = ({ params, locals }) => {
-	const forbidden = requireAdmin(locals);
-	if (forbidden) return forbidden;
-
+export const DELETE = withRole('admin', ({ params }) => {
 	const id = parseIdParam(params.id);
 	if (id === null) return jsonError('invalid_id', 400);
 
@@ -20,4 +16,4 @@ export const DELETE: APIRoute = ({ params, locals }) => {
 	}
 
 	return json({ ok: true });
-};
+});

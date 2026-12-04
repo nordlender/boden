@@ -1,12 +1,8 @@
-import type { APIRoute } from 'astro';
 import { rescheduleOrder } from '../../../../lib/orders';
-import { json, jsonError, readJson, requireUser } from '../../../../lib/http';
+import { json, jsonError, readJson, withRole } from '../../../../lib/http';
 import { parseSlot } from '../../../../lib/timeSlots';
 
-export const PATCH: APIRoute = async ({ params, request, locals }) => {
-  const authError = requireUser(locals);
-  if (authError) return authError;
-
+export const PATCH = withRole('member', async ({ params, request }, user) => {
   const code = params.code;
   if (!code) {
     return jsonError('invalid_request', 400);
@@ -28,7 +24,7 @@ export const PATCH: APIRoute = async ({ params, request, locals }) => {
 
   const result = await rescheduleOrder({
     orderCode: code,
-    userId: locals.user!.id,
+    userId: user.id,
     fromDate,
     toDate,
     times: { pickup: pickupTime, return: returnTime },
@@ -44,4 +40,4 @@ export const PATCH: APIRoute = async ({ params, request, locals }) => {
   }
 
   return json(result);
-};
+});

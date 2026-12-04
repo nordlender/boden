@@ -27,7 +27,7 @@ export function wireActionPopoverConfirm(container: HTMLElement, options: Action
 
 	trigger.addEventListener('click', () => {
 		trigger.closest<HTMLElement>('[popover]')?.hidePopover();
-		void submitRequest({
+		submitRequest({
 			url: endpoint,
 			method,
 			button: trigger,
@@ -35,6 +35,11 @@ export function wireActionPopoverConfirm(container: HTMLElement, options: Action
 			errorMessage: formatError,
 			networkError,
 			onSuccess,
+		}).catch((error: unknown) => {
+			// Only onSuccess can throw here, after the server accepted the
+			// request: the button stays disabled so it can't be sent twice, but
+			// log it rather than leave an unhandled rejection.
+			console.error('Action confirmed, but its follow-up failed:', error);
 		});
 	});
 }

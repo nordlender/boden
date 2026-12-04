@@ -58,7 +58,7 @@ const orders = [
     note: 'Trad weekend at Hell — first order on Dragon Cam #00.',
     pickupTime: '12:30',
     returnTime: '17:30',
-    items: [{ slug: 'dmm-dragon-cam-00', quantity: 1 }],
+    items: [{ slug: 'dragon00', quantity: 1 }],
   },
   {
     code: '47CDM',
@@ -69,7 +69,7 @@ const orders = [
     note: 'Second order on Dragon Cam #00, wraps around the first.',
     pickupTime: '17:15',
     returnTime: '12:00',
-    items: [{ slug: 'dmm-dragon-cam-00', quantity: 1 }],
+    items: [{ slug: 'dragon00', quantity: 1 }],
   },
   {
     code: '52EFM',
@@ -81,8 +81,8 @@ const orders = [
     pickupTime: '18:30',
     returnTime: '19:00',
     items: [
-      { slug: 'climbing-helmet', quantity: 2 },
-      { slug: 'quickdraw-set-6', quantity: 1 },
+      { slug: 'helmet', quantity: 2 },
+      { slug: 'quickdraws_6', quantity: 1 },
     ],
   },
   {
@@ -95,7 +95,7 @@ const orders = [
     pickupTime: '18:45',
     returnTime: '17:30',
     items: [
-      { slug: 'ice-axe', quantity: 2 },
+      { slug: 'iceaxe', quantity: 2 },
       { slug: 'crampons', quantity: 2 },
     ],
   },
@@ -109,9 +109,9 @@ const orders = [
     pickupTime: '18:00',
     returnTime: '13:00',
     items: [
-      { slug: 'dynamic-rope-60m', quantity: 1 },
-      { slug: 'climbing-harness-red', quantity: 1 },
-      { slug: 'climbing-helmet', quantity: 1 },
+      { slug: 'parrot_60', quantity: 1 },
+      { slug: 'harness_m', quantity: 1 },
+      { slug: 'helmet', quantity: 1 },
     ],
   },
   {
@@ -123,7 +123,7 @@ const orders = [
     note: null,
     pickupTime: '17:00',
     returnTime: '12:15',
-    items: [{ slug: 'climbing-harness-blue', quantity: 2 }],
+    items: [{ slug: 'harness_m', quantity: 2 }],
   },
   {
     code: '85NPM',
@@ -132,10 +132,10 @@ const orders = [
     fromDate: '2026-11-27',
     toDate: '2026-11-30',
     note: 'Need a full rack.',
-    rejectedReason: 'Dragon Cam #3 is retired and not available.',
+    rejectedReason: 'Dragon Cam #0 is retired and not available.',
     pickupTime: '17:45',
     returnTime: '19:30',
-    items: [{ slug: 'dmm-dragon-cam-3', quantity: 1 }],
+    items: [{ slug: 'dragon0', quantity: 1 }],
   },
   {
     // Accepted, then cancelled by the member before hand-out (#371).
@@ -147,7 +147,7 @@ const orders = [
     note: 'Trip got called off.',
     pickupTime: '18:15',
     returnTime: '12:30',
-    items: [{ slug: 'climbing-helmet', quantity: 1 }],
+    items: [{ slug: 'helmet', quantity: 1 }],
   },
 ];
 
@@ -177,15 +177,20 @@ const singlePickupDays = [
 // Hub board messages (unit notes are seeded with the catalog's units).
 const messages = [
   { content: 'Pick-ups are in the reception on Mondays. Please bring your order code.', pinned: true, daysAgo: 14 },
-  { content: 'Dragon Cam #3 failed inspection and is retired. Do not hand it out.', pinned: false, daysAgo: 6 },
-  { content: 'Rope 60m: one unit is only 58 m after a cut — mention it when handing out.', pinned: false, daysAgo: 2 },
+  { content: 'Dragon Cam #0 failed inspection and is retired. Do not hand it out.', pinned: false, daysAgo: 6 },
+  { content: 'One of the Petzl Volta 70 m ropes is cut to 65 m — mention it when handing out.', pinned: false, daysAgo: 2 },
 ];
 
 // Product links (manufacturer page, manuals …) by product slug.
 const productLinks = [
   { productSlug: 'dmm-dragon-cam', label: 'DMM Dragon Cam', url: 'https://dmmwales.com/products/dragon-cam' },
   { productSlug: 'dmm-dragon-cam', label: 'Care and inspection', url: 'https://dmmwales.com/pages/product-care' },
-  { productSlug: 'dynamic-rope-60m', label: 'Edelrid Boa', url: 'https://edelrid.com/' },
+  { productSlug: 'petzl-volta-9-2', label: 'Petzl Volta 9.2 mm', url: 'https://www.petzl.com/US/en/Sport/Ropes/VOLTA-9-2-mm' },
+  { productSlug: 'edelrid-parrot-9-8', label: 'Edelrid Parrot 9.8 mm', url: 'https://edelrid.com/gb-en/sport/ropes/parrot-9-8mm-71500' },
+  { productSlug: 'belay-kit', label: 'Singing Rock Rama', url: 'https://www.singingrock.com/rama' },
+  { productSlug: 'belay-kit', label: 'Singing Rock Bora GP Screw', url: 'https://www.singingrock.com/bora-gp-screw' },
+  { productSlug: 'singing-rock-rama', label: 'Singing Rock Rama', url: 'https://www.singingrock.com/rama' },
+  { productSlug: 'singing-rock-bora-gp-screw', label: 'Singing Rock Bora GP Screw', url: 'https://www.singingrock.com/bora-gp-screw' },
 ];
 
 const db = new Database(dbPath);
@@ -282,8 +287,6 @@ function seedOrder(order) {
   const returned = order.status === 'returned';
   const rejected = order.status === 'rejected';
   const cancelled = order.status === 'cancelled';
-  // Still holding windows (#369): accepted and not yet done.
-  const holdsWindows = ['scheduled', 'active'].includes(order.status);
 
   const { lastInsertRowid: orderId } = insertOrder.run({
     code: order.code,
@@ -306,7 +309,7 @@ function seedOrder(order) {
     cancelledAt: cancelled ? createdAt + 2 * 86400 : null,
     pickupTime: order.pickupTime,
     returnTime: order.returnTime,
-    ...(holdsWindows ? windowsFor(order) : { pickupDayId: null, returnDayId: null }),
+    ...(accepted ? windowsFor(order) : { pickupDayId: null, returnDayId: null }),
   });
 
   for (const { slug, quantity } of order.items) {

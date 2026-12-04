@@ -47,7 +47,8 @@ npm run worktrees:prune -- --yes   # actually remove them
 ## `dev-setup.sh` — `npm run dev-setup`
 
 Bootstraps a fresh worktree: copies `.env` from the main checkout, runs
-Drizzle migrations (creating `data/` if needed) and seeds example data via
+Drizzle migrations (creating `data/` if needed), downloads the example
+product photos (`fetch-product-photos.mjs`, below) and seeds example data via
 `seed-example-catalog.mjs` then `seed-example-orders.mjs`. `check-db-baseline.mjs` runs first and moves a
 local db that predates the current migration baseline aside to
 `data/backups/stale-<timestamp>/` instead of letting the migration fail.
@@ -78,5 +79,60 @@ disagree about `product_attribute_keys.is_variant` (see PR #362).
 
 Seeds the example catalog (categories, products, items, units, sets), then
 example users, orders, pick-up days and messages on top of it, into the local
-db. Both are idempotent. CI runs it after migrating, as a smoke test that the seed still
-matches the schema.
+db. Units and their history are read from the CSV files in `seed-data/`
+(format: [docs/unit-import.md](../docs/unit-import.md)): the club's real trad
+gear inventory, other real gear (the Rama belay device and carabiner, ropes, shoes), and invented units for the example items
+that aren't in the inventory. Units are only added to items that have none
+yet, so re-running doesn't duplicate them. Items are named with short
+internal handles (`dragon1`, `harness_s`, `rama_orange`); a db seeded
+before that rename still holds the old items, so start from a fresh db.
+Both are idempotent. CI runs it after migrating, as a smoke test that the seed
+still matches the schema.
+
+## `import-units.mjs` — `npm run db:import-units -- <file.csv> [--dry-run]`
+
+Imports units from a CSV in the unit import format
+([docs/unit-import.md](../docs/unit-import.md); empty template:
+`seed-data/units.template.csv`) into the local db. Validates the whole file
+first and writes nothing if a row is wrong or names an item that doesn't
+exist. Append-only: importing a file twice duplicates its units, so check
+with `--dry-run` first.
+
+## `convert-gear-inventory.mjs`
+
+Converts the club's gear inventory spreadsheet export into the unit import
+format, picking each unit's item and cleaning up the data (spelling, colours,
+`TOH, 25.04.24` check-up cells → `2025-04-24 TOH`). Produced
+`seed-data/units-inventory.csv`:
+
+```
+node scripts/convert-gear-inventory.mjs dev/bodengear.csv scripts/seed-data/units-inventory.csv
+```
+
+
+## `fetch-product-photos.mjs` — `npm run photos:fetch [-- --force]`
+
+Downloads the example catalog's product photos into `public/product/`. They
+belong to their manufacturers and retailers, so they aren't committed (only
+the original Dragon Cam photos are): `seed-data/product-photos.csv` lists
+each file (`brand-model[-size|-colour]`) with the URL it comes from and the
+sha256 of the image there. Fetches whichever are missing (`--force`: all of
+them) and converts each to a square, white-padded webp of at most 1000 px.
+`dev-setup` runs it; a source that has moved or changed fails only that
+photo.
+
+It's guarded, since it downloads into the served `public/` dir:
+
+- Dev mode only: it refuses unless `DEV_MODE=true` (exported or in `.env`),
+  and always with `NODE_ENV=production` (`lib/dev-mode.mjs`).
+- The whole list is refused if any row is invalid (`lib/product-photos.mjs`):
+  a file name that isn't a lowercase slug, a source that isn't `https` on one
+  of `ALLOWED_HOSTS`, or a malformed hash. A test checks the committed list,
+  so a bad row fails CI.
+- Redirects are only followed to allowed hosts. Only an `image/*` response of
+  at most 15 MB whose sha256 matches the list is used, and it's always
+  re-encoded to webp.
+
+To add a photo: add its row with the sha256 of the source's bytes
+(`curl -s <url> | sha256sum`), and its host to `ALLOWED_HOSTS` if it's a new
+site, then run this.

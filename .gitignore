@@ -6,6 +6,16 @@ dist/
 
 # sqlite database (drizzle.config.ts)
 /data/
+
+# example catalog photos, downloaded by `npm run photos:fetch` from the
+# sources in scripts/seed-data/product-photos.csv (they aren't ours to commit)
+/public/product/*
+!/public/product/dmm-dragon-cam-0.webp
+!/public/product/dmm-dragon-cam-00.webp
+!/public/product/dmm-dragon-cam-1.webp
+!/public/product/dmm-dragon-cam-2.webp
+!/public/product/dmm-dragon-cam-3.webp
+!/public/product/dmm-dragon-cam-4.webp
 # generated types
 .astro/
 

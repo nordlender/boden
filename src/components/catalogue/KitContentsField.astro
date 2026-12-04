@@ -1,7 +1,7 @@
 ---
-// What's in a set: one line per item with its quantity, and a picker to add
-// another. Used by the product editor (each set row; `setRef` ties the
-// lines to their row as compRef[]) and by the Add set dialog (no ref). Plain
+// What's in a kit: one line per item with its quantity, and a picker to add
+// another. Used by the product editor (each kit row; `kitRef` ties the
+// lines to their row as compRef[]) and by the Add kit dialog (no ref). Plain
 // fields, compItem[] / compQty[], so removing a line's node drops it from
 // the submission. The picker is a native <select> grouped by product, which
 // type-to-find already searches.
@@ -16,11 +16,11 @@ export interface ContentsOption {
 interface Props {
 	options: ContentsOption[];
 	components?: { itemId: number; name: string; quantity: number }[];
-	setRef?: string;
+	kitRef?: string;
 	label?: string;
 }
 
-const { options, components = [], setRef, label = 'Contents' } = Astro.props;
+const { options, components = [], kitRef, label = 'Contents' } = Astro.props;
 
 const groups = new Map<string, ContentsOption[]>();
 for (const option of options) {
@@ -32,11 +32,11 @@ const lineClass = 'flex items-center gap-2 text-sm';
 const qtyClass = `w-16 shrink-0 tabular-nums ${inputSmClasses}`;
 const removeClass = 'shrink-0 rounded-md px-2 py-1 text-xs text-text-muted hover:bg-bg-subtle hover:text-error-text focus-visible:outline-2 focus-visible:outline-focus-ring';
 ---
-<div class="flex min-w-0 flex-col gap-2" data-set-contents data-set-ref={setRef} data-line-class={lineClass} data-qty-class={qtyClass} data-remove-class={removeClass}>
+<div class="flex min-w-0 flex-col gap-2" data-kit-contents data-kit-ref={kitRef} data-line-class={lineClass} data-qty-class={qtyClass} data-remove-class={removeClass}>
 	<ul class="flex flex-col gap-1.5" data-contents-list>
 		{components.map((component) => (
 			<li class={lineClass}>
-				{setRef && <input type="hidden" name="compRef[]" value={setRef} data-comp-ref />}
+				{kitRef && <input type="hidden" name="compRef[]" value={kitRef} data-comp-ref />}
 				<input type="hidden" name="compItem[]" value={component.itemId} />
 				<input type="number" name="compQty[]" value={component.quantity} min="1" step="1" required aria-label={`How many ${component.name}`} class={qtyClass} />
 				<span class="min-w-0 flex-1 truncate text-text" title={component.name}>{component.name}</span>
@@ -55,11 +55,11 @@ const removeClass = 'shrink-0 rounded-md px-2 py-1 text-xs text-text-muted hover
 </div>
 
 <script>
-	// Delegated, so set rows the product editor adds later work too.
+	// Delegated, so kit rows the product editor adds later work too.
 	document.addEventListener('change', (event) => {
 		const select = event.target;
 		if (!(select instanceof HTMLSelectElement) || !select.matches('[data-contents-add]') || !select.value) return;
-		const field = select.closest<HTMLElement>('[data-set-contents]')!;
+		const field = select.closest<HTMLElement>('[data-kit-contents]')!;
 		const list = field.querySelector<HTMLElement>('[data-contents-list]')!;
 		const itemId = select.value;
 		const name = select.selectedOptions[0]?.textContent ?? '';
@@ -84,8 +84,8 @@ const removeClass = 'shrink-0 rounded-md px-2 py-1 text-xs text-text-muted hover
 			input.value = value;
 			return input;
 		};
-		if (field.dataset.setRef !== undefined) {
-			const ref = hidden('compRef[]', field.dataset.setRef);
+		if (field.dataset.kitRef !== undefined) {
+			const ref = hidden('compRef[]', field.dataset.kitRef);
 			ref.setAttribute('data-comp-ref', '');
 			line.append(ref);
 		}
@@ -109,7 +109,7 @@ const removeClass = 'shrink-0 rounded-md px-2 py-1 text-xs text-text-muted hover
 	document.addEventListener('click', (event) => {
 		const button = (event.target as Element | null)?.closest('[data-contents-remove]');
 		if (!button) return;
-		const field = button.closest('[data-set-contents]');
+		const field = button.closest('[data-kit-contents]');
 		button.closest('li')?.remove();
 		field?.dispatchEvent(new Event('input', { bubbles: true }));
 	});

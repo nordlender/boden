@@ -12,7 +12,7 @@ import BackLink from '../../components/ui/BackLink.astro';
 import VariantPicker from '../../components/shop/VariantPicker.astro';
 import ProductAvailability from '../../components/availability/ProductAvailability.astro';
 import AvailabilityCalendarSkeleton from '../../components/availability/AvailabilityCalendarSkeleton.astro';
-import { variantKey } from '../../lib/availabilityCalendar';
+import { articleKey } from '../../lib/availabilityCalendar';
 import { getShopProductBySlug, pickInitialVariant } from '../../lib/shop';
 
 const { slug } = Astro.params;
@@ -25,13 +25,13 @@ if (!product) {
 	return new Response(null, { status: 404 });
 }
 
-// The `?item=`/`?set=` preselect (from an ItemCard link or a picker click)
+// The `?item=`/`?kit=` preselect (from an ItemCard link or a picker click)
 // is resolved here, so the first paint already shows that variant;
 // VariantPicker's script only handles later clicks.
 const initialVariant = pickInitialVariant(product, Astro.url.searchParams);
 const initialImageUrl = initialVariant?.imageUrl ?? product.thumbnailImageUrl ?? null;
 // Category, subcategory and option count, shown as one line under the title.
-const variantCount = product.items.length || product.sets.length;
+const variantCount = product.items.length || product.kits.length;
 const meta = [
 	product.categoryName,
 	product.subcategoryName,
@@ -39,7 +39,7 @@ const meta = [
 ].filter((part): part is string => Boolean(part));
 // Which variant's availability calendar shows (see ProductAvailability.astro);
 // VariantPicker's script keeps it in sync with the selection.
-const initialVariantKey = initialVariant ? variantKey(initialVariant.kind, initialVariant.id) : '';
+const initialVariantKey = initialVariant ? articleKey(initialVariant.kind, initialVariant.id) : '';
 ---
 
 <BaseLayout title={product.title}>
@@ -82,12 +82,12 @@ const initialVariantKey = initialVariant ? variantKey(initialVariant.kind, initi
 					{product.description && <p class="max-w-[65ch] text-base leading-relaxed text-text-muted">{product.description}</p>}
 
 					{
-						product.items.length === 0 && product.sets.length === 0 ? (
+						product.items.length === 0 && product.kits.length === 0 ? (
 							<p class="text-sm text-text-muted">No items available for this product yet.</p>
 						) : (
 							<VariantPicker
 								items={product.items}
-								sets={product.sets}
+								kits={product.kits}
 								productSlug={product.slug}
 								thumbnailImageUrl={product.thumbnailImageUrl}
 								variantKeys={product.variantKeys}

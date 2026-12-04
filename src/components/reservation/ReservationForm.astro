@@ -22,8 +22,8 @@ interface Props {
 const { cartLines, pickupWindows, maxRentalDays, name, email, mobile, hasUnpaidFees, userIsMember } = Astro.props;
 
 const lineRefs: ReservationCartLineRef[] = cartLines.map((line) =>
-	'setId' in line
-		? { key: entryKey({ setId: line.setId }), setId: line.setId, quantity: line.quantity }
+	'kitId' in line
+		? { key: entryKey({ kitId: line.kitId }), kitId: line.kitId, quantity: line.quantity }
 		: { key: entryKey({ itemId: line.itemId }), itemId: line.itemId, quantity: line.quantity },
 );
 ---

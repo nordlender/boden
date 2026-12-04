@@ -49,13 +49,13 @@ describe('parseProductSaveForm', () => {
 		expect(absent.ok && absent.input.variantKey).toBeUndefined();
 	});
 
-	it('collects sets with their contents, adding up repeated items', () => {
+	it('collects kits with their contents, adding up repeated items', () => {
 		const parsed = parseProductSaveForm(
 			form([
 				...details,
-				['setRef[]', 's7'],
-				['setName[]', ''],
-				['setLabel[]', ' M '],
+				['kitRef[]', 's7'],
+				['kitName[]', ''],
+				['kitLabel[]', ' M '],
 				['compRef[]', 's7'],
 				['compItem[]', '3'],
 				['compQty[]', '1'],
@@ -64,17 +64,17 @@ describe('parseProductSaveForm', () => {
 				['compQty[]', '2'],
 			]),
 		);
-		expect(parsed.ok && parsed.input.sets).toEqual([{ ref: { kind: 'existing', id: 7 }, name: '', label: 'M', components: [{ itemId: 3, quantity: 3 }] }]);
+		expect(parsed.ok && parsed.input.kits).toEqual([{ ref: { kind: 'existing', id: 7 }, name: '', label: 'M', components: [{ itemId: 3, quantity: 3 }] }]);
 	});
 
-	it('refuses bad refs, orphan cells, bad quantities and a mix of items and sets', () => {
+	it('refuses bad refs, orphan cells, bad quantities and a mix of items and kits', () => {
 		expect(parseProductSaveForm(form([...details, ['rowRef[]', 's4'], ['rowName[]', '']])).ok).toBe(false);
 		expect(parseProductSaveForm(form([...details, ['cellRef[]', 'i9'], ['cellKey[]', 'Size'], ['cellValue[]', 'M']])).ok).toBe(false);
 		expect(
-			parseProductSaveForm(form([...details, ['setRef[]', 'n1'], ['setName[]', ''], ['setLabel[]', ''], ['compRef[]', 'n1'], ['compItem[]', '3'], ['compQty[]', '0']])).ok,
+			parseProductSaveForm(form([...details, ['kitRef[]', 'n1'], ['kitName[]', ''], ['kitLabel[]', ''], ['compRef[]', 'n1'], ['compItem[]', '3'], ['compQty[]', '0']])).ok,
 		).toBe(false);
 		expect(
-			parseProductSaveForm(form([...details, ['rowRef[]', 'i1'], ['rowName[]', ''], ['setRef[]', 's1'], ['setName[]', ''], ['setLabel[]', '']])).ok,
+			parseProductSaveForm(form([...details, ['rowRef[]', 'i1'], ['rowName[]', ''], ['kitRef[]', 's1'], ['kitName[]', ''], ['kitLabel[]', '']])).ok,
 		).toBe(false);
 	});
 

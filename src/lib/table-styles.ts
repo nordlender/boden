@@ -3,13 +3,13 @@
 // button-styles.ts.
 //
 // `roomy` is the default for a page-level table (orders, pickup days);
-// `dense` is for a small table nested inside something else (a set's
+// `dense` is for a small table nested inside something else (a kit's
 // component breakdown on the product page) where full padding would swamp
 // its container. Each density carries its own text size, so a table never
 // needs a second, competing `text-*` class on top.
 //
 // Plain strings, so a client-side <script> that builds a table at runtime
-// (VariantPicker.astro's set breakdown) can import and reuse them too —
+// (VariantPicker.astro's kit breakdown) can import and reuse them too —
 // server-rendered and script-rendered copies of a table then always match.
 
 export type TableDensity = 'roomy' | 'dense';
@@ -57,5 +57,5 @@ export const gridTableHeaderClasses =
 export const gridTableRowClasses = 'items-center gap-x-3 gap-y-2 px-card py-3 text-sm';
 
 // Toolbar strip between a panel's title and its table (bulk actions,
-// dropdowns) — see catalogue/SelectionBar.astro, wizard/sets/SetToolbar.astro.
+// dropdowns) — see catalogue/SelectionBar.astro, wizard/kits/KitToolbar.astro.
 export const tableToolbarClasses = 'flex flex-wrap items-center gap-controls border-b border-border bg-bg-subtle px-card py-3';

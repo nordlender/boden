@@ -3,11 +3,11 @@
 // reached only when logged in with role === 'admin'.
 //
 // The Catalogue's Products tab: every product as a collapsible section over
-// its own table (its items in its own attribute columns, or its sets),
+// its own table (its items in its own attribute columns, or its kits),
 // Unpublished or Published, an amber dot when something needs fixing.
-// Items and sets without a product collect in "Needs a product" on top.
+// Items and kits without a product collect in "Needs a product" on top.
 //
-//   ?q=        search: product, category, item/set name or id, values
+//   ?q=        search: product, category, item/kit name or id, values
 //   ?show=     needs-work (with "N to fix") or unassigned
 //   ?edit=<id> that product in edit mode (ProductEditor): the rest of the
 //              page closes and locks until Save or Cancel
@@ -27,7 +27,7 @@ import Callout from '../../components/ui/Callout.astro';
 import Badge from '../../components/ui/Badge.astro';
 import { getCatalogue, type ProductOverview } from '../../lib/productAdmin';
 import { listProductOptions, type WizardItem } from '../../lib/wizard';
-import { listComponentItemOptions, type WizardSet } from '../../lib/setWizard';
+import { listComponentItemOptions, type WizardKit } from '../../lib/kitWizard';
 import { listCategoryOptions, listSubcategoryOptions } from '../../lib/products';
 import { matchesSearch, readSearchQuery } from '../../lib/catalogue';
 import { chipBaseClasses } from '../../lib/button-styles';
@@ -54,7 +54,7 @@ const editHref = (id: number) => {
 const assignError = url.searchParams.get('assignError');
 const redirectTo = url.pathname + url.search;
 
-const [{ products, unassignedItems, unassignedSets }, productOptions, contentsOptions, categories, subcategories] = await Promise.all([
+const [{ products, unassignedItems, unassignedKits }, productOptions, contentsOptions, categories, subcategories] = await Promise.all([
 	getCatalogue(),
 	listProductOptions(),
 	listComponentItemOptions(),
@@ -65,7 +65,7 @@ const editing = editId ? (products.find((product) => product.id === editId) ?? n
 
 // --- Search -----------------------------------------------------------
 const itemFields = (item: WizardItem) => [item.name, item.id, `#${item.id}`, ...item.attributes.map((a) => a.value)];
-const setFields = (set: WizardSet) => [set.name, set.id, `#${set.id}`, set.label, ...set.components.map((c) => c.name)];
+const kitFields = (kit: WizardKit) => [kit.name, kit.id, `#${kit.id}`, kit.label, ...kit.components.map((c) => c.name)];
 const productFields = (product: ProductOverview) => [product.title, product.categoryName, product.subcategoryName];
 
 // A product whose own name matches shows everything; otherwise only the rows
@@ -73,23 +73,23 @@ const productFields = (product: ProductOverview) => [product.title, product.cate
 interface Visible {
 	product: ProductOverview;
 	items: WizardItem[];
-	sets: WizardSet[];
+	kits: WizardKit[];
 }
 const searched: Visible[] = products.flatMap((product) => {
-	if (!q || matchesSearch(q, productFields(product))) return [{ product, items: product.items, sets: product.sets }];
+	if (!q || matchesSearch(q, productFields(product))) return [{ product, items: product.items, kits: product.kits }];
 	const items = product.items.filter((item) => matchesSearch(q, [...productFields(product), ...itemFields(item)]));
-	const sets = product.sets.filter((set) => matchesSearch(q, [...productFields(product), ...setFields(set)]));
-	return items.length + sets.length > 0 ? [{ product, items, sets }] : [];
+	const kits = product.kits.filter((kit) => matchesSearch(q, [...productFields(product), ...kitFields(kit)]));
+	return items.length + kits.length > 0 ? [{ product, items, kits }] : [];
 });
 const looseItems = unassignedItems.filter((item) => matchesSearch(q, itemFields(item)));
-const looseSets = unassignedSets.filter((set) => matchesSearch(q, setFields(set)));
-const looseCount = looseItems.length + looseSets.length;
+const looseKits = unassignedKits.filter((kit) => matchesSearch(q, kitFields(kit)));
+const looseCount = looseItems.length + looseKits.length;
 const needsWorkCount = searched.filter(({ product }) => product.workIssues.length > 0).length;
 
 const visible = editing
 	? searched.some(({ product }) => product.id === editing.id)
 		? searched
-		: [...searched, { product: editing, items: editing.items, sets: editing.sets }].sort((a, b) => a.product.title.localeCompare(b.product.title))
+		: [...searched, { product: editing, items: editing.items, kits: editing.kits }].sort((a, b) => a.product.title.localeCompare(b.product.title))
 	: show === 'unassigned'
 		? []
 		: show === 'needs-work'
@@ -143,7 +143,7 @@ const formId = 'catalogue-selection';
 
 	{assignError?.startsWith('product_has_') && (
 		<Callout variant="warning" title="Can't move them there">
-			<p>That product holds {assignError === 'product_has_sets' ? 'sets' : 'items'}, and a product holds items or sets, not both. Pick another product, or add a new one.</p>
+			<p>That product holds {assignError === 'product_has_kits' ? 'kits' : 'items'}, and a product holds items or kits, not both. Pick another product, or add a new one.</p>
 		</Callout>
 	)}
 
@@ -168,13 +168,13 @@ const formId = 'catalogue-selection';
 					<Badge tone="warning" class="tabular-nums">{looseCount}</Badge>
 					<p class="text-xs text-text-muted sm:ml-auto">Members can't see these. Select them, then <strong class="font-semibold text-text">Set product</strong>.</p>
 				</header>
-				{!editing && <ProductTable formId={formId} items={looseItems} sets={looseSets} mixed />}
+				{!editing && <ProductTable formId={formId} items={looseItems} kits={looseKits} mixed />}
 			</section>
 		)}
 
 		{visible.length > 0 ? (
 			<div class:list={[cardClasses, 'overflow-clip']}>
-				{visible.map(({ product, items, sets }) => {
+				{visible.map(({ product, items, kits }) => {
 					const isEditing = editing?.id === product.id;
 					return (
 						<ProductSection product={product} editHref={editHref(product.id)} editing={isEditing} locked={Boolean(editing) && !isEditing} showWorkCount={show === 'needs-work'}>
@@ -182,10 +182,10 @@ const formId = 'catalogue-selection';
 								<ProductEditor product={product} categories={categories} subcategories={subcategories} contentsOptions={contentsOptions} publishBlocked={publishBlocked} saveError={saveError} listUrl={listUrl} />
 							) : product.kind === 'empty' ? (
 								<p class="px-card py-4 text-sm text-text-muted">
-									Nothing in it yet. <a href={editHref(product.id)} class="font-medium text-accent-text underline-offset-4 hover:underline">Edit</a> to add items or sets here, or move some in with <strong class="font-semibold text-text">Set product</strong>.
+									Nothing in it yet. <a href={editHref(product.id)} class="font-medium text-accent-text underline-offset-4 hover:underline">Edit</a> to add items or kits here, or move some in with <strong class="font-semibold text-text">Set product</strong>.
 								</p>
 							) : (
-								!editing && <ProductTable formId={formId} keys={product.kind === 'items' ? product.keys : []} items={items} sets={sets} />
+								!editing && <ProductTable formId={formId} keys={product.kind === 'items' ? product.keys : []} items={items} kits={kits} />
 							)}
 						</ProductSection>
 					);

@@ -1,7 +1,7 @@
 export const prerender = false;
 
 // Add → Product: just a title. The product starts Unpublished, and the
-// catalogue opens on it (#product-<id>) so the admin can add items or sets
+// catalogue opens on it (#product-<id>) so the admin can add items or kits
 // to it, or press Edit.
 // Also gated by src/middleware/prefixes.ts's ROUTE_RULES ('/api/products'),
 // but that's defense-in-depth — keep this inline check too (see prefixes.ts).

@@ -57,7 +57,7 @@ describe('saveProduct', () => {
 				{ ref: { kind: 'existing', id: itemId }, name: '', values: new Map([['Size', 'M'], ['Color', 'Red']]) },
 				{ ref: { kind: 'new', key: '1' }, name: '', values: new Map([['Size', 'L'], ['Color', 'Blue']]) },
 			],
-			sets: [],
+			kits: [],
 		});
 		expect(result).toEqual({ ok: true, status: 'hidden', blocked: [] });
 
@@ -76,7 +76,7 @@ describe('saveProduct', () => {
 
 	it('keeps a typed name', async () => {
 		const { productId, itemId } = seed();
-		await saveProduct(productId, { details: details(), newKeys: [], variantKey: 'Size', items: [{ ref: { kind: 'existing', id: itemId }, name: 'Spare Harness', values: new Map([['Size', 'S']]) }], sets: [] });
+		await saveProduct(productId, { details: details(), newKeys: [], variantKey: 'Size', items: [{ ref: { kind: 'existing', id: itemId }, name: 'Spare Harness', values: new Map([['Size', 'S']]) }], kits: [] });
 		expect(testDb.select().from(schema.items).where(eq(schema.items.id, itemId)).get()!.name).toBe('spare-harness');
 	});
 
@@ -90,7 +90,7 @@ describe('saveProduct', () => {
 				{ ref: { kind: 'existing', id: itemId }, name: '', values: new Map([['Size', 'M']]) },
 				{ ref: { kind: 'new', key: '1' }, name: '', values: new Map([['Size', 'M']]) },
 			],
-			sets: [],
+			kits: [],
 		});
 		expect(result.ok && result.status).toBe('hidden');
 		expect(result.ok && result.blocked.map((issue) => issue.kind)).toEqual(['variant_repeats']);
@@ -100,51 +100,51 @@ describe('saveProduct', () => {
 
 	it('publishes when nothing blocks', async () => {
 		const { productId, itemId } = seed();
-		const result = await saveProduct(productId, { details: details('published'), newKeys: [], variantKey: null, items: [{ ref: { kind: 'existing', id: itemId }, name: '', values: new Map([['Size', 'S']]) }], sets: [] });
+		const result = await saveProduct(productId, { details: details('published'), newKeys: [], variantKey: null, items: [{ ref: { kind: 'existing', id: itemId }, name: '', values: new Map([['Size', 'S']]) }], kits: [] });
 		expect(result).toEqual({ ok: true, status: 'published', blocked: [] });
 	});
 
 	it('refuses rows from another product and a variant column that does not exist', async () => {
 		const { productId } = seed();
 		const other = testDb.insert(schema.items).values({ slug: 'x', name: 'x' }).returning().get();
-		expect((await saveProduct(productId, { details: details(), newKeys: [], variantKey: undefined, items: [{ ref: { kind: 'existing', id: other.id }, name: '', values: new Map() }], sets: [] })).ok).toBe(false);
-		expect((await saveProduct(productId, { details: details(), newKeys: [], variantKey: 'Weight', items: [], sets: [] })).ok).toBe(false);
+		expect((await saveProduct(productId, { details: details(), newKeys: [], variantKey: undefined, items: [{ ref: { kind: 'existing', id: other.id }, name: '', values: new Map() }], kits: [] })).ok).toBe(false);
+		expect((await saveProduct(productId, { details: details(), newKeys: [], variantKey: 'Weight', items: [], kits: [] })).ok).toBe(false);
 		// Nothing was written.
 		expect(testDb.select().from(schema.products).where(eq(schema.products.id, productId)).get()!.title).toBe('Harness');
 	});
 
-	it('saves set labels, names and whole contents, and adds new sets', async () => {
+	it('saves kit labels, names and whole contents, and adds new kits', async () => {
 		const product = testDb.insert(schema.products).values({ slug: 'kit', title: 'Rope Kit' }).returning().get();
-		const set = testDb.insert(schema.sets).values({ slug: 'kit-1', name: 'kit', productId: product.id }).returning().get();
+		const kit = testDb.insert(schema.kits).values({ slug: 'kit-1', name: 'kit', productId: product.id }).returning().get();
 		const [a, b] = ['a', 'b'].map((slug) => testDb.insert(schema.items).values({ slug, name: slug }).returning().get());
-		testDb.insert(schema.setItems).values({ setId: set.id, itemId: a.id, quantity: 1 }).run();
+		testDb.insert(schema.kitComponents).values({ kitId: kit.id, itemId: a.id, quantity: 1 }).run();
 
 		const result = await saveProduct(product.id, {
 			details: { ...details(), title: 'Rope Kit' },
 			newKeys: [],
 			variantKey: undefined,
 			items: [],
-			sets: [
-				{ ref: { kind: 'existing', id: set.id }, name: '', label: 'S', components: [{ itemId: b.id, quantity: 2 }] },
+			kits: [
+				{ ref: { kind: 'existing', id: kit.id }, name: '', label: 'S', components: [{ itemId: b.id, quantity: 2 }] },
 				{ ref: { kind: 'new', key: '1' }, name: '', label: 'M', components: [{ itemId: a.id, quantity: 1 }] },
 			],
 		});
 		expect(result.ok).toBe(true);
-		const rows = testDb.select().from(schema.sets).where(eq(schema.sets.productId, product.id)).all();
+		const rows = testDb.select().from(schema.kits).where(eq(schema.kits.productId, product.id)).all();
 		expect(rows.map((row) => [row.name, row.label])).toEqual([['rope-kit-s', 'S'], ['rope-kit-m', 'M']]);
-		expect(testDb.select({ itemId: schema.setItems.itemId, quantity: schema.setItems.quantity }).from(schema.setItems).where(eq(schema.setItems.setId, set.id)).all()).toEqual([{ itemId: b.id, quantity: 2 }]);
+		expect(testDb.select({ itemId: schema.kitComponents.itemId, quantity: schema.kitComponents.quantity }).from(schema.kitComponents).where(eq(schema.kitComponents.kitId, kit.id)).all()).toEqual([{ itemId: b.id, quantity: 2 }]);
 	});
 
-	it('refuses adding items to a product of sets', async () => {
+	it('refuses adding items to a product of kits', async () => {
 		const product = testDb.insert(schema.products).values({ slug: 'kit', title: 'Kit' }).returning().get();
-		testDb.insert(schema.sets).values({ slug: 'kit-1', name: 'kit', productId: product.id }).run();
-		const result = await saveProduct(product.id, { details: details(), newKeys: [], variantKey: undefined, items: [{ ref: { kind: 'new', key: '1' }, name: '', values: new Map() }], sets: [] });
-		expect(result).toEqual({ ok: false, error: 'A product holds items or sets, not both', code: 'kind_conflict' });
+		testDb.insert(schema.kits).values({ slug: 'kit-1', name: 'kit', productId: product.id }).run();
+		const result = await saveProduct(product.id, { details: details(), newKeys: [], variantKey: undefined, items: [{ ref: { kind: 'new', key: '1' }, name: '', values: new Map() }], kits: [] });
+		expect(result).toEqual({ ok: false, error: 'A product holds items or kits, not both', code: 'kind_conflict' });
 	});
 
 	it('gives new columns a blank value on every existing item, and sortOrders after the existing ones', async () => {
 		const { productId, itemId } = seed();
-		await saveProduct(productId, { details: details(), newKeys: ['Color', 'Weight'], variantKey: undefined, items: [], sets: [] });
+		await saveProduct(productId, { details: details(), newKeys: ['Color', 'Weight'], variantKey: undefined, items: [], kits: [] });
 
 		const keys = testDb
 			.select({ name: schema.productAttributeKeys.name, sortOrder: schema.productAttributeKeys.sortOrder })
@@ -165,7 +165,7 @@ describe('saveProduct', () => {
 		const protection = testDb.insert(schema.categories).values({ name: 'Protection', slug: 'protection' }).returning().get();
 		const apparel = testDb.insert(schema.categories).values({ name: 'Apparel', slug: 'apparel' }).returning().get();
 		const cams = testDb.insert(schema.subcategories).values({ categoryId: protection.id, name: 'Cams', slug: 'cams' }).returning().get();
-		const result = await saveProduct(productId, { details: { ...details(), categoryId: apparel.id, subcategoryId: cams.id }, newKeys: [], variantKey: undefined, items: [], sets: [] });
+		const result = await saveProduct(productId, { details: { ...details(), categoryId: apparel.id, subcategoryId: cams.id }, newKeys: [], variantKey: undefined, items: [], kits: [] });
 		expect(result.ok).toBe(false);
 		expect(testDb.select().from(schema.products).where(eq(schema.products.id, productId)).get()!.title).toBe('Harness');
 	});
@@ -177,7 +177,7 @@ describe('saveProduct', () => {
 			newKeys: ['size'],
 			variantKey: undefined,
 			items: [{ ref: { kind: 'existing', id: itemId }, name: '', values: new Map([['size', '']]) }],
-			sets: [],
+			kits: [],
 		});
 		expect(result).toMatchObject({ ok: false, code: 'column_exists' });
 		expect(valuesOf(itemId)).toEqual([{ key: 'Size', value: 'S' }]);

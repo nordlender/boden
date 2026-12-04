@@ -1,7 +1,7 @@
 export const prerender = false;
 
 // The catalogue's product edit mode (ProductEditor.astro) saves through here:
-// details, columns, variant, rows, names and set contents in one go
+// details, columns, variant, rows, names and kit contents in one go
 // (lib/productSave.ts). Lands back on the list as the admin left it
 // (`redirectTo`: its search and filter), at this product. If publishing was
 // refused (a blocking issue remains), or the save was (?error=<code>, e.g.

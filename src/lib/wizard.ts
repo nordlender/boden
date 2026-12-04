@@ -3,8 +3,8 @@ import { items, products, productAttributeKeys, itemAttributeValues, units } fro
 import { eq, and, inArray } from 'drizzle-orm';
 import { getRealAvailability } from './availability';
 import { itemStockExtras } from './units';
-import { assertProductAcceptsKind } from './wizardVariants';
-import { autoVariantName, isAutoName, resolveVariantName } from './variantNames';
+import { assertProductAcceptsKind } from './wizardArticles';
+import { autoArticleName, isAutoName, resolveArticleName } from './articleNames';
 
 export interface WizardAttribute {
 	key: string;
@@ -83,10 +83,10 @@ export async function getWizardItems(): Promise<{ unassigned: WizardItem[]; assi
 export interface ProductOption {
 	id: number;
 	title: string;
-	// What it holds now. A product holds items or sets, never both, so an
-	// item can only go under an 'items' or 'empty' product, a set under a
-	// 'sets' or 'empty' one.
-	kind: 'items' | 'sets' | 'empty';
+	// What it holds now. A product holds items or kits, never both, so an
+	// item can only go under an 'items' or 'empty' product, a kit under a
+	// 'kits' or 'empty' one.
+	kind: 'items' | 'kits' | 'empty';
 	// The column members choose by, if chosen: an item added under it is
 	// named from its value here.
 	variantKey: string | null;
@@ -100,14 +100,14 @@ export async function listProductOptions(): Promise<ProductOption[]> {
 		with: {
 			attributeKeys: { columns: { name: true, isVariant: true } },
 			items: { columns: { id: true }, where: (t, { eq }) => eq(t.archived, false), limit: 1 },
-			sets: { columns: { id: true }, where: (t, { eq }) => eq(t.archived, false), limit: 1 },
+			kits: { columns: { id: true }, where: (t, { eq }) => eq(t.archived, false), limit: 1 },
 		},
 	});
 	return rows.map((row) => ({
 		id: row.id,
 		title: row.title,
 		status: row.status,
-		kind: row.sets.length > 0 ? 'sets' : row.items.length > 0 ? 'items' : 'empty',
+		kind: row.kits.length > 0 ? 'kits' : row.items.length > 0 ? 'items' : 'empty',
 		variantKey: row.attributeKeys.find((key) => key.isVariant)?.name ?? null,
 	}));
 }
@@ -126,7 +126,7 @@ function productTemplate(tx: Tx, productId: number) {
 }
 
 // Each item's name, product title and variant value as stored now, so a
-// change can tell which names were auto (variantNames.ts) and should follow.
+// change can tell which names were auto (articleNames.ts) and should follow.
 function autoNamedItems(tx: Tx, itemIds: number[]): Set<number> {
 	if (itemIds.length === 0) return new Set();
 	const rows = tx
@@ -164,7 +164,7 @@ function refreshAutoNames(tx: Tx, itemIds: Iterable<number>): void {
 			.where(eq(items.id, id))
 			.get();
 		if (!row || row.productId === null) continue;
-		const name = autoVariantName(row.title, variantValueOf(tx, id, row.productId));
+		const name = autoArticleName(row.title, variantValueOf(tx, id, row.productId));
 		if (name) tx.update(items).set({ name }).where(eq(items.id, id)).run();
 	}
 }
@@ -177,7 +177,7 @@ export class ItemInputError extends Error {}
 //
 // With a product, the item goes straight under it with a value for every
 // field of its template (the variant field takes `variantValue`), and a
-// blank name is derived from the product and that value (variantNames.ts).
+// blank name is derived from the product and that value (articleNames.ts).
 // Without one, the name is required.
 export async function createItem(input: {
 	name?: string;
@@ -191,7 +191,7 @@ export async function createItem(input: {
 		const template = input.productId ? productTemplate(tx, input.productId) : null;
 		if (input.productId) assertProductAcceptsKind(tx, input.productId, 'item');
 		const variantValue = input.variantValue?.trim() ?? '';
-		const name = resolveVariantName(input.name ?? '', template?.title, template?.variant ? variantValue : null);
+		const name = resolveArticleName(input.name ?? '', template?.title, template?.variant ? variantValue : null);
 		if (!name) throw new ItemInputError('Give the item a name, or choose its product');
 
 		const created = tx
@@ -288,7 +288,7 @@ export type BulkAttributeResult = { ok: true } | { ok: false; error: 'no_shared_
 // entry points", bulk). Applies every key/value pair to every selected
 // item, after confirming they all share one product (one attribute
 // template). Only that product's existing keys: new columns are added in the
-// product's edit mode, never from here. Auto-named items (variantNames.ts)
+// product's edit mode, never from here. Auto-named items (articleNames.ts)
 // follow a changed variant value.
 export async function setBulkAttributeValues(itemIds: number[], values: WizardAttribute[]): Promise<BulkAttributeResult> {
 	const productId = await sharedProductId(itemIds);

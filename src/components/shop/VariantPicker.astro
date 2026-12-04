@@ -1,23 +1,23 @@
 ---
 // Owns the "choose a variant, add to cart" form on the product page: the
 // variant buttons (when the product has more than one), the resulting
-// attribute list (items only), a set's automatically-derived "Includes"
+// attribute list (items only), a kit's automatically-derived "Includes"
 // breakdown, quantity cap, and add-to-cart button. Each variant's
 // attribute list/"Includes" breakdown is
 // server-rendered as its own panel; the client-side script only shows the
 // selected variant's panel and keeps the quantity cap, form inputs, and the
 // product image (rendered by the page above this form) in sync as the
 // selection changes. Which variant starts selected (`initialVariant`, e.g. a
-// `?item=<id>`/`?set=<id>` preselect from an ItemCard link) is decided by
+// `?item=<id>`/`?kit=<id>` preselect from an ItemCard link) is decided by
 // the page on the server (src/lib/shop.ts's pickInitialVariant), so the
 // first paint is already right, with or without JS.
 //
-// A product's variant slot is an item OR a set (src/db/schema.ts's `sets`
+// A product's variant slot is an item OR a kit (src/db/schema.ts's `kits`
 // comment), and the two are assumed mutually exclusive per product — a
-// product's variants are all items, or all sets, never a mix. This picker
+// product's variants are all items, or all kits, never a mix. This picker
 // enforces that assumption itself rather than trusting callers/data to hold
 // it: it picks exactly one kind (items, unless there are none) and never
-// shows a set as an option alongside an item, or vice versa.
+// shows a kit as an option alongside an item, or vice versa.
 //
 // Which attribute is the variant is the admin's choice (`variantKeys`, from
 // productAttributeKeys.isVariant): a button's text is that key's value
@@ -26,9 +26,9 @@
 // with no variant key flagged falls back to labelling buttons with every
 // attribute value, and nothing is omitted.
 //
-// A set has no attribute template of its own — a set's "Includes" content
+// A kit has no attribute template of its own — a kit's "Includes" content
 // is derived automatically from its components' own real attribute values
-// (src/lib/sets.ts's getSetComponentDisplayBulk), and its picker option
+// (src/lib/kits.ts's getKitComponentDisplayBulk), and its picker option
 // text is the admin's own manually-typed `label` (e.g. "S"), not anything
 // joined from attributes.
 //
@@ -36,36 +36,36 @@
 // form in a separate grid column) — the script below reaches it via the
 // same `[data-product-image]`/`[data-product-image-placeholder]` selectors
 // the page renders, rather than this component owning that markup too.
-import { productVariantKind, type InitialVariant, type ShopItem, type ShopSet } from '../../lib/shop';
-import type { SetComponentDisplay } from '../../lib/sets';
+import { productArticleKind, type InitialVariant, type ShopItem, type ShopKit } from '../../lib/shop';
+import type { KitComponentDisplay } from '../../lib/kits';
 import Button from '../ui/Button.astro';
 import AppIcon from '../icons/AppIcon.astro';
 import { formatAttributes } from '../../lib/attributes';
 import { tableClasses, tbodyRowClasses, tdClasses, theadRowClasses, thClasses } from '../../lib/table-styles';
 import { labelClasses } from '../../lib/form-styles';
-import { variantKey } from '../../lib/availabilityCalendar';
+import { articleKey } from '../../lib/availabilityCalendar';
 
 interface Props {
 	items: ShopItem[];
-	sets: ShopSet[];
+	kits: ShopKit[];
 	productSlug: string;
 	thumbnailImageUrl: string | null;
 	variantKeys: string[];
 	initialVariant: InitialVariant | null;
 }
 
-const { items, sets, productSlug, thumbnailImageUrl, variantKeys, initialVariant: initial } = Astro.props;
+const { items, kits, productSlug, thumbnailImageUrl, variantKeys, initialVariant: initial } = Astro.props;
 
 const variantKeySet = new Set(variantKeys);
 const hasVariantKeys = variantKeys.length > 0;
 
 type Variant =
 	| { kind: 'item'; id: number; imageUrl: string | null; inStock: number; attributes: { key: string; value: string }[]; variantValues: { key: string; value: string }[] }
-	| { kind: 'set'; id: number; imageUrl: string | null; inStock: number; label: string | null; componentDisplay: SetComponentDisplay[] };
+	| { kind: 'kit'; id: number; imageUrl: string | null; inStock: number; label: string | null; componentDisplay: KitComponentDisplay[] };
 
-const variantKind = productVariantKind({ items });
+const articleKind = productArticleKind({ items });
 const variants: Variant[] =
-	variantKind === 'item'
+	articleKind === 'item'
 		? items.map(
 				(item): Variant => ({
 					kind: 'item',
@@ -76,8 +76,8 @@ const variants: Variant[] =
 					variantValues: hasVariantKeys ? item.attributes.filter((a) => variantKeySet.has(a.key)) : item.attributes,
 				}),
 			)
-		: sets.map((set): Variant => ({ kind: 'set', id: set.id, imageUrl: set.imageUrl, inStock: set.inStock, label: set.label, componentDisplay: set.componentDisplay }));
-// Trusts the page's pickInitialVariant (same productVariantKind rule as
+		: kits.map((kit): Variant => ({ kind: 'kit', id: kit.id, imageUrl: kit.imageUrl, inStock: kit.inStock, label: kit.label, componentDisplay: kit.componentDisplay }));
+// Trusts the page's pickInitialVariant (same productArticleKind rule as
 // `variants` above) rather than picking again; a miss means the two have
 // drifted apart, so fail loudly instead of selecting a different variant
 // than the page's image and availability calendar show.
@@ -94,7 +94,7 @@ function optionLabel(variant: Variant): string {
 ---
 
 <!--
-	autocomplete="off": otherwise Firefox restores the hidden itemId/setId/
+	autocomplete="off": otherwise Firefox restores the hidden itemId/kitId/
 	quantity values on reload, so the form would submit a different variant or
 	quantity than the server-rendered selection shows (the script doesn't
 	re-sync on load).
@@ -105,7 +105,7 @@ function optionLabel(variant: Variant): string {
 		Exactly one of these is ever actually submitted — a disabled input is
 		left out of FormData entirely, so the script below toggles `disabled`
 		alongside `value` whenever the selected variant's kind changes, rather
-		than this form ever sending both an itemId and a setId.
+		than this form ever sending both an itemId and a kitId.
 	-->
 	<input
 		type="hidden"
@@ -116,17 +116,17 @@ function optionLabel(variant: Variant): string {
 	/>
 	<input
 		type="hidden"
-		name="setId"
-		data-variant-set-id
-		value={initialVariant?.kind === 'set' ? String(initialVariant.id) : ''}
-		disabled={initialVariant?.kind !== 'set'}
+		name="kitId"
+		data-variant-kit-id
+		value={initialVariant?.kind === 'kit' ? String(initialVariant.id) : ''}
+		disabled={initialVariant?.kind !== 'kit'}
 	/>
 
 	{
 		variants.length > 1 && (
 			<fieldset>
 				<legend class:list={['mb-3', labelClasses]}>
-					{variantKind === 'item' && hasVariantKeys ? variantKeys.join(' / ') : 'Choose a variant'}
+					{articleKind === 'item' && hasVariantKeys ? variantKeys.join(' / ') : 'Choose a variant'}
 				</legend>
 				<div data-variant-options class="flex flex-wrap gap-controls">
 					{variants.map((variant) => {
@@ -138,13 +138,13 @@ function optionLabel(variant: Variant): string {
 								aria-pressed={selected ? 'true' : 'false'}
 								data-variant-option
 								data-kind={variant.kind}
-								data-variant-key={variantKey(variant.kind, variant.id)}
+								data-variant-key={articleKey(variant.kind, variant.id)}
 								data-id={variant.id}
 								data-image={variant.imageUrl ?? thumbnailImageUrl ?? ''}
 								data-stock={variant.inStock}
 								class={`min-h-11 min-w-12 rounded-full border px-4 py-2 text-sm font-semibold transition-colors hover:border-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent aria-pressed:hover:border-accent ${variant.inStock > 0 ? 'border-border-interactive text-text' : 'border-border-strong text-disabled-text line-through'}`}
 							>
-								{variant.kind === 'set' ? `Set — ${label}` : label}
+								{variant.kind === 'kit' ? `Kit — ${label}` : label}
 								{variant.inStock <= 0 && <span class="sr-only"> (out of stock)</span>}
 							</button>
 						);
@@ -155,13 +155,13 @@ function optionLabel(variant: Variant): string {
 	}
 
 	{/*
-		Every variant's details (attribute list or set contents) are
+		Every variant's details (attribute list or kit contents) are
 		rendered here up front, one panel each; the script below
 		only toggles `hidden` to show the selected one, so this markup is the
 		single source of truth for how a variant's details look.
 	*/}
 	{variants.map((variant) => (
-		<div data-variant-panel={variantKey(variant.kind, variant.id)} hidden={variant !== initialVariant} class="flex flex-col gap-6">
+		<div data-variant-panel={articleKey(variant.kind, variant.id)} hidden={variant !== initialVariant} class="flex flex-col gap-6">
 			{variant.kind === 'item' && variant.attributes.length > 0 && (
 				<dl class="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-8 gap-y-2.5 text-sm">
 					{variant.attributes.map((attribute) => (
@@ -173,9 +173,9 @@ function optionLabel(variant: Variant): string {
 				</dl>
 			)}
 
-			{variant.kind === 'set' && (
+			{variant.kind === 'kit' && (
 				<div class="text-sm">
-					<p class:list={['mb-3', labelClasses]}>What's in the set</p>
+					<p class:list={['mb-3', labelClasses]}>What's in the kit</p>
 					<div class="flex flex-col gap-4">
 						{variant.componentDisplay.map((group) =>
 							group.kind === 'table' ? (
@@ -265,7 +265,7 @@ function optionLabel(variant: Variant): string {
 	const quantityDecrement = document.querySelector<HTMLButtonElement>('[data-quantity-decrement]');
 	const submitButton = document.querySelector<HTMLButtonElement>('[data-add-to-cart]');
 	const itemIdInput = document.querySelector<HTMLInputElement>('[data-variant-item-id]');
-	const setIdInput = document.querySelector<HTMLInputElement>('[data-variant-set-id]');
+	const kitIdInput = document.querySelector<HTMLInputElement>('[data-variant-kit-id]');
 
 	function setQuantity(value: number) {
 		if (!quantityInput) return;
@@ -310,24 +310,24 @@ function optionLabel(variant: Variant): string {
 			itemIdInput.disabled = kind !== 'item';
 			itemIdInput.value = kind === 'item' ? id : '';
 		}
-		if (setIdInput) {
-			setIdInput.disabled = kind !== 'set';
-			setIdInput.value = kind === 'set' ? id : '';
+		if (kitIdInput) {
+			kitIdInput.disabled = kind !== 'kit';
+			kitIdInput.value = kind === 'kit' ? id : '';
 		}
 
-		// Rendered server-side by variantKey(), so the panel and calendar keys
+		// Rendered server-side by articleKey(), so the panel and calendar keys
 		// never depend on this script repeating that format.
-		// Keeps the URL's `?item=`/`?set=` on the selected variant, so a reload
+		// Keeps the URL's `?item=`/`?kit=` on the selected variant, so a reload
 		// or shared link reopens it (the page picks it on the server).
-		if (kind === 'item' || kind === 'set') {
+		if (kind === 'item' || kind === 'kit') {
 			const url = new URL(location.href);
 			url.searchParams.delete('item');
-			url.searchParams.delete('set');
+			url.searchParams.delete('kit');
 			url.searchParams.set(kind, id);
 			history.replaceState(history.state, '', url);
 		}
 
-		const key = option.dataset.variantKey ?? '';
+		const key = option.dataset.articleKey ?? '';
 		for (const panel of panels) panel.hidden = panel.dataset.variantPanel !== key;
 
 		// Shows this variant's availability calendar (ProductAvailability.astro).

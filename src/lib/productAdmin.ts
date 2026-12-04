@@ -1,14 +1,14 @@
 // Everything the admin catalogue (/admin/products) shows: every product with
-// its items (attribute values, shelf counts) or sets (label, contents), its
+// its items (attribute values, shelf counts) or kits (label, contents), its
 // attribute columns and what the listing is missing (productReadiness.ts),
-// plus the items and sets that don't have a product yet. One loader for the
+// plus the items and kits that don't have a product yet. One loader for the
 // list and the edit mode, so the two can't disagree.
 import { db } from '../db/client';
 import { getWizardItems, type WizardItem } from './wizard';
-import { getWizardSets, type WizardSet } from './setWizard';
+import { getWizardKits, type WizardKit } from './kitWizard';
 import { listingIssues, workIssues, type ListingIssue, type ReadinessKey } from './productReadiness';
 
-export type ProductKind = 'items' | 'sets' | 'empty';
+export type ProductKind = 'items' | 'kits' | 'empty';
 
 export interface ProductOverview {
 	id: number;
@@ -23,10 +23,10 @@ export interface ProductOverview {
 	subcategoryName: string | null;
 	links: { label: string; url: string }[];
 	keys: ReadinessKey[];
-	// A product holds items or sets, never both; an empty one can take either.
+	// A product holds items or kits, never both; an empty one can take either.
 	kind: ProductKind;
 	items: WizardItem[];
-	sets: WizardSet[];
+	kits: WizardKit[];
 	// Physical copies across all its items.
 	unitCount: number;
 	issues: ListingIssue[];
@@ -37,11 +37,11 @@ export interface ProductOverview {
 export interface CatalogueData {
 	products: ProductOverview[];
 	unassignedItems: WizardItem[];
-	unassignedSets: WizardSet[];
+	unassignedKits: WizardKit[];
 }
 
 export async function getCatalogue(): Promise<CatalogueData> {
-	const [rows, { assigned: items, unassigned: unassignedItems }, { assigned: sets, unassigned: unassignedSets }] = await Promise.all([
+	const [rows, { assigned: items, unassigned: unassignedItems }, { assigned: kits, unassigned: unassignedKits }] = await Promise.all([
 		db.query.products.findMany({
 			orderBy: (t, { asc }) => asc(t.title),
 			with: {
@@ -52,12 +52,12 @@ export async function getCatalogue(): Promise<CatalogueData> {
 			},
 		}),
 		getWizardItems(),
-		getWizardSets(),
+		getWizardKits(),
 	]);
 
 	const products = rows.map((row): ProductOverview => {
 		const ownItems = items.filter((item) => item.productId === row.id);
-		const ownSets = sets.filter((set) => set.productId === row.id);
+		const ownKits = kits.filter((kit) => kit.productId === row.id);
 		const keys = row.attributeKeys.map((key) => ({ name: key.name, isVariant: key.isVariant }));
 		const issues = listingIssues({
 			thumbnailImageUrl: row.thumbnailImageUrl,
@@ -65,7 +65,7 @@ export async function getCatalogue(): Promise<CatalogueData> {
 			categoryId: row.categoryId,
 			keys,
 			items: ownItems,
-			sets: ownSets.map((set) => ({ label: set.label, componentCount: set.components.length })),
+			kits: ownKits.map((kit) => ({ label: kit.label, componentCount: kit.components.length })),
 		});
 		return {
 			id: row.id,
@@ -80,14 +80,14 @@ export async function getCatalogue(): Promise<CatalogueData> {
 			subcategoryName: row.subcategory?.name ?? null,
 			links: row.links.map((link) => ({ label: link.label, url: link.url })),
 			keys,
-			kind: ownSets.length > 0 ? 'sets' : ownItems.length > 0 ? 'items' : 'empty',
+			kind: ownKits.length > 0 ? 'kits' : ownItems.length > 0 ? 'items' : 'empty',
 			items: ownItems,
-			sets: ownSets,
+			kits: ownKits,
 			unitCount: ownItems.reduce((sum, item) => sum + item.totalStock, 0),
 			issues,
 			workIssues: workIssues(issues, row.status),
 		};
 	});
 
-	return { products, unassignedItems, unassignedSets };
+	return { products, unassignedItems, unassignedKits };
 }

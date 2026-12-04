@@ -1,8 +1,8 @@
 ---
 // The catalogue's bulk actions, in a bar that floats at the bottom of the
 // window only while rows are checked. A selection is one kind: checking a
-// set clears checked items and the other way round, because every action
-// here goes to /api/wizard/items/* or /api/wizard/sets/*.
+// kit clears checked items and the other way round, because every action
+// here goes to /api/wizard/items/* or /api/wizard/kits/*.
 //
 // Everything submits the page's one contentless selection form by id
 // (`form={formId}`): the checkboxes live in ProductTable, the fields here,
@@ -10,7 +10,7 @@
 // selected kind's routes.
 //
 //   Set product     only products that can take this kind (a product holds
-//                   items or sets, never both; an empty one takes either).
+//                   items or kits, never both; an empty one takes either).
 //   Set image       ImageMenu, its Apply re-pointed per kind.
 //   Set attributes  items of one product only, and only that product's
 //                   existing columns: new columns are added in Edit.
@@ -110,7 +110,7 @@ const productTitle = new Map(products.map((product) => [product.id, product.titl
 </FloatingBar>
 
 <script>
-	type Kind = 'items' | 'sets';
+	type Kind = 'items' | 'kits';
 
 	function checkboxes(formId: string) {
 		return [...document.querySelectorAll<HTMLInputElement>(`input.select-checkbox-input[form="${formId}"]`)];
@@ -163,7 +163,7 @@ const productTitle = new Map(products.map((product) => [product.id, product.titl
 		document.addEventListener('change', (event) => {
 			const input = event.target;
 			if (!(input instanceof HTMLInputElement) || !input.classList.contains('select-checkbox-input') || input.getAttribute('form') !== formId) return;
-			// One kind at a time: checking a set clears checked items, and back.
+			// One kind at a time: checking a kit clears checked items, and back.
 			if (input.checked) {
 				const kind = kindOf(input);
 				checkboxes(formId).forEach((other) => {

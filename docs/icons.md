@@ -173,7 +173,7 @@ behavior in a browser is a visual check.
 
 - Do we want a filled variant (`tabler:square-check-filled` etc.) for
   selected state instead of the outline style, for more visual contrast in
-  the table? Tabler ships both outline and filled sets. (If we go filled,
+  the table? Tabler ships both outline and filled kits. (If we go filled,
   the morph pair in `icon-nodes.ts` needs updating too — filled icons are
   currently unverified for morph quality since morphicons expects
   stroke-based, `fill="none"` shapes.)
@@ -184,7 +184,7 @@ behavior in a browser is a visual check.
   icon pipelines.
 - The dev server logs a harmless warning on every start: `Failed to load
   icons from "src/icons": ENOENT`. astro-icon also looks for a local
-  `src/icons/` directory of custom SVGs alongside the iconify sets; we don't
+  `src/icons/` directory of custom SVGs alongside the iconify kits; we don't
   have one. Not related to this work, easy to silence later (empty dir, or
   an explicit `iconDir` config) if the log noise bothers you.
 

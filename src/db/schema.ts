@@ -209,67 +209,67 @@ export const units = sqliteTable('units', {
 ]);
 
 // ---------------------------------------------------------------------------
-// Sets — an alternative to `items` for a product's variant slot. A product
-// points to an item OR a set for each of its variants (schema-v3 already
-// lets a product have several items as its variants, e.g. Size/Color; a set
+// Kits — an alternative to `items` for a product's variant slot. A product
+// points to an item OR a kit for each of its variants (schema-v3 already
+// lets a product have several items as its variants, e.g. Size/Color; a kit
 // is the same idea, except that variant resolves to a *bundle* of items
 // rather than one physical item — e.g. "Indoor Rope Climbing Set" comes in
-// S/M/L, each a `sets` row, each resolving via `setItems` to a harness of
+// S/M/L, each a `kits` row, each resolving via `kitComponents` to a harness of
 // that size plus a chalk bag and a belay device). Mirrors `items` in shape
 // (productId, slug, name, imageUrl, archived) so the two behave the same way
 // everywhere a product lists its variants.
 // ---------------------------------------------------------------------------
 
-export const sets = sqliteTable('sets', {
+export const kits = sqliteTable('kits', {
   id: integer('id').primaryKey({ autoIncrement: true }),
-  // Nullable/set-null, same rationale as items.productId: a set can exist
+  // Nullable/set-null, same rationale as items.productId: a kit can exist
   // unassigned, and deleting a product must never delete (or orphan the
-  // meaning of) a set that past orders' resolved items still reference.
+  // meaning of) a kit that past orders' resolved items still reference.
   productId: integer('product_id').references(() => products.id, { onDelete: 'set null' }),
   slug: text('slug').notNull().unique(),
   // Internal/admin-only label, same as items.name — never shown to customers.
   name: text('name').notNull(),
-  // Short customer-facing text distinguishing this set from its siblings
+  // Short customer-facing text distinguishing this kit from its siblings
   // under the same product (e.g. "S"/"M"/"L") — typed directly by the admin
-  // when creating the set, same as any other manually-entered field. There
-  // is deliberately no attribute-key/value template for sets (unlike items'
-  // productAttributeKeys/itemAttributeValues split): a set's *contents* are
+  // when creating the kit, same as any other manually-entered field. There
+  // is deliberately no attribute-key/value template for kits (unlike items'
+  // productAttributeKeys/itemAttributeValues split): a kit's *contents* are
   // shown automatically, derived from its components' own attribute values
-  // (see src/lib/sets.ts's getSetComponentDisplayBulk), but a set's own
+  // (see src/lib/kits.ts's getKitComponentDisplayBulk), but a kit's own
   // identity/label is not derived — the admin creates each variant by hand.
   label: text('label'),
   imageUrl: text('image_url'),
-  // Soft delete: a set that's ever been ordered has its resolved items
+  // Soft delete: a kit that's ever been ordered has its resolved items
   // living on in orderItems, independent of this row — same rationale as
   // items.archived.
   archived: integer('archived', { mode: 'boolean' }).notNull().default(false),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
 }, (table) => [
-  index('sets_product_id_idx').on(table.productId),
+  index('kits_product_id_idx').on(table.productId),
 ]);
 
 // ---------------------------------------------------------------------------
-// Set items — the bundle a set resolves into. A rental/order never
-// references a set directly (see orderItems above); at the moment an order
-// is placed, each cart line for a set is expanded into its setItems rows
-// (quantity multiplied by however many of the set were requested) and
-// inserted as ordinary orderItems rows. Kept here purely so a set's
+// Kit components — the bundle a kit resolves into. A rental/order never
+// references a kit directly (see orderItems above); at the moment an order
+// is placed, each cart line for a kit is expanded into its kitComponents rows
+// (quantity multiplied by however many of the kit were requested) and
+// inserted as ordinary orderItems rows. Kept here purely so a kit's
 // composition — and therefore its availability, computed from its
 // components' stock same as any other item — can be looked up.
 // ---------------------------------------------------------------------------
 
-export const setItems = sqliteTable('set_items', {
+export const kitComponents = sqliteTable('kit_components', {
   id: integer('id').primaryKey({ autoIncrement: true }),
-  setId: integer('set_id').notNull().references(() => sets.id, { onDelete: 'cascade' }),
+  kitId: integer('kit_id').notNull().references(() => kits.id, { onDelete: 'cascade' }),
   // No onDelete: a component item can't be hard-deleted out from under a
-  // set that still resolves to it — same convention as orderItems.itemId.
+  // kit that still resolves to it — same convention as orderItems.itemId.
   itemId: integer('item_id').notNull().references(() => items.id),
   quantity: integer('quantity').notNull().default(1),
 }, (table) => [
-  uniqueIndex('set_items_set_item_unique').on(table.setId, table.itemId),
-  index('set_items_set_id_idx').on(table.setId),
-  index('set_items_item_id_idx').on(table.itemId),
-  check('set_items_quantity_positive', sql`${table.quantity} > 0`),
+  uniqueIndex('kit_components_kit_item_unique').on(table.kitId, table.itemId),
+  index('kit_components_kit_id_idx').on(table.kitId),
+  index('kit_components_item_id_idx').on(table.itemId),
+  check('kit_components_quantity_positive', sql`${table.quantity} > 0`),
 ]);
 
 export const users = sqliteTable('users', {
@@ -522,7 +522,7 @@ export const productsRelations = relations(products, ({ one, many }) => ({
   // Convenience relation only — no real FK column on `products` (same
   // pattern as usersRelations' `many(orders)` below).
   items: many(items),
-  sets: many(sets),
+  kits: many(kits),
 }));
 
 export const productLinksRelations = relations(productLinks, ({ one }) => ({
@@ -547,7 +547,7 @@ export const itemsRelations = relations(items, ({ one, many }) => ({
   }),
   attributeValues: many(itemAttributeValues),
   orderItems: many(orderItems),
-  setItems: many(setItems),
+  kitComponents: many(kitComponents),
   units: many(units),
 }));
 
@@ -577,21 +577,21 @@ export const itemAttributeValuesRelations = relations(itemAttributeValues, ({ on
   }),
 }));
 
-export const setsRelations = relations(sets, ({ one, many }) => ({
+export const kitsRelations = relations(kits, ({ one, many }) => ({
   product: one(products, {
-    fields: [sets.productId],
+    fields: [kits.productId],
     references: [products.id],
   }),
-  setItems: many(setItems),
+  kitComponents: many(kitComponents),
 }));
 
-export const setItemsRelations = relations(setItems, ({ one }) => ({
-  set: one(sets, {
-    fields: [setItems.setId],
-    references: [sets.id],
+export const kitComponentsRelations = relations(kitComponents, ({ one }) => ({
+  kit: one(kits, {
+    fields: [kitComponents.kitId],
+    references: [kits.id],
   }),
   item: one(items, {
-    fields: [setItems.itemId],
+    fields: [kitComponents.itemId],
     references: [items.id],
   }),
 }));

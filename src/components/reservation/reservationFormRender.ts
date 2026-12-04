@@ -6,7 +6,7 @@
 // to render and calls these.
 import { badgeBaseClasses, badgeToneClasses } from '../../lib/badge-styles';
 
-// A row is either a plain item or a set (see cart.ts's CartLine) — this
+// A row is either a plain item or a kit (see cart.ts's CartLine) — this
 // module doesn't care which, it only ever paints `available`.
 export interface LineAvailability {
 	key: string;

@@ -76,7 +76,7 @@ disagree about `product_attribute_keys.is_variant` (see PR #362).
 
 ## `seed-example-catalog.mjs` + `seed-example-orders.mjs` — `npm run db:seed`
 
-Seeds the example catalog (categories, products, items, units, sets), then
+Seeds the example catalog (categories, products, items, units, kits), then
 example users, orders, pick-up days and messages on top of it, into the local
 db. Both are idempotent. CI runs it after migrating, as a smoke test that the seed still
 matches the schema.

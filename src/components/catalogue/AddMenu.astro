@@ -1,7 +1,7 @@
 ---
 // The Catalogue's single "Add" entry point (CatalogueShell's header
-// action), on both tabs. Product, Item and Set open their dialog
-// (AddProductDialog, AddVariantDialog), which the shell renders on every
+// action), on both tabs. Product, Item and Kit open their dialog
+// (AddProductDialog, AddArticleDialog), which the shell renders on every
 // tab, so adding never leaves the page you're on. Units always belong to
 // one item, so that row is a picker that goes straight to the chosen
 // item's units page with its "Add units" panel open.
@@ -20,7 +20,7 @@ const { itemOptions } = Astro.props;
 const dialogs = [
 	{ target: 'add-product-panel', icon: 'product', label: 'Product', hint: 'A shop listing, e.g. “Edelrid Harness”' },
 	{ target: 'add-item-panel', icon: 'item', label: 'Item', hint: 'One variant, e.g. “Harness, Green, M”' },
-	{ target: 'add-set-panel', icon: 'set', label: 'Set', hint: 'A bundle of items rented together' },
+	{ target: 'add-kit-panel', icon: 'kit', label: 'Kit', hint: 'A bundle of items rented together' },
 ] as const;
 ---
 <Dropdown ariaLabel="Add to the catalogue" align="right" panelClass="mt-2 w-[min(20rem,calc(100vw-2rem))]">

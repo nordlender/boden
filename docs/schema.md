@@ -241,67 +241,67 @@ export const units = sqliteTable('units', {
 ]);
 
 // ---------------------------------------------------------------------------
-// Sets — an alternative to `items` for a product's variant slot. A product
-// points to an item OR a set for each of its variants (schema-v3 already
-// lets a product have several items as its variants, e.g. Size/Color; a set
+// Kits — an alternative to `items` for a product's variant slot. A product
+// points to an item OR a kit for each of its variants (schema-v3 already
+// lets a product have several items as its variants, e.g. Size/Color; a kit
 // is the same idea, except that variant resolves to a *bundle* of items
 // rather than one physical item — e.g. "Indoor Rope Climbing Set" comes in
-// S/M/L, each a `sets` row, each resolving via `setItems` to a harness of
+// S/M/L, each a `kits` row, each resolving via `kitComponents` to a harness of
 // that size plus a chalk bag and a belay device). Mirrors `items` in shape
 // (productId, slug, name, imageUrl, archived) so the two behave the same way
 // everywhere a product lists its variants.
 // ---------------------------------------------------------------------------
 
-export const sets = sqliteTable('sets', {
+export const kits = sqliteTable('kits', {
   id: integer('id').primaryKey({ autoIncrement: true }),
-  // Nullable/set-null, same rationale as items.productId: a set can exist
+  // Nullable/set-null, same rationale as items.productId: a kit can exist
   // unassigned, and deleting a product must never delete (or orphan the
-  // meaning of) a set that past orders' resolved items still reference.
+  // meaning of) a kit that past orders' resolved items still reference.
   productId: integer('product_id').references(() => products.id, { onDelete: 'set null' }),
   slug: text('slug').notNull().unique(),
   // Internal/admin-only label, same as items.name — never shown to customers.
   name: text('name').notNull(),
-  // Short customer-facing text distinguishing this set from its siblings
+  // Short customer-facing text distinguishing this kit from its siblings
   // under the same product (e.g. "S"/"M"/"L") — typed directly by the admin
-  // when creating the set, same as any other manually-entered field. There
-  // is deliberately no attribute-key/value template for sets (unlike items'
-  // productAttributeKeys/itemAttributeValues split): a set's *contents* are
+  // when creating the kit, same as any other manually-entered field. There
+  // is deliberately no attribute-key/value template for kits (unlike items'
+  // productAttributeKeys/itemAttributeValues split): a kit's *contents* are
   // shown automatically, derived from its components' own attribute values
-  // (see src/lib/sets.ts's getSetComponentDisplayBulk), but a set's own
+  // (see src/lib/kits.ts's getKitComponentDisplayBulk), but a kit's own
   // identity/label is not derived — the admin creates each variant by hand.
   label: text('label'),
   imageUrl: text('image_url'),
-  // Soft delete: a set that's ever been ordered has its resolved items
+  // Soft delete: a kit that's ever been ordered has its resolved items
   // living on in orderItems, independent of this row — same rationale as
   // items.archived.
   archived: integer('archived', { mode: 'boolean' }).notNull().default(false),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
 }, (table) => [
-  index('sets_product_id_idx').on(table.productId),
+  index('kits_product_id_idx').on(table.productId),
 ]);
 
 // ---------------------------------------------------------------------------
-// Set items — the bundle a set resolves into. A rental/order never
-// references a set directly (see orderItems above); at the moment an order
-// is placed, each cart line for a set is expanded into its setItems rows
-// (quantity multiplied by however many of the set were requested) and
-// inserted as ordinary orderItems rows. Kept here purely so a set's
+// Kit components — the bundle a kit resolves into. A rental/order never
+// references a kit directly (see orderItems above); at the moment an order
+// is placed, each cart line for a kit is expanded into its kitComponents rows
+// (quantity multiplied by however many of the kit were requested) and
+// inserted as ordinary orderItems rows. Kept here purely so a kit's
 // composition — and therefore its availability, computed from its
 // components' stock same as any other item — can be looked up.
 // ---------------------------------------------------------------------------
 
-export const setItems = sqliteTable('set_items', {
+export const kitComponents = sqliteTable('kit_components', {
   id: integer('id').primaryKey({ autoIncrement: true }),
-  setId: integer('set_id').notNull().references(() => sets.id, { onDelete: 'cascade' }),
+  kitId: integer('kit_id').notNull().references(() => kits.id, { onDelete: 'cascade' }),
   // No onDelete: a component item can't be hard-deleted out from under a
-  // set that still resolves to it — same convention as orderItems.itemId.
+  // kit that still resolves to it — same convention as orderItems.itemId.
   itemId: integer('item_id').notNull().references(() => items.id),
   quantity: integer('quantity').notNull().default(1),
 }, (table) => [
-  uniqueIndex('set_items_set_item_unique').on(table.setId, table.itemId),
-  index('set_items_set_id_idx').on(table.setId),
-  index('set_items_item_id_idx').on(table.itemId),
-  check('set_items_quantity_positive', sql`${table.quantity} > 0`),
+  uniqueIndex('kit_components_kit_item_unique').on(table.kitId, table.itemId),
+  index('kit_components_kit_id_idx').on(table.kitId),
+  index('kit_components_item_id_idx').on(table.itemId),
+  check('kit_components_quantity_positive', sql`${table.quantity} > 0`),
 ]);
 
 export const users = sqliteTable('users', {
@@ -554,7 +554,7 @@ export const productsRelations = relations(products, ({ one, many }) => ({
   // Convenience relation only — no real FK column on `products` (same
   // pattern as usersRelations' `many(orders)` below).
   items: many(items),
-  sets: many(sets),
+  kits: many(kits),
 }));
 
 export const productLinksRelations = relations(productLinks, ({ one }) => ({
@@ -579,7 +579,7 @@ export const itemsRelations = relations(items, ({ one, many }) => ({
   }),
   attributeValues: many(itemAttributeValues),
   orderItems: many(orderItems),
-  setItems: many(setItems),
+  kitComponents: many(kitComponents),
   units: many(units),
 }));
 
@@ -609,21 +609,21 @@ export const itemAttributeValuesRelations = relations(itemAttributeValues, ({ on
   }),
 }));
 
-export const setsRelations = relations(sets, ({ one, many }) => ({
+export const kitsRelations = relations(kits, ({ one, many }) => ({
   product: one(products, {
-    fields: [sets.productId],
+    fields: [kits.productId],
     references: [products.id],
   }),
-  setItems: many(setItems),
+  kitComponents: many(kitComponents),
 }));
 
-export const setItemsRelations = relations(setItems, ({ one }) => ({
-  set: one(sets, {
-    fields: [setItems.setId],
-    references: [sets.id],
+export const kitComponentsRelations = relations(kitComponents, ({ one }) => ({
+  kit: one(kits, {
+    fields: [kitComponents.kitId],
+    references: [kits.id],
   }),
   item: one(items, {
-    fields: [setItems.itemId],
+    fields: [kitComponents.itemId],
     references: [items.id],
   }),
 }));
@@ -692,16 +692,16 @@ don't resurrect this.
 - `categoriesRelations`: many `subcategories`, many `products`
 - `subcategoriesRelations`: one `category`, many `products`
 - `productsRelations`: one `category`, one `subcategory`, many `productLinks`,
-  many `productAttributeKeys`, many `sets`, and — a Drizzle-only convenience relation,
+  many `productAttributeKeys`, many `kits`, and — a Drizzle-only convenience relation,
   with no real FK column on `products`, same pattern as `usersRelations`'
   `many(orders)` — many `items`
 - `productLinksRelations`: one `product`
 - `productAttributeKeysRelations`: one `product`, many `itemAttributeValues`
 - `itemsRelations`: one `product`, many `itemAttributeValues`, many `orderItems`,
-  many `setItems`, many `units`
+  many `kitComponents`, many `units`
 - `unitsRelations`: one `item`, many `messages` (as `notes`)
 - `messagesRelations`: one `unit` (nullable)
-- `setsRelations`: one `product`, many `setItems`; `setItemsRelations`: one `set`, one `item`
+- `kitsRelations`: one `product`, many `kitComponents`; `kitComponentsRelations`: one `kit`, one `item`
 - `itemAttributeValuesRelations`: one `item`, one `attribute` (→ `productAttributeKeys`)
 - `usersRelations`, `ordersRelations`, `orderItemsRelations`: unchanged from v2
 - `pickupRecurringRulesRelations`: one `createdBy` (→ `users`), many `generatedDays` (→ `pickupDays`)
@@ -803,45 +803,43 @@ now, just recording the idea.
 disambiguate on collision) — there's no combinatorial product+option naming
 to derive it from anymore, since items are named freeform.
 
-## Schema addition: sets (rentable bundles) — PR #212
-A product's variant slot can now point to a **set** instead of an item (a
-product's variants are all items or all sets, never a mix — enforced by the
-admin wizard) — a set resolves to a bundle of real items with
+## Schema addition: kits (rentable bundles) — PR #212
+A product's variant slot can now point to a **kit** instead of an item (a
+product's variants are all items or all kits, never a mix — enforced by the
+admin wizard) — a kit resolves to a bundle of real items with
 quantities, e.g. "Indoor Rope Climbing Set — M" -> Harness M + Chalk Bag +
 Singing Rock Rama Belay Device. Two new tables:
 
-- `sets` (id, productId nullable/set-null, slug, name, label nullable,
+- `kits` (id, productId nullable/set-null, slug, name, label nullable,
   imageUrl, archived, createdAt) — mostly mirrors `items`, except `label`: a
   plain, manually-typed short string (e.g. "S"/"M"/"L") the admin picks to
-  distinguish sibling sets. A set is a peer of `items` under a product, not
+  distinguish sibling kits. A kit is a peer of `items` under a product, not
   a child of it.
-- `setItems` (setId -> sets cascade, itemId -> items no-action, quantity) —
-  the bundle's composition. unique(setId, itemId).
+- `kitComponents` (kitId -> kits cascade, itemId -> items no-action, quantity) —
+  the bundle's composition. unique(kitId, itemId).
 
 Deliberately **no** `productAttributeKeys`/`itemAttributeValues`-style
-template for sets (an earlier version of this PR added exactly that —
-`setAttributeValues` — before the addition below replaced it): a set never
-gets its own admin-entered attribute values. What a set "includes" is
+template for kits (an earlier version of this PR added exactly that —
+`setAttributeValues` — before the addition below replaced it): a kit never
+gets its own admin-entered attribute values. What a kit "includes" is
 instead derived automatically at display time from its components' own
-already-existing attribute values — `src/lib/sets.ts`'s
-`getSetComponentDisplayBulk` groups components sharing an identical
+already-existing attribute values — `src/lib/kits.ts`'s
+`getKitComponentDisplayBulk` groups components sharing an identical
 attribute-key signature (i.e. the same product template) into one shared
 table (e.g. a rack of different cam sizes); anything else — a lone
 component, or one with no attribute keys at all — renders as a plain line.
 
-Orders/rentals still always reference items, never sets (unchanged
-invariant from the top of this doc) — a set cart entry is expanded into its
+Orders/rentals still always reference items, never kits (unchanged
+invariant from the top of this doc) — a kit cart entry is expanded into its
 component items, merged by itemId with any other demand for the same item
-in the cart, only at checkout (`src/lib/sets.ts`'s
-`resolveEntriesToItemQuantities`, called from `src/lib/orders.ts`). Sets are
-authored under `/admin/sets` (issue #214); `scripts/seed-example-catalog.mjs`
-seeds two example sets into the dev catalogue.
+in the cart, only at checkout (`src/lib/kits.ts`'s
+`resolveEntriesToItemQuantities`, called from `src/lib/orders.ts`). Kits are
+authored under `/admin/kits` (issue #214); `scripts/seed-example-catalog.mjs`
+seeds two example kits into the dev catalogue.
 
-Note: "Set" here (a rentable bundle) is unrelated to this doc's existing
-"Set dropdown"/"Set attributes"/"Set product" wizard-UI terminology above
-(a bulk-action menu for selected items) — an unfortunate naming collision,
-not a design relationship. Worth renaming one of the two if it causes
-confusion in practice.
+Note: kits were called "sets" until they were renamed, partly because
+"set" collided with this doc's "Set dropdown"/"Set attributes"/"Set
+product" wizard-UI verbs above (a bulk-action menu for selected items).
 
 ## Feature: homepage grid groups tiles by product, not item
 `getShopGridProducts()`/`groupShopItemsByProduct()` in `src/lib/shop.ts`
@@ -850,9 +848,9 @@ for the homepage grid, so a product's size/color variants share a single
 tile instead of one tile each. The representative item (used for the
 tile's image and its `?item=<id>` preselect link) is the first in-stock
 item in the group, falling back to the group's first item if none are in
-stock. A product whose variants are sets (`getShopSets()`) is grouped the
-same way and gets a `representativeSetId` with a `?set=<id>` link instead,
-plus a "Set" tag on the tile. The tile's stock number sums `inStock` across
+stock. A product whose variants are kits (`getShopKits()`) is grouped the
+same way and gets a `representativeKitId` with a `?kit=<id>` link instead,
+plus a "Kit" tag on the tile. The tile's stock number sums `inStock` across
 every variant in the group — an interim approach (issue #64 still owns the stock badge's final
 design), so it effectively reads "in stock if any item in the group is
 available." `ItemGrid.astro`/`ItemCard.astro` take product-level props now;

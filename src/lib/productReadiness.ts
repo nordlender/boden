@@ -5,7 +5,7 @@
 //
 // Two weights of issue:
 // - blocking: the product can't work in the shop as it stands (nothing to
-//   rent, members can't tell its items or sets apart, a set with nothing
+//   rent, members can't tell its items or kits apart, a kit with nothing
 //   in it). Publishing is refused until these are fixed.
 // - details: the listing would look unfinished (no photo, description or
 //   category). These never block, and only count as "needs work" once the
@@ -17,7 +17,7 @@ export interface ReadinessKey {
 	isVariant: boolean;
 }
 
-export interface ReadinessSet {
+export interface ReadinessKit {
 	label: string | null;
 	componentCount: number;
 }
@@ -28,7 +28,7 @@ export interface ReadinessInput {
 	categoryId: number | null;
 	keys: ReadinessKey[];
 	items: { attributes: { key: string; value: string }[] }[];
-	sets: ReadinessSet[];
+	kits: ReadinessKit[];
 }
 
 export type ListingIssueKind =
@@ -37,9 +37,9 @@ export type ListingIssueKind =
 	| 'no_variant'
 	| 'blank_values'
 	| 'variant_repeats'
-	| 'set_empty'
-	| 'set_label_missing'
-	| 'set_label_repeats'
+	| 'kit_empty'
+	| 'kit_label_missing'
+	| 'kit_label_repeats'
 	| 'no_photo'
 	| 'no_description'
 	| 'no_category';
@@ -69,10 +69,10 @@ function hasRepeats(values: string[]): boolean {
 export function listingIssues(input: ReadinessInput): ListingIssue[] {
 	const issues: ListingIssue[] = [];
 	const itemCount = input.items.length;
-	const setCount = input.sets.length;
+	const kitCount = input.kits.length;
 
-	if (itemCount === 0 && setCount === 0) {
-		issues.push({ kind: 'empty', section: 'contents', label: 'Nothing to rent', detail: 'Add an item or a set to it.', blocking: true });
+	if (itemCount === 0 && kitCount === 0) {
+		issues.push({ kind: 'empty', section: 'contents', label: 'Nothing to rent', detail: 'Add an item or a kit to it.', blocking: true });
 	}
 
 	if (itemCount > 0 && input.keys.length === 0) {
@@ -115,32 +115,32 @@ export function listingIssues(input: ReadinessInput): ListingIssue[] {
 		}
 	}
 
-	const emptySets = input.sets.filter((set) => set.componentCount === 0).length;
-	if (emptySets > 0) {
+	const emptyKits = input.kits.filter((kit) => kit.componentCount === 0).length;
+	if (emptyKits > 0) {
 		issues.push({
-			kind: 'set_empty',
+			kind: 'kit_empty',
 			section: 'contents',
-			label: emptySets === 1 ? 'A set is empty' : `${emptySets} sets are empty`,
-			detail: 'A set with no items in it can’t be rented.',
+			label: emptyKits === 1 ? 'A kit is empty' : `${emptyKits} kits are empty`,
+			detail: 'A kit with no items in it can’t be rented.',
 			blocking: true,
 		});
 	}
 
-	// A set's label is its variant value: what members pick it by.
-	if (setCount > 1) {
-		const labels = input.sets.map((set) => set.label?.trim() ?? '');
+	// A kit's label is its variant value: what members pick it by.
+	if (kitCount > 1) {
+		const labels = input.kits.map((kit) => kit.label?.trim() ?? '');
 		const missing = labels.filter((label) => label === '').length;
 		if (missing > 0) {
 			issues.push({
-				kind: 'set_label_missing',
+				kind: 'kit_label_missing',
 				section: 'contents',
-				label: plural(missing, 'set without a label', 'sets without a label'),
-				detail: `Members pick between ${plural(setCount, 'set')} by label, like S, M, L.`,
+				label: plural(missing, 'kit without a label', 'kits without a label'),
+				detail: `Members pick between ${plural(kitCount, 'kit')} by label, like S, M, L.`,
 				blocking: true,
 			});
 		}
 		if (hasRepeats(labels.filter(Boolean))) {
-			issues.push({ kind: 'set_label_repeats', section: 'contents', label: 'Labels repeat', detail: "Two or more sets share a label, so members can't choose between them.", blocking: true });
+			issues.push({ kind: 'kit_label_repeats', section: 'contents', label: 'Labels repeat', detail: "Two or more kits share a label, so members can't choose between them.", blocking: true });
 		}
 	}
 

@@ -1,28 +1,28 @@
 // Request wiring for the /api/wizard/[kind]/* routes (archive, set-image,
-// set-product) — kept out of wizardVariants.ts so that file stays a pure
+// set-product) — kept out of wizardArticles.ts so that file stays a pure
 // data layer with no URL segments, form field names or page paths.
 import type { APIContext } from 'astro';
-import type { VariantKind } from './wizardVariants';
+import type { ArticleKind } from './wizardArticles';
 import { requireAdmin, isPositiveInteger } from './http';
 
-interface VariantRoute {
-	kind: VariantKind;
-	// The selection form's checkbox field — ItemRow/SetRow name theirs
+interface ArticleRoute {
+	kind: ArticleKind;
+	// The selection form's checkbox field — ItemRow/KitRow name theirs
 	// differently, and attributes/bulk.ts reads `itemIds` too.
-	idsField: 'itemIds' | 'setIds';
+	idsField: 'itemIds' | 'kitIds';
 	// Where to land when the form carries no usable `redirectTo`.
 	fallback: string;
 }
 
-const routes: Record<'items' | 'sets', VariantRoute> = {
+const routes: Record<'items' | 'kits', ArticleRoute> = {
 	items: { kind: 'item', idsField: 'itemIds', fallback: '/admin/products' },
-	sets: { kind: 'set', idsField: 'setIds', fallback: '/admin/products' },
+	kits: { kind: 'kit', idsField: 'kitIds', fallback: '/admin/products' },
 };
 
 // Explicit comparison rather than `segment in routes` — a segment like
 // "constructor" would otherwise resolve through Object.prototype.
-export function variantRoute(segment: string | undefined): VariantRoute | null {
-	return segment === 'items' || segment === 'sets' ? routes[segment] : null;
+export function articleRoute(segment: string | undefined): ArticleRoute | null {
+	return segment === 'items' || segment === 'kits' ? routes[segment] : null;
 }
 
 /**
@@ -36,15 +36,15 @@ export function variantRoute(segment: string | undefined): VariantRoute | null {
  * Number('') from a missing/blank entry coerce to 0, which isn't a real id —
  * see isPositiveInteger's doc comment.
  */
-export async function readVariantRequest({
+export async function readArticleRequest({
 	locals,
 	params,
 	request,
-}: Pick<APIContext, 'locals' | 'params' | 'request'>): Promise<Response | { route: VariantRoute; form: FormData; ids: number[] }> {
+}: Pick<APIContext, 'locals' | 'params' | 'request'>): Promise<Response | { route: ArticleRoute; form: FormData; ids: number[] }> {
 	const forbidden = requireAdmin(locals);
 	if (forbidden) return forbidden;
 
-	const route = variantRoute(params.kind);
+	const route = articleRoute(params.kind);
 	if (!route) return new Response('Not found', { status: 404 });
 
 	const form = await request.formData();

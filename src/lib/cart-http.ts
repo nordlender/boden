@@ -1,28 +1,28 @@
 // Shared helpers for src/pages/api/cart/{add,update,remove}.ts — each of
-// those routes was independently re-parsing "which of itemId/setId did this
-// request name" and re-checking "is that item/set actually addable right
+// those routes was independently re-parsing "which of itemId/kitId did this
+// request name" and re-checking "is that item/kit actually addable right
 // now", which had already drifted once between add.ts and update.ts. One
 // shared implementation instead.
 import { db } from '../db/client';
 
-export type CartEntryKind = 'item' | 'set';
+export type CartEntryKind = 'item' | 'kit';
 
 // A product's variant picker (or a route's own hidden inputs) submits
-// exactly one of itemId/setId — see cart.ts's entryKey for the same
-// item-or-set split on the read side. Returns null when neither is present.
-export function parseCartEntryKind(rawItemId: FormDataEntryValue | null, rawSetId: FormDataEntryValue | null): CartEntryKind | null {
+// exactly one of itemId/kitId — see cart.ts's entryKey for the same
+// item-or-kit split on the read side. Returns null when neither is present.
+export function parseCartEntryKind(rawItemId: FormDataEntryValue | null, rawKitId: FormDataEntryValue | null): CartEntryKind | null {
 	if (rawItemId !== null) return 'item';
-	if (rawSetId !== null) return 'set';
+	if (rawKitId !== null) return 'kit';
 	return null;
 }
 
-// The cart.ts `{ itemId } | { setId }` ref for a parsed kind + id — what
+// The cart.ts `{ itemId } | { kitId }` ref for a parsed kind + id — what
 // addToCart/updateCartQuantity/removeFromCart key a line by.
-export function cartEntryRef(kind: CartEntryKind, id: number): { itemId: number } | { setId: number } {
-	return kind === 'item' ? { itemId: id } : { setId: id };
+export function cartEntryRef(kind: CartEntryKind, id: number): { itemId: number } | { kitId: number } {
+	return kind === 'item' ? { itemId: id } : { kitId: id };
 }
 
-// True when the given item/set is a live row belonging to a published
+// True when the given item/kit is a live row belonging to a published
 // product, not archived — i.e. actually addable to a cart right now. Used
 // by add.ts unconditionally, and by update.ts only for a quantity > 0
 // (removing a line, or zeroing it out, is always allowed regardless — see
@@ -33,7 +33,7 @@ export async function isCartEntryAvailable(kind: CartEntryKind, id: number): Pro
 		if (!item) return false;
 		return !item.archived && item.product?.status === 'published';
 	}
-	const set = await db.query.sets.findFirst({ where: (t, { eq }) => eq(t.id, id), with: { product: true } });
-	if (!set) return false;
-	return !set.archived && set.product?.status === 'published';
+	const kit = await db.query.kits.findFirst({ where: (t, { eq }) => eq(t.id, id), with: { product: true } });
+	if (!kit) return false;
+	return !kit.archived && kit.product?.status === 'published';
 }

@@ -31,7 +31,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const issues = product.workIssues.length;
 const issueLabel = plural(issues, 'thing to fix', 'things to fix');
 const contents =
-	product.kind === 'sets' ? plural(product.sets.length, 'set', 'sets') : product.kind === 'items' ? plural(product.items.length, 'item', 'items') : 'Empty';
+	product.kind === 'kits' ? plural(product.kits.length, 'kit', 'kits') : product.kind === 'items' ? plural(product.items.length, 'item', 'items') : 'Empty';
 const bodyId = `product-${product.id}-body`;
 const open = !locked;
 ---

@@ -53,7 +53,7 @@ const hiddenFields: Record<string, string> = {
 	// Derived from cartLines (not the raw cookie) so anything getCartLines
 	// dropped as unrentable isn't submitted unseen.
 	cartEntries: JSON.stringify(
-		cartLines.map((line) => ('setId' in line ? { setId: line.setId, quantity: line.quantity } : { itemId: line.itemId, quantity: line.quantity })),
+		cartLines.map((line) => ('kitId' in line ? { kitId: line.kitId, quantity: line.quantity } : { itemId: line.itemId, quantity: line.quantity })),
 	),
 };
 

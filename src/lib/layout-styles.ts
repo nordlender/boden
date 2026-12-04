@@ -84,5 +84,5 @@ export const menuItemClasses =
 export const floatingPanelClasses = 'rounded-xl border border-border bg-surface p-5 shadow-xl shadow-shadow';
 
 // Title bar across the top of a padding-less card (cardClasses with a table
-// or divide-y list inside, e.g. the wizard's item/set panels).
+// or divide-y list inside, e.g. the wizard's item/kit panels).
 export const cardHeaderClasses = 'border-b border-border px-card py-4 text-base font-semibold text-text';

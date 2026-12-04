@@ -44,7 +44,7 @@ import { db } from '../db/client';
 import { items, orderItems, orders } from '../db/schema';
 import { RESERVING_STATUSES } from './orderStatus';
 import { addDaysIso, daysInclusive, todayIsoInOslo } from './dates';
-import { setsThatFit } from './sets';
+import { kitsThatFit } from './kits';
 import { activeUnitCount } from './units';
 
 /**
@@ -240,7 +240,7 @@ export function getOverbookedOrders(
 /**
  * Units occupied today, per item (items with nothing occupied are absent).
  * Drop-in for code computing `stockCount − occupied` itself, such as
- * src/lib/sets.ts's computeSetAvailability.
+ * src/lib/kits.ts's computeKitAvailability.
  */
 export function getOccupiedToday(itemIds: number[], executor?: QueryExecutor): Map<number, number> {
 	const today = todayIsoInOslo();
@@ -249,9 +249,9 @@ export function getOccupiedToday(itemIds: number[], executor?: QueryExecutor): M
 }
 
 /**
- * How many whole sets fit each day, given its components' per-day item
- * availability: the scarcest component (available / quantity per set)
- * decides. A set with no components fits zero.
+ * How many whole kits fit each day, given its components' per-day item
+ * availability: the scarcest component (available / quantity per kit)
+ * decides. A kit with no components fits zero.
  */
 export function setDailyAvailability(
 	components: { itemId: number; quantity: number }[],
@@ -259,7 +259,7 @@ export function setDailyAvailability(
 	days: number,
 ): number[] {
 	return Array.from({ length: days }, (_, i) =>
-		setsThatFit(components.map((c) => ({ available: dailyByItem.get(c.itemId)?.[i] ?? 0, quantity: c.quantity }))),
+		kitsThatFit(components.map((c) => ({ available: dailyByItem.get(c.itemId)?.[i] ?? 0, quantity: c.quantity }))),
 	);
 }
 

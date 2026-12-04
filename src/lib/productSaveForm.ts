@@ -11,8 +11,8 @@
 //   items     rowRef[] / rowName[]     "i<id>" an existing item, "n<k>" a new
 //                                      row; a blank name means auto
 //             cellRef[] / cellKey[] / cellValue[]
-//   sets      setRef[] / setName[] / setLabel[]   "s<id>" or "n<k>"
-//             compRef[] / compItem[] / compQty[]  each set's whole contents
+//   kits      kitRef[] / kitName[] / kitLabel[]   "s<id>" or "n<k>"
+//             compRef[] / compItem[] / compQty[]  each kit's whole contents
 import { parseProductForm, type ProductDetailsInput } from './productForm';
 import { isPositiveInteger } from './http';
 
@@ -24,7 +24,7 @@ export interface ItemRowInput {
 	values: Map<string, string>;
 }
 
-export interface SetRowInput {
+export interface KitRowInput {
 	ref: RowRef;
 	name: string;
 	label: string;
@@ -37,7 +37,7 @@ export interface ProductSaveInput {
 	// undefined: the form didn't say, keep the current variant.
 	variantKey: string | null | undefined;
 	items: ItemRowInput[];
-	sets: SetRowInput[];
+	kits: KitRowInput[];
 }
 
 export type ParsedProductSave = { ok: true; input: ProductSaveInput } | { ok: false; error: string };
@@ -87,33 +87,33 @@ export function parseProductSaveForm(form: FormData): ParsedProductSave {
 		row.values.set(key, (cellValues[index] ?? '').trim());
 	}
 
-	// Sets: same shape, contents attached by ref.
-	const setRefs = strings(form, 'setRef[]');
-	const setNames = strings(form, 'setName[]');
-	const setLabels = strings(form, 'setLabel[]');
-	const sets = new Map<string, SetRowInput>();
-	for (const [index, raw] of setRefs.entries()) {
+	// Kits: same shape, contents attached by ref.
+	const kitRefs = strings(form, 'kitRef[]');
+	const kitNames = strings(form, 'kitName[]');
+	const kitLabels = strings(form, 'kitLabel[]');
+	const kits = new Map<string, KitRowInput>();
+	for (const [index, raw] of kitRefs.entries()) {
 		const ref = parseRef(raw, 's');
-		if (!ref) return { ok: false, error: 'Unknown set row' };
-		sets.set(refKey(ref), { ref, name: setNames[index] ?? '', label: (setLabels[index] ?? '').trim(), components: [] });
+		if (!ref) return { ok: false, error: 'Unknown kit row' };
+		kits.set(refKey(ref), { ref, name: kitNames[index] ?? '', label: (kitLabels[index] ?? '').trim(), components: [] });
 	}
 	const compRefs = strings(form, 'compRef[]');
 	const compItems = strings(form, 'compItem[]');
 	const compQtys = strings(form, 'compQty[]');
 	for (const [index, raw] of compRefs.entries()) {
 		const ref = parseRef(raw, 's');
-		const set = ref && sets.get(refKey(ref));
+		const kit = ref && kits.get(refKey(ref));
 		const itemId = Number(compItems[index]);
 		const quantity = Number(compQtys[index] ?? '1');
-		if (!set || !isPositiveInteger(itemId)) return { ok: false, error: 'A set item is missing' };
+		if (!kit || !isPositiveInteger(itemId)) return { ok: false, error: 'A kit item is missing' };
 		if (!isPositiveInteger(quantity)) return { ok: false, error: 'Quantities must be whole numbers above zero' };
-		// The same item twice in one set is one row with the quantities added.
-		const existing = set.components.find((component) => component.itemId === itemId);
+		// The same item twice in one kit is one row with the quantities added.
+		const existing = kit.components.find((component) => component.itemId === itemId);
 		if (existing) existing.quantity += quantity;
-		else set.components.push({ itemId, quantity });
+		else kit.components.push({ itemId, quantity });
 	}
 
-	if (items.size > 0 && sets.size > 0) return { ok: false, error: 'A product holds items or sets, not both' };
+	if (items.size > 0 && kits.size > 0) return { ok: false, error: 'A product holds items or kits, not both' };
 
-	return { ok: true, input: { details: details.input, newKeys, variantKey, items: [...items.values()], sets: [...sets.values()] } };
+	return { ok: true, input: { details: details.input, newKeys, variantKey, items: [...items.values()], kits: [...kits.values()] } };
 }

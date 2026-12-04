@@ -10,7 +10,7 @@ fed by the `/moderator/requests` queue. Logic in `src/lib/moderatorOrders.ts`
 A moderator-facing page to **accept or deny a requested order before
 retrieval**. Distinct from the retrieve/confirm flow in `docs/rental-shop.md`
 §10 (order hub → blind count → `active`), which records the quantities
-actually handed out. This review step happens earlier: accept sets
+actually handed out. This review step happens earlier: accept kits
 `status: scheduled` and stamps `acceptedAt`; reject sets `status: rejected`
 and records a required `rejectedReason`.
 

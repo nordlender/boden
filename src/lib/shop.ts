@@ -9,7 +9,7 @@
 import { db } from '../db/client';
 import { getOccupiedToday } from './availability';
 import { itemStockExtras } from './units';
-import { computeSetAvailability, getSetChildrenDetailedBulk, getSetComponentDisplayBulk, type SetChildDetail, type SetComponentDisplay } from './sets';
+import { computeKitAvailability, getKitChildrenDetailedBulk, getKitComponentDisplayBulk, type KitChildDetail, type KitComponentDisplay } from './kits';
 
 export interface ShopAttribute {
 	key: string;
@@ -35,19 +35,19 @@ export interface ShopItem {
 	attributes: ShopAttribute[];
 }
 
-// A set's variant, shaped like ShopItem (same product-level fields) but
+// A kit's variant, shaped like ShopItem (same product-level fields) but
 // resolving to a bundle of components rather than being one physical thing
-// — see src/db/schema.ts's `sets` comment. `inStock`/`stockCount` are the
-// most sets orderable right now/ever, capped by whichever component has the
-// least room (src/lib/sets.ts's computeSetAvailability) — a set has no
-// stock of its own. Unlike ShopItem, there's no `attributes` here — a set
-// has no attribute template of its own (see schema.ts's `sets.label`
+// — see src/db/schema.ts's `kits` comment. `inStock`/`stockCount` are the
+// most kits orderable right now/ever, capped by whichever component has the
+// least room (src/lib/kits.ts's computeKitAvailability) — a kit has no
+// stock of its own. Unlike ShopItem, there's no `attributes` here — a kit
+// has no attribute template of its own (see schema.ts's `kits.label`
 // comment): `label` is the admin's own short, manually-typed text
-// distinguishing this set from its siblings, and `componentDisplay` is the
-// automatically-derived "what this set includes" breakdown, sourced from
-// the components' own real attribute values (src/lib/sets.ts's
-// getSetComponentDisplayBulk).
-export interface ShopSet {
+// distinguishing this kit from its siblings, and `componentDisplay` is the
+// automatically-derived "what this kit includes" breakdown, sourced from
+// the components' own real attribute values (src/lib/kits.ts's
+// getKitComponentDisplayBulk).
+export interface ShopKit {
 	id: number;
 	name: string;
 	label: string | null;
@@ -61,7 +61,7 @@ export interface ShopSet {
 	productTitle: string;
 	categoryName: string | null;
 	subcategoryName: string | null;
-	componentDisplay: SetComponentDisplay[];
+	componentDisplay: KitComponentDisplay[];
 }
 
 export interface ShopProductLink {
@@ -84,7 +84,7 @@ export interface ShopProduct {
 	// and omits them from the attribute list.
 	variantKeys: string[];
 	items: ShopItem[];
-	sets: ShopSet[];
+	kits: ShopKit[];
 }
 
 export function sortAttributes(
@@ -132,21 +132,21 @@ function toShopItem(item: ItemLike, product: ProductLike, reserved: Map<number, 
 	};
 }
 
-// Shared by getShopSets (product nested per-row) and getShopProductBySlug
-// (one product, many sibling sets) — mirrors toShopItem above.
-function toShopSet(
-	set: { id: number; name: string; label: string | null; imageUrl: string | null },
+// Shared by getShopKits (product nested per-row) and getShopProductBySlug
+// (one product, many sibling kits) — mirrors toShopItem above.
+function toShopKit(
+	kit: { id: number; name: string; label: string | null; imageUrl: string | null },
 	product: ProductLike,
-	children: SetChildDetail[],
-	componentDisplay: SetComponentDisplay[],
+	children: KitChildDetail[],
+	componentDisplay: KitComponentDisplay[],
 	reserved: Map<number, number>,
-): ShopSet {
-	const { stockCount, inStock } = computeSetAvailability(children, reserved);
+): ShopKit {
+	const { stockCount, inStock } = computeKitAvailability(children, reserved);
 	return {
-		id: set.id,
-		name: set.name,
-		label: set.label,
-		imageUrl: set.imageUrl ?? product.thumbnailImageUrl,
+		id: kit.id,
+		name: kit.name,
+		label: kit.label,
+		imageUrl: kit.imageUrl ?? product.thumbnailImageUrl,
 		inStock,
 		stockCount,
 		productId: product.id,
@@ -184,10 +184,10 @@ export async function getShopItems(): Promise<ShopItem[]> {
 	return published.map((row) => toShopItem(row, row.product, reserved));
 }
 
-// Same idea as getShopItems, for sets — every non-archived set whose
+// Same idea as getShopItems, for kits — every non-archived kit whose
 // product is published.
-export async function getShopSets(): Promise<ShopSet[]> {
-	const rows = await db.query.sets.findMany({
+export async function getShopKits(): Promise<ShopKit[]> {
+	const rows = await db.query.kits.findMany({
 		where: (t, { eq }) => eq(t.archived, false),
 		orderBy: (t, { asc }) => asc(t.id),
 		with: {
@@ -201,16 +201,16 @@ export async function getShopSets(): Promise<ShopSet[]> {
 		(row): row is typeof row & { product: NonNullable<typeof row.product> } => row.product?.status === 'published',
 	);
 
-	const setIds = published.map((row) => row.id);
-	const [childrenBySet, componentDisplayBySet] = await Promise.all([
-		getSetChildrenDetailedBulk(setIds),
-		getSetComponentDisplayBulk(setIds),
+	const kitIds = published.map((row) => row.id);
+	const [childrenByKit, componentDisplayByKit] = await Promise.all([
+		getKitChildrenDetailedBulk(kitIds),
+		getKitComponentDisplayBulk(kitIds),
 	]);
-	const allChildItemIds = [...new Set([...childrenBySet.values()].flat().map((child) => child.itemId))];
+	const allChildItemIds = [...new Set([...childrenByKit.values()].flat().map((child) => child.itemId))];
 	const reserved = getOccupiedToday(allChildItemIds);
 
 	return published.map((row) =>
-		toShopSet(row, row.product, childrenBySet.get(row.id) ?? [], componentDisplayBySet.get(row.id) ?? [], reserved),
+		toShopKit(row, row.product, childrenByKit.get(row.id) ?? [], componentDisplayByKit.get(row.id) ?? [], reserved),
 	);
 }
 
@@ -222,10 +222,10 @@ export interface ShopGridProduct {
 	// it's picked. Used for the tile's image and the `?item=<id>` link that
 	// preselects a variant on /products/[slug].
 	representativeItemId: number | null;
-	// Set only for a product whose variants are sets (a product's variants are
-	// all items or all sets, never a mix — see VariantPicker.astro). Exactly
-	// one of representativeItemId / representativeSetId is non-null.
-	representativeSetId: number | null;
+	// Set only for a product whose variants are kits (a product's variants are
+	// all items or all kits, never a mix — see VariantPicker.astro). Exactly
+	// one of representativeItemId / representativeKitId is non-null.
+	representativeKitId: number | null;
 	imageUrl: string | null;
 	categoryName: string | null;
 	subcategoryName: string | null;
@@ -233,14 +233,14 @@ export interface ShopGridProduct {
 	// still owns the stock badge's final design), so this effectively reads
 	// "in stock if any variant in the group is available."
 	inStock: number;
-	// How many variants (items, or sets) the product has — the shop tile's
+	// How many variants (items, or kits) the product has — the shop tile's
 	// "5 options" line.
 	variantCount: number;
 }
 
-// What both an item and a set variant provide to the grid — ShopItem and
-// ShopSet each satisfy this structurally, so one grouping routine serves both.
-type GridVariant = Pick<
+// What both an item and a kit variant provide to the grid — ShopItem and
+// ShopKit each satisfy this structurally, so one grouping routine serves both.
+type GridArticle = Pick<
 	ShopItem,
 	'id' | 'productId' | 'productSlug' | 'productTitle' | 'imageUrl' | 'categoryName' | 'subcategoryName' | 'inStock'
 >;
@@ -248,12 +248,12 @@ type GridVariant = Pick<
 // Collapses one-row-per-variant rows into one row per product, for the
 // homepage grid — a product with N size/color variants should render as one
 // tile, not N. Preserves the input's ordering (first occurrence of each
-// productId), since getShopItems/getShopSets already order by id ascending.
-function groupVariantsByProduct(
-	variants: GridVariant[],
-): (Omit<ShopGridProduct, 'representativeItemId' | 'representativeSetId'> & { representativeId: number })[] {
+// productId), since getShopItems/getShopKits already order by id ascending.
+function groupArticlesByProduct(
+	variants: GridArticle[],
+): (Omit<ShopGridProduct, 'representativeItemId' | 'representativeKitId'> & { representativeId: number })[] {
 	const order: number[] = [];
-	const groups = new Map<number, GridVariant[]>();
+	const groups = new Map<number, GridArticle[]>();
 	for (const variant of variants) {
 		if (!groups.has(variant.productId)) {
 			order.push(variant.productId);
@@ -282,32 +282,32 @@ function groupVariantsByProduct(
 }
 
 export function groupShopItemsByProduct(items: ShopItem[]): ShopGridProduct[] {
-	return groupVariantsByProduct(items).map(({ representativeId, ...tile }) => ({
+	return groupArticlesByProduct(items).map(({ representativeId, ...tile }) => ({
 		...tile,
 		representativeItemId: representativeId,
-		representativeSetId: null,
+		representativeKitId: null,
 	}));
 }
 
-export function groupShopSetsByProduct(sets: ShopSet[]): ShopGridProduct[] {
-	return groupVariantsByProduct(sets).map(({ representativeId, ...tile }) => ({
+export function groupShopKitsByProduct(kits: ShopKit[]): ShopGridProduct[] {
+	return groupArticlesByProduct(kits).map(({ representativeId, ...tile }) => ({
 		...tile,
 		representativeItemId: null,
-		representativeSetId: representativeId,
+		representativeKitId: representativeId,
 	}));
 }
 
 // The homepage grid's data source: one row per published product,
 // collapsing its variants into a single representative tile. Item products
-// first (by item id), then set-only products (by set id). A product that
+// first (by item id), then kit-only products (by kit id). A product that
 // somehow has both is shown as an item product — the same "items unless
 // there are none" rule VariantPicker.astro applies.
 export async function getShopGridProducts(): Promise<ShopGridProduct[]> {
-	const [items, sets] = await Promise.all([getShopItems(), getShopSets()]);
+	const [items, kits] = await Promise.all([getShopItems(), getShopKits()]);
 	const itemTiles = groupShopItemsByProduct(items);
 	const itemProductIds = new Set(itemTiles.map((tile) => tile.productId));
-	const setTiles = groupShopSetsByProduct(sets).filter((tile) => !itemProductIds.has(tile.productId));
-	return [...itemTiles, ...setTiles];
+	const kitTiles = groupShopKitsByProduct(kits).filter((tile) => !itemProductIds.has(tile.productId));
+	return [...itemTiles, ...kitTiles];
 }
 
 // Product detail page: the product plus its non-archived sibling items,
@@ -327,27 +327,27 @@ export async function getShopProductBySlug(slug: string): Promise<ShopProduct | 
 				extras: itemStockExtras,
 				with: { attributeValues: { with: { attribute: true } } },
 			},
-			sets: true,
+			kits: true,
 		},
 	});
 
 	if (!product || product.status !== 'published') return null;
 
 	const visibleItems = product.items.filter((item) => !item.archived);
-	const visibleSets = product.sets.filter((set) => !set.archived);
-	const setIds = visibleSets.map((set) => set.id);
-	const [childrenBySet, componentDisplayBySet] = await Promise.all([
-		getSetChildrenDetailedBulk(setIds),
-		getSetComponentDisplayBulk(setIds),
+	const visibleKits = product.kits.filter((kit) => !kit.archived);
+	const kitIds = visibleKits.map((kit) => kit.id);
+	const [childrenByKit, componentDisplayByKit] = await Promise.all([
+		getKitChildrenDetailedBulk(kitIds),
+		getKitComponentDisplayBulk(kitIds),
 	]);
-	const allChildItemIds = [...childrenBySet.values()].flat().map((child) => child.itemId);
-	// One claims query covers both the product's own items and its sets'
+	const allChildItemIds = [...childrenByKit.values()].flat().map((child) => child.itemId);
+	// One claims query covers both the product's own items and its kits'
 	// components (getOccupiedToday dedupes the ids).
 	const reserved = getOccupiedToday([...visibleItems.map((item) => item.id), ...allChildItemIds]);
 
 	const items: ShopItem[] = visibleItems.map((item) => toShopItem(item, product, reserved));
-	const sets: ShopSet[] = visibleSets.map((set) =>
-		toShopSet(set, product, childrenBySet.get(set.id) ?? [], componentDisplayBySet.get(set.id) ?? [], reserved),
+	const kits: ShopKit[] = visibleKits.map((kit) =>
+		toShopKit(kit, product, childrenByKit.get(kit.id) ?? [], componentDisplayByKit.get(kit.id) ?? [], reserved),
 	);
 
 	return {
@@ -361,38 +361,38 @@ export async function getShopProductBySlug(slug: string): Promise<ShopProduct | 
 		links: product.links,
 		variantKeys: product.attributeKeys.filter((key) => key.isVariant).map((key) => key.name),
 		items,
-		sets,
+		kits,
 	};
 }
 
-// Which kind of variant a product page offers: its items, or its sets only if
+// Which kind of variant a product page offers: its items, or its kits only if
 // it has no items (a product's variants are never a mix — see
 // VariantPicker.astro). The single source of this rule for both the page's
 // initial selection (pickInitialVariant) and the picker's buttons.
-export function productVariantKind(product: Pick<ShopProduct, 'items'>): 'item' | 'set' {
-	return product.items.length > 0 ? 'item' : 'set';
+export function productArticleKind(product: Pick<ShopProduct, 'items'>): 'item' | 'kit' {
+	return product.items.length > 0 ? 'item' : 'kit';
 }
 
 // The product page's initially selected variant — chosen on the server so the
 // first paint (picker button, details panel, image, availability calendar,
-// form inputs) already matches a `?item=<id>`/`?set=<id>` preselect from an
+// form inputs) already matches a `?item=<id>`/`?kit=<id>` preselect from an
 // ItemCard link or a picker click (VariantPicker's script writes the URL),
 // with or without JS. A preselect of the other kind than
-// productVariantKind (or an unknown/archived id) falls back to the first
-// variant. `?set=` wins if both are given. Null when there are none.
+// productArticleKind (or an unknown/archived id) falls back to the first
+// variant. `?kit=` wins if both are given. Null when there are none.
 export interface InitialVariant {
-	kind: 'item' | 'set';
+	kind: 'item' | 'kit';
 	id: number;
 	imageUrl: string | null;
 }
 
 export function pickInitialVariant(
-	product: Pick<ShopProduct, 'items' | 'sets'>,
+	product: Pick<ShopProduct, 'items' | 'kits'>,
 	searchParams: URLSearchParams,
 ): InitialVariant | null {
-	const kind = productVariantKind(product);
-	const variants: { id: number; imageUrl: string | null }[] = kind === 'item' ? product.items : product.sets;
-	const presetKind = searchParams.has('set') ? 'set' : searchParams.has('item') ? 'item' : null;
+	const kind = productArticleKind(product);
+	const variants: { id: number; imageUrl: string | null }[] = kind === 'item' ? product.items : product.kits;
+	const presetKind = searchParams.has('kit') ? 'kit' : searchParams.has('item') ? 'item' : null;
 	const presetId = presetKind === kind ? Number(searchParams.get(presetKind)) : NaN;
 	const variant = variants.find((v) => v.id === presetId) ?? variants[0];
 	return variant ? { kind, id: variant.id, imageUrl: variant.imageUrl } : null;

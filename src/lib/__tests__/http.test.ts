@@ -105,28 +105,28 @@ function formWithFields(fields: Record<string, string>): FormData {
 
 describe('requirePositiveIntFields', () => {
   it('returns every field parsed as a number when all are positive integers', () => {
-    const form = formWithFields({ setId: '3', itemId: '7', quantity: '2' });
-    expect(requirePositiveIntFields(form, ['setId', 'itemId', 'quantity'] as const)).toEqual({
-      setId: 3,
+    const form = formWithFields({ kitId: '3', itemId: '7', quantity: '2' });
+    expect(requirePositiveIntFields(form, ['kitId', 'itemId', 'quantity'] as const)).toEqual({
+      kitId: 3,
       itemId: 7,
       quantity: 2,
     });
   });
 
   it('returns null (not a partial object) when any one field is missing', () => {
-    const form = formWithFields({ setId: '3', itemId: '7' }); // quantity missing
-    expect(requirePositiveIntFields(form, ['setId', 'itemId', 'quantity'] as const)).toBeNull();
+    const form = formWithFields({ kitId: '3', itemId: '7' }); // quantity missing
+    expect(requirePositiveIntFields(form, ['kitId', 'itemId', 'quantity'] as const)).toBeNull();
   });
 
   it('returns null when any one field is zero, negative, or non-numeric', () => {
-    expect(requirePositiveIntFields(formWithFields({ setId: '0', itemId: '7' }), ['setId', 'itemId'] as const)).toBeNull();
-    expect(requirePositiveIntFields(formWithFields({ setId: '-1', itemId: '7' }), ['setId', 'itemId'] as const)).toBeNull();
-    expect(requirePositiveIntFields(formWithFields({ setId: 'abc', itemId: '7' }), ['setId', 'itemId'] as const)).toBeNull();
+    expect(requirePositiveIntFields(formWithFields({ kitId: '0', itemId: '7' }), ['kitId', 'itemId'] as const)).toBeNull();
+    expect(requirePositiveIntFields(formWithFields({ kitId: '-1', itemId: '7' }), ['kitId', 'itemId'] as const)).toBeNull();
+    expect(requirePositiveIntFields(formWithFields({ kitId: 'abc', itemId: '7' }), ['kitId', 'itemId'] as const)).toBeNull();
   });
 
   it('works with a subset of fields (e.g. no quantity, for a remove action)', () => {
-    const form = formWithFields({ setId: '3', itemId: '7' });
-    expect(requirePositiveIntFields(form, ['setId', 'itemId'] as const)).toEqual({ setId: 3, itemId: 7 });
+    const form = formWithFields({ kitId: '3', itemId: '7' });
+    expect(requirePositiveIntFields(form, ['kitId', 'itemId'] as const)).toEqual({ kitId: 3, itemId: 7 });
   });
 });
 
@@ -203,7 +203,7 @@ describe('requireUser', () => {
 });
 
 describe('json / jsonError', () => {
-  it('sets status 200 and a JSON Content-Type by default', async () => {
+  it('kits status 200 and a JSON Content-Type by default', async () => {
     const res = json({ ok: true });
     expect(res.status).toBe(200);
     expect(res.headers.get('Content-Type')).toBe('application/json');

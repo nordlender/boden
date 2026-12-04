@@ -13,8 +13,7 @@
 //             cellRef[] / cellKey[] / cellValue[]
 //   sets      setRef[] / setName[] / setLabel[]   "s<id>" or "n<k>"
 //             compRef[] / compItem[] / compQty[]  each set's whole contents
-import { parseProductForm } from './productForm';
-import type { ProductInput } from './products';
+import { parseProductForm, type ProductDetailsInput } from './productForm';
 import { isPositiveInteger } from './http';
 
 export type RowRef = { kind: 'existing'; id: number } | { kind: 'new'; key: string };
@@ -33,7 +32,7 @@ export interface SetRowInput {
 }
 
 export interface ProductSaveInput {
-	details: Omit<ProductInput, 'attributeKeys' | 'variantAttributeKeys'>;
+	details: ProductDetailsInput;
 	newKeys: string[];
 	// undefined: the form didn't say, keep the current variant.
 	variantKey: string | null | undefined;
@@ -62,9 +61,6 @@ const refKey = (ref: RowRef) => (ref.kind === 'existing' ? `e${ref.id}` : `n${re
 export function parseProductSaveForm(form: FormData): ParsedProductSave {
 	const details = parseProductForm(form);
 	if (!details.ok) return details;
-	// Columns and the variant come from newKey[] / variantKey below instead.
-	const { title, description, categoryId, subcategoryId, status, thumbnailImageUrl, links } = details.input;
-	const rest = { title, description, categoryId, subcategoryId, status, thumbnailImageUrl, links };
 
 	const newKeys = [...new Set(strings(form, 'newKey[]').map((name) => name.trim()).filter(Boolean))];
 	const variantKey = form.has('variantKey') ? strings(form, 'variantKey')[0]?.trim() || null : undefined;
@@ -117,5 +113,5 @@ export function parseProductSaveForm(form: FormData): ParsedProductSave {
 
 	if (items.size > 0 && sets.size > 0) return { ok: false, error: 'A product holds items or sets, not both' };
 
-	return { ok: true, input: { details: rest, newKeys, variantKey, items: [...items.values()], sets: [...sets.values()] } };
+	return { ok: true, input: { details: details.input, newKeys, variantKey, items: [...items.values()], sets: [...sets.values()] } };
 }

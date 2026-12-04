@@ -48,7 +48,7 @@
 | `member` | Browse catalogue, manage cart, choose reservation dates, place orders, view own order history |
 | `moderator` | Everything a member can do + review/accept-reject, retrieve, confirm handoff, and mark returns (§10), and register their own pick-up days (`/moderator/pickup-days`) |
 | `board` | Ranks between moderator and admin in `ROLE_RANK`; no route is gated on it yet — it only affects the order-code role letter (§6) |
-| `admin` | Everything a moderator can do + manage products, items, sets and units (`/admin/products`, `/admin/items`, `/admin/sets`, `/admin/units`), view all orders, and set recurring pick-up days (`/admin/pickup-days`) |
+| `admin` | Everything a moderator can do + manage products, items, sets and units (the Catalogue: `/admin/products`, `/admin/units`), view all orders, and set recurring pick-up days (`/admin/pickup-days`) |
 
 Role assignment itself is **not** an in-app admin feature today: it's a
 temporary comma-separated bloc-user-id allowlist in env vars

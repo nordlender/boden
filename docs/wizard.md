@@ -1,7 +1,7 @@
 # Dynamic wizard
 We want to rethink the admin wizard. Our idea is that the last one is too rigid, although it does offer some quality of life features that make it faster to assign some data to items, such as attributes and images.
 
-> Status: superseded in layout by the **Catalogue** (see "Catalogue (current layout)" at the end of this doc). The item concepts below (incremental ids, inherited classification, per-item attribute values, the details box, Set product/image, delete with confirmation) all still hold; the two stacked Unassigned/Assigned panels, the always-visible button strip and the table header described below were replaced. Later additions not described in detail below: sets (`/admin/sets`, `src/components/wizard/sets/`), physical units (`/admin/items/[id]/units`), and the product create/edit pages (`/admin/products`).
+> Status: superseded in layout by the **Catalogue** (see "Catalogue (current layout)" at the end of this doc). The item concepts below (incremental ids, inherited classification, per-item attribute values, the details box, Set product/image, delete with confirmation) all still hold; the two stacked Unassigned/Assigned panels, the always-visible button strip and the table header described below were replaced. Later additions not described in detail below: sets, physical units (`/admin/items/[id]/units`), and products, which now carry the whole catalogue (`/admin/products`).
 
 ## Semantic info
 Just some info before we start:
@@ -122,22 +122,22 @@ Wired up to real data. `docs/schema.md`'s "Work notes" section's
 application-layer pieces are all implemented in `src/lib/wizard.ts` (plus
 `src/lib/wizardVariants.ts` for archive/set-image, shared with sets) and
 `src/pages/api/wizard/**/*.ts` (archive, set-image and set-product under
-`[kind]/`, e.g. `/api/wizard/items/archive`), and the wizard now lives at `/admin/items`
-(`src/pages/admin/items.astro`), reading and writing the real database
+`[kind]/`, e.g. `/api/wizard/items/archive`), and the wizard now lives in the catalogue at `/admin/products`
+(`src/pages/admin/products.astro`), reading and writing the real database
 instead of mock data — the "Set product" reassignment transaction, fanning
 out new template fields to existing items, the red hint next to the
 Details button when a product has no attribute template yet, and the bulk
 "Set attributes" pop-up (with its same-template guard) reachable from the
 Set dropdown.
 
-Every write action (Add item, Set product, Delete, single/bulk attribute
-edits) is a plain HTML form POSTing to an `/api/wizard/*` route that
+Every write action (Add item/set/product, Set product, Delete, bulk
+attribute edits, the product editor's Save) is a plain HTML form POSTing to an `/api/wizard/*` route that
 redirects back — matching the form-post convention already established in
 the cart-page/api-test worktrees, not a client-side JSON API. Row
 selection is real `<input type="checkbox">` elements (no selection-
 tracking JS) associated with their panel's form via the `form=` attribute
-rather than DOM nesting, since ItemRow's own per-attribute edit forms
-already live inside the row list and HTML forms can't nest.
+rather than DOM nesting, so the selection form never has to wrap the
+tables, and HTML forms can't nest.
 
 Auth: the whole of `/admin` and `/api/wizard` is gated to admins by `src/middleware/prefixes.ts`, and each endpoint also checks `requireAdmin`.
 
@@ -147,15 +147,17 @@ Add item: the Add Item panel is a collapsible `ExpandBox`, collapsed by default;
 
 ## Catalogue (current layout)
 
-`/admin/items`, `/admin/products`, `/admin/sets` and `/admin/units` are the four tabs of one **Catalogue** (`src/components/catalogue/CatalogueShell.astro`), with one "Catalogue" link in the admin navbar and one tile on the admin hub. Each tab is still its own route, so every view is linkable and works without JavaScript.
+`/admin/products` and `/admin/units` are the two tabs of one **Catalogue** (`src/components/catalogue/CatalogueShell.astro`), with one "Catalogue" link in the admin navbar and one tile on the admin hub. Items and sets have no pages of their own: every item and set an admin works with sits under a product, and a product is shown as its table. Each tab is its own route, so every view is linkable and reads without JavaScript.
 
-- **Shared header:** page title, an **Add** menu (Item, Units for a chosen item, Set, Product — `AddMenu.astro`), the tab row with live counts, and one search box. Search is a plain `GET ?q=` (every whitespace-separated term must match some field, `src/lib/catalogue.ts`'s `matchesSearch`) and carries over when switching tabs. Add → Item/Set opens that tab's add panel via the URL hash (`src/lib/open-from-hash.ts`); Add → Units goes to the item's units page with its add panel open.
-- **Items tab:** items grouped under their product (`ProductGroup.astro`), in the product list's order, with the product's sets listed alongside (read-only, linking to the Sets tab). Each group header shows the sub-category and item/set/unit totals; the unit total links to the Units tab searched to that product. Items without a product get a "Needs a product" card on top — only when there are any. Filter chips (`?show=unassigned|empty`) appear only when they'd narrow the list. Search matches item name and id, product, sub-category and attribute values. Products with nothing under them are named in one line below the list.
-- **Add item dialog** (`wizard/AddItemPanel.astro`): a modal opened by Add → Item (`/admin/items#add-item-panel`, `src/lib/open-from-hash.ts`), so the list never scrolls or shifts. Name plus an optional image picked with the same image menu as the selection bar's Set image (`ImageMenu.astro` with `apply={false}`); no id field, since the id is assigned on save. Saving returns to the list, where the new item appears under "Needs a product".
-- **Item row** (`catalogue/ItemRow.astro`): image, name and id, the attribute values that differ from the item's siblings (values every item of the product shares are shown once in the group header; blank values are counted and flagged), on-shelf / in-use (which links to the item's units), details toggle. The details box keeps per-item attribute editing, the booking calendar and the link to the item's units.
-- **Bulk actions** (`SelectionBar.astro`): a bar floating at the bottom of the window that appears only while items are checked — Set product, Image, Attributes, Delete. **Attributes** is the bulk entry point from `docs/schema.md`'s "attribute editing entry points": enabled only when every selected item shares one product, showing that product's fields; only the fields filled in are sent, so a blank one never wipes a value.
-- **Products tab** (`src/components/catalogue/ProductsWorkspace.astro`): two panes. On the left a docked list of every product (`ProductList.astro`: photo, title, category, item/set count, a Hidden badge and a warning count when the listing is missing something), filtered by search and the chips All · Needs work · Hidden (`?show=needs-work|hidden`). On the right, `/admin/products` shows the **Needs work** digest (each incomplete product with what it's missing); `/admin/products/[id]` shows that product; `/admin/products/new` the create form. On a phone the list is the index page and an open product takes the whole screen with an "All products" link back. `/admin/products/[id]/edit` redirects to the product page.
-- **Product page** (`src/pages/admin/products/[id].astro`): header (photo, title, category, item and unit counts, status, View in shop), then **To fix** (`ListingIssues.astro`, from `src/lib/productReadiness.ts`: nothing to rent, no attributes, no variant chosen with several items, blank values, repeated variant values, no photo, no description, no category; each links to where it's fixed), then the **Attributes** matrix (`AttributeMatrix.astro`), or the product's sets, or an empty state, then the **Details** form (`wizard/ProductForm.astro`: title, shop visibility, description, category, photo, links). Hidden is not an issue; a product can be hidden on purpose.
-- **Attributes matrix:** items as rows, the product's keys as columns, every value an input. Save values sends only the changed cells (`POST /api/products/[id]/attributes`, `setAttributeGrid` in `src/lib/wizard.ts`, which refuses items from other products and keys not on the template). The variant is picked on a column head and saves on its own (`POST /api/products/[id]/variant`); its column is tinted with the selection colour. New keys are added in the footer (`POST /api/products/[id]/attribute-keys`), additive only. The Details form sends neither keys nor a variant, so saving it leaves both alone (`parseProductForm` returns no variant list when the field is absent).
-- **Sets / Units tabs:** their existing content, now searchable; the "Sets that need a product" panel only shows when there are any.
-
+- **Shared header:** page title, an **Add** menu (Product, Item, Set, Units for a chosen item — `AddMenu.astro`), the tab row with live counts, and one search box (`GET ?q=`; every whitespace-separated term must match some field, `src/lib/catalogue.ts`'s `matchesSearch`), carried over when switching tabs. The Add dialogs are rendered by the shell on both tabs. With `locked` (product edit mode) the header is inert.
+- **Products tab** (`src/pages/admin/products.astro`, data from `src/lib/productAdmin.ts`'s `getCatalogue`): one card of product sections (`ProductSection.astro`), alphabetical. A section's band shows the title, an Unpublished / Published badge, an amber dot when the product has work to do, its sub-category, item or set count, units (linking to the Units tab) and **Edit**. Open, it shows the product's table (`ProductTable.astro`): items with one column per attribute key, the variant column tinted and marked, blank values flagged; or sets with label and contents. Each row has a checkbox, a photo that opens large (`ImageLightbox.astro`), name, `#id · n units`, and on shelf / owned (linking to the item's units). Empty products say so, with Edit.
+- **Needs a product:** items and sets without a product collect in a card on top, only when there are any.
+- **Filters:** chips All · Needs work · Needs a product (`?show=needs-work|unassigned`). Under Needs work each product shows "N to fix" instead of the dot. A product needs work when it has a blocking issue, or, once Published, any issue (`productReadiness.ts`'s `workIssues`).
+- **Row size:** a Compact / Detailed toggle (`ui/LayoutToggle.astro`, stored per browser as `catalogue-row-size`). Detailed gives rows two lines of text and a larger photo. The page root carries `data-rows` on `group/catalogue`, read before paint.
+- **Edit mode** (`?edit=<id>`, `ProductEditor.astro`): the product's table turns into fields and the rest of the product opens below it; every other section closes and is inert, the header is locked and the selection bar is gone, until **Save** or **Cancel** (leaving with unsaved changes asks first). One form, one Save (`POST /api/products/[id]/save`, `src/lib/productSaveForm.ts` + `src/lib/productSave.ts`, one transaction): values, the variant (a radio on each column name; click it again or Clear to unset), new columns (+ Column), new rows (+ Add item / + Add set), names, set labels and contents (`SetContentsField.astro`), details (`ProductDetailsFields.astro`: title, description, category, sub-category, photo, links) and shop visibility (by Save). An empty product first asks whether it holds items or sets. **To fix** is recomputed live from the fields with `productReadiness.ts`.
+- **Publishing:** issues are blocking (nothing to rent, several items and no columns, no variant, blank values, repeated variant values, an empty set, sets members can't tell apart) or details (no photo, description or category). Published can't be chosen while something blocks it; if it's saved anyway, the server saves the product Unpublished and returns to edit mode with a notice.
+- **Names:** item and set names are lowercase, words joined by hyphens, no symbols (`src/lib/variantNames.ts`). A blank name is automatic: product title + variant value (an item) or label (a set), e.g. `edelrid-harness-m`. Automatic names follow when the value or the product changes; typed ones stay.
+- **Add product** (`AddProductDialog.astro`): a name only; the product lands Unpublished, open, with Edit beside it (`POST /api/products/create`).
+- **Add item / Add set** (`AddVariantDialog.astro`, `POST /api/wizard/items|sets`): Assign to product (only products that can take that kind, "New product…" to create one, or none), the variant value (an item, when the product has a variant column) or label (a set), Name (required only without a product), an image (`ImageMenu.astro` with `apply={false}`) and, for a set, optional contents.
+- **Bulk actions** (`SelectionBar.astro`): a bar floating at the bottom while rows are checked. A selection is one kind; checking a set clears checked items and back. **Set product** offers only products that can take the kind; **Set image**; **Set attributes** (items of one product, that product's existing columns only — new columns are added in Edit); **Delete** (archive).
+- **Units tab:** unchanged.

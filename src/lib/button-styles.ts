@@ -91,7 +91,7 @@ export const actionLabels: Record<ActionIconKey, string> = {
 	unpin: 'Pinned',
 };
 
-// Pill-shaped toggle/filter (admin orders' status filter, ProductForm's
-// variant-key toggles). Selected-state colors are left to the caller, since
+// Pill-shaped toggle/filter (admin orders' status filter, the catalogue's
+// filter chips). Selected-state colors are left to the caller, since
 // they key off different attributes (aria-current vs aria-pressed).
 export const chipBaseClasses = 'inline-flex min-h-8 items-center rounded-full border px-4 text-xs font-medium transition-colors';

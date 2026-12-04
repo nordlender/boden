@@ -83,11 +83,11 @@ Converting one of these to the scales above is a good follow-up task; do it
 file-by-file, not as a drive-by inside an unrelated change (same rule as the
 color-token migration).
 
-- `src/components/catalogue/*.astro` (ItemRow, ProductGroup, SelectionBar,
-  AddMenu, CatalogueShell), `wizard/ProductTag.astro`, `ui/AddPanel.astro`,
+- `src/components/catalogue/*.astro` (ProductSection, ProductTable, ProductEditor,
+  SelectionBar, AddMenu, CatalogueShell), `ui/AddPanel.astro`,
   `ui/Dropdown.astro` — each pass a hand-typed numeric
   `size` (13–18px) to `AppIcon`/`MorphIcon` rather than a token.
-- `src/components/orders/OrdersLayoutToggle.astro` — hand-rolled toggle
+- `src/components/ui/LayoutToggle.astro` — hand-rolled toggle
   buttons (fixed 36px boxes) with their own numeric icon size, not using
   `ui/IconButton`. (`ReservationItemRow.astro`'s remove button now takes
   its classes from `button-styles.ts`'s `sm` size, but is still a

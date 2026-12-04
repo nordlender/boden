@@ -141,4 +141,32 @@ describe('saveProduct', () => {
 		const result = await saveProduct(product.id, { details: details(), newKeys: [], variantKey: undefined, items: [{ ref: { kind: 'new', key: '1' }, name: '', values: new Map() }], sets: [] });
 		expect(result).toEqual({ ok: false, error: 'A product holds items or sets, not both' });
 	});
+
+	it('gives new columns a blank value on every existing item, and sortOrders after the existing ones', async () => {
+		const { productId, itemId } = seed();
+		await saveProduct(productId, { details: details(), newKeys: ['Color', 'Weight'], variantKey: undefined, items: [], sets: [] });
+
+		const keys = testDb
+			.select({ name: schema.productAttributeKeys.name, sortOrder: schema.productAttributeKeys.sortOrder })
+			.from(schema.productAttributeKeys)
+			.where(eq(schema.productAttributeKeys.productId, productId))
+			.orderBy(schema.productAttributeKeys.sortOrder)
+			.all();
+		expect(keys).toEqual([
+			{ name: 'Size', sortOrder: 0 },
+			{ name: 'Color', sortOrder: 1 },
+			{ name: 'Weight', sortOrder: 2 },
+		]);
+		expect(valuesOf(itemId)).toEqual([{ key: 'Color', value: '' }, { key: 'Size', value: 'S' }, { key: 'Weight', value: '' }]);
+	});
+
+	it('refuses a sub-category from another category, writing nothing', async () => {
+		const { productId } = seed();
+		const protection = testDb.insert(schema.categories).values({ name: 'Protection', slug: 'protection' }).returning().get();
+		const apparel = testDb.insert(schema.categories).values({ name: 'Apparel', slug: 'apparel' }).returning().get();
+		const cams = testDb.insert(schema.subcategories).values({ categoryId: protection.id, name: 'Cams', slug: 'cams' }).returning().get();
+		const result = await saveProduct(productId, { details: { ...details(), categoryId: apparel.id, subcategoryId: cams.id }, newKeys: [], variantKey: undefined, items: [], sets: [] });
+		expect(result.ok).toBe(false);
+		expect(testDb.select().from(schema.products).where(eq(schema.products.id, productId)).get()!.title).toBe('Harness');
+	});
 });

@@ -139,7 +139,7 @@ describe('saveProduct', () => {
 		const product = testDb.insert(schema.products).values({ slug: 'kit', title: 'Kit' }).returning().get();
 		testDb.insert(schema.sets).values({ slug: 'kit-1', name: 'kit', productId: product.id }).run();
 		const result = await saveProduct(product.id, { details: details(), newKeys: [], variantKey: undefined, items: [{ ref: { kind: 'new', key: '1' }, name: '', values: new Map() }], sets: [] });
-		expect(result).toEqual({ ok: false, error: 'A product holds items or sets, not both' });
+		expect(result).toEqual({ ok: false, error: 'A product holds items or sets, not both', code: 'kind_conflict' });
 	});
 
 	it('gives new columns a blank value on every existing item, and sortOrders after the existing ones', async () => {
@@ -168,5 +168,18 @@ describe('saveProduct', () => {
 		const result = await saveProduct(productId, { details: { ...details(), categoryId: apparel.id, subcategoryId: cams.id }, newKeys: [], variantKey: undefined, items: [], sets: [] });
 		expect(result.ok).toBe(false);
 		expect(testDb.select().from(schema.products).where(eq(schema.products.id, productId)).get()!.title).toBe('Harness');
+	});
+
+	it('refuses a new column named like an existing one, keeping its values', async () => {
+		const { productId, itemId } = seed();
+		const result = await saveProduct(productId, {
+			details: details(),
+			newKeys: ['size'],
+			variantKey: undefined,
+			items: [{ ref: { kind: 'existing', id: itemId }, name: '', values: new Map([['size', '']]) }],
+			sets: [],
+		});
+		expect(result).toMatchObject({ ok: false, code: 'column_exists' });
+		expect(valuesOf(itemId)).toEqual([{ key: 'Size', value: 'S' }]);
 	});
 });

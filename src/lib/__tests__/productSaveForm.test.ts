@@ -18,7 +18,6 @@ describe('parseProductSaveForm', () => {
 			form([
 				...details,
 				['newKey[]', ' Color '],
-				['newKey[]', 'Color'],
 				['variantKey', 'Size'],
 				['rowRef[]', 'i4'],
 				['rowName[]', ''],
@@ -77,6 +76,10 @@ describe('parseProductSaveForm', () => {
 		expect(
 			parseProductSaveForm(form([...details, ['rowRef[]', 'i1'], ['rowName[]', ''], ['setRef[]', 's1'], ['setName[]', ''], ['setLabel[]', '']])).ok,
 		).toBe(false);
+	});
+
+	it('refuses two new columns with one name', () => {
+		expect(parseProductSaveForm(form([...details, ['newKey[]', 'Color'], ['newKey[]', 'color ']])).ok).toBe(false);
 	});
 
 	it('still requires a title', () => {

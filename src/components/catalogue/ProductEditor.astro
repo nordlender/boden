@@ -34,9 +34,24 @@ interface Props {
 	contentsOptions: ContentsOption[];
 	// Set when the last Save asked to publish but a blocking issue remained.
 	publishBlocked?: boolean;
+	// Why the last Save was refused (lib/productSave.ts's SaveErrorCode).
+	saveError?: string | null;
+	// The list as the admin left it (search, filter): Cancel and Save go back there.
+	listUrl: string;
 }
 
-const { product, categories, subcategories, contentsOptions, publishBlocked = false } = Astro.props;
+const { product, categories, subcategories, contentsOptions, publishBlocked = false, saveError = null, listUrl } = Astro.props;
+const saveErrors: Record<string, string> = {
+	no_title: 'The product needs a title.',
+	column_exists: 'A new column had the same name as one the product already has. Give it another name.',
+	no_such_column: 'The column members choose by no longer exists. Pick it again.',
+	row_moved: 'An item or set was moved or deleted while you were editing. Its row is gone now; check the rest and save again.',
+	component_gone: 'A set held an item that has since been deleted. Check the set contents and save again.',
+	kind_conflict: 'A product holds items or sets, not both.',
+	product_gone: 'This product no longer exists.',
+	invalid: "Something in the details doesn't fit, e.g. a sub-category from another category.",
+};
+const saveErrorText = saveError ? (saveErrors[saveError] ?? 'The changes could not be saved.') : null;
 const pid = `product-${product.id}`;
 const formId = `${pid}-edit-form`;
 const variant = product.keys.find((key) => key.isVariant) ?? null;
@@ -67,6 +82,14 @@ const setName = (set: ProductOverview['sets'][number]) => (isAutoName(set.name, 
 const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to fix', 'things to fix');
 ---
 <form id={formId} method="post" action={`/api/products/${product.id}/save`} class="flex flex-col" data-product-editor data-kind={product.kind}>
+	<input type="hidden" name="redirectTo" value={listUrl} />
+	{saveErrorText && (
+		<div class="px-card pt-card">
+			<Callout variant="error" title="Nothing was saved">
+				<p>{saveErrorText}</p>
+			</Callout>
+		</div>
+	)}
 	{publishBlocked && (
 		<div class="px-card pt-card">
 			<Callout variant="warning" title="Saved, but still Unpublished">
@@ -89,7 +112,7 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 		{showItems && (
 			<div hidden={empty} data-kind-block="items">
 				<div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-card pt-4 pb-2">
-					<p class={hintClasses} aria-live="polite" data-variant-hint></p>
+					<p id={`${pid}-variant-hint`} class={hintClasses} aria-live="polite" data-variant-hint></p>
 					<button type="button" class:list={[hintClasses, 'rounded-sm font-semibold text-accent-text underline-offset-4 hover:underline']} data-variant-clear hidden={!variant}>Clear</button>
 				</div>
 				<div class="overflow-x-auto">
@@ -103,16 +126,14 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 								{product.keys.map((key, index) => (
 									<th scope="col" class:list={['px-3 py-2 align-bottom', key.isVariant && 'bg-selected-subtle']} data-col={`k${index}`}>
 										<label class={variantLabel} title="Members choose by the column you mark">
-											<input type="radio" name="variantKey" value={key.name} checked={key.isVariant} class="sr-only" data-variant-radio />
+											<input type="radio" name="variantKey" value={key.name} checked={key.isVariant} class="sr-only" aria-label={`Members choose by ${key.name}`} aria-describedby={`${pid}-variant-hint`} data-variant-radio />
 											<AppIcon name="variantOff" size={16} class="mt-0.5 shrink-0 text-text-muted group-hover/variant:text-selected-text group-has-[:checked]/variant:hidden" />
 											<AppIcon name="variantOn" size={16} class="mt-0.5 hidden shrink-0 group-has-[:checked]/variant:block" />
 											<span class="min-w-0" data-col-name>{key.name}</span>
 										</label>
 									</th>
 								))}
-								<th scope="col" class="w-px py-2 pr-card pl-3 align-bottom">
-									<button type="button" class={addButton} data-add-column><AppIcon name="plus" size={16} /> Column</button>
-								</th>
+								<th scope="col" class="w-px pr-card" data-head-end><span class="sr-only">Remove</span></th>
 							</tr>
 						</thead>
 						<tbody data-item-rows>
@@ -148,7 +169,10 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 					</table>
 				</div>
 				<div class="border-t border-border px-card py-2">
-					<button type="button" class={addButton} data-add-item-row><AppIcon name="plus" size={16} /> Add item</button>
+					<div class="flex flex-wrap gap-controls">
+						<button type="button" class={addButton} data-add-item-row><AppIcon name="plus" size={16} /> Add item</button>
+						<button type="button" class={addButton} data-add-column><AppIcon name="plus" size={16} /> Add column</button>
+					</div>
 				</div>
 
 				<template data-new-item-template>
@@ -177,7 +201,7 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 					<th scope="col" class="px-3 py-2 align-bottom" data-col="" data-new-col>
 						<div class="flex items-center gap-1">
 							<label class={variantLabel} title="Members choose by the column you mark">
-								<input type="radio" name="variantKey" value="" class="sr-only" data-variant-radio />
+								<input type="radio" name="variantKey" value="" class="sr-only" aria-label="Members choose by the new column" aria-describedby={`${pid}-variant-hint`} data-variant-radio />
 								<AppIcon name="variantOff" size={16} class="mt-0.5 shrink-0 text-text-muted group-hover/variant:text-selected-text group-has-[:checked]/variant:hidden" />
 								<AppIcon name="variantOn" size={16} class="mt-0.5 hidden shrink-0 group-has-[:checked]/variant:block" />
 								<span class="sr-only">Members choose by this column</span>
@@ -297,7 +321,7 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 		</fieldset>
 		<p class:list={[hintClasses, 'min-w-0 flex-1']} aria-live="polite" data-publish-hint></p>
 		<div class="ml-auto flex items-center gap-controls">
-			<TextMorphButton href={`/admin/products#${pid}`} action="cancel" data-editor-cancel />
+			<TextMorphButton href={`${listUrl}#${pid}`} action="cancel" data-editor-cancel />
 			<TextMorphButton type="submit" action="save" variant="primary">Save</TextMorphButton>
 		</div>
 	</footer>
@@ -339,12 +363,12 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 			row.lastElementChild!.before(td);
 		}
 
-		q('[data-add-column]')?.addEventListener('click', (event) => {
+		q('[data-add-column]')?.addEventListener('click', () => {
 			const col = `n${++counter}`;
 			const template = q<HTMLTemplateElement>('[data-new-column-template]')!;
 			const th = (template.content.cloneNode(true) as DocumentFragment).firstElementChild as HTMLElement;
 			th.dataset.col = col;
-			(event.currentTarget as HTMLElement).closest('th')!.before(th);
+			q('[data-head-end]')!.before(th);
 			qa('[data-item-row]').forEach((row) => addCell(row, col, ''));
 			q<HTMLInputElement>('[data-new-key]', th)!.focus();
 			changed();
@@ -355,7 +379,9 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 			if (input.matches('[data-new-key]')) {
 				const th = input.closest<HTMLElement>('[data-col]')!;
 				const name = (input as HTMLInputElement).value.trim();
-				q<HTMLInputElement>('[data-variant-radio]', th)!.value = name;
+				const radio = q<HTMLInputElement>('[data-variant-radio]', th)!;
+				radio.value = name;
+				radio.setAttribute('aria-label', `Members choose by ${name || 'the new column'}`);
 				qa<HTMLInputElement>(`td[data-col="${th.dataset.col}"] [data-cell-key]`).forEach((key) => (key.value = name));
 				qa<HTMLInputElement>(`td[data-col="${th.dataset.col}"] [data-cell-value]`).forEach((cell) => cell.setAttribute('aria-label', name || 'New column'));
 			}
@@ -395,8 +421,10 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 		});
 		form.addEventListener('click', (event) => {
 			const radio = event.target as HTMLInputElement;
-			if (!radio.matches?.('[data-variant-radio]') || !wasChecked) return;
+			const unset = wasChecked;
+			// Only the pointer press right before this click counts.
 			wasChecked = false;
+			if (!radio.matches?.('[data-variant-radio]') || !unset) return;
 			q<HTMLInputElement>('[data-variant-none]')!.checked = true;
 			changed();
 		});
@@ -506,20 +534,25 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 				const on = th === variant;
 				qa(`[data-col="${th.dataset.col}"]`).forEach((el) => el.classList.toggle('bg-selected-subtle', on));
 			});
+			// Live regions are rewritten only when their text changes, so typing
+			// elsewhere doesn't re-announce them.
 			const hint = q('[data-variant-hint]');
 			if (hint) {
-				const name = variant ? columnName(variant) : '';
-				hint.innerHTML = '';
-				if (variant) {
-					hint.append('Members choose by ');
-					const strong = document.createElement('strong');
-					strong.className = 'font-semibold text-selected-text';
-					strong.textContent = name || 'the new column';
-					hint.append(strong, '. Click another column name to change it.');
-				} else {
-					hint.append('Click the column name members choose by.');
+				const name = variant ? columnName(variant) || 'the new column' : '';
+				const text = variant ? `Members choose by ${name}. Click another column name to change it.` : 'Click the column name members choose by.';
+				if (hint.textContent !== text) {
+					hint.replaceChildren();
+					if (variant) {
+						const strong = document.createElement('strong');
+						strong.className = 'font-semibold text-selected-text';
+						strong.textContent = name;
+						hint.append('Members choose by ', strong, '. Click another column name to change it.');
+					} else {
+						hint.append(text);
+					}
 				}
 			}
+			validateColumns();
 			const clear = q('[data-variant-clear]');
 			if (clear) clear.hidden = !variant;
 
@@ -551,17 +584,39 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 			const publish = q<HTMLInputElement>('[data-publish-radio]')!;
 			publish.disabled = blocking > 0 && !publish.checked;
 			const publishHint = q('[data-publish-hint]')!;
-			publishHint.textContent =
+			const publishText =
 				blocking === 0
 					? ''
 					: publish.checked
 						? `Saving keeps it Unpublished until ${blocking === 1 ? 'the issue that blocks' : `the ${blocking} issues that block`} publishing ${blocking === 1 ? 'is' : 'are'} fixed.`
 						: `${blocking === 1 ? 'One issue blocks' : `${blocking} issues block`} publishing.`;
+			if (publishHint.textContent !== publishText) publishHint.textContent = publishText;
+		}
+
+		// A new column needs a name once it's in use (marked as the variant, or
+		// holding a value), and no two columns may share one: its cells would
+		// otherwise be read as the other column's. Blocks the submit natively.
+		function validateColumns() {
+			const all = columns();
+			all.filter((th) => th.hasAttribute('data-new-col')).forEach((th) => {
+				const input = q<HTMLInputElement>('[data-new-key]', th)!;
+				const name = input.value.trim().toLocaleLowerCase();
+				const inUse =
+					Boolean(q<HTMLInputElement>('[data-variant-radio]', th)?.checked) ||
+					qa<HTMLInputElement>(`td[data-col="${th.dataset.col}"] [data-cell-value]`).some((cell) => cell.value.trim() !== '');
+				const clash = name !== '' && all.some((other) => other !== th && columnName(other).toLocaleLowerCase() === name);
+				// A hidden block (the product went with sets) sends nothing anyway.
+				const message = !shown(itemsBlock) ? '' : clash ? 'There is already a column with this name.' : !name && inUse ? 'Name this column, or remove it.' : '';
+				input.setCustomValidity(message);
+				if (message) input.setAttribute('aria-invalid', 'true');
+				else input.removeAttribute('aria-invalid');
+			});
 		}
 
 		form.addEventListener('submit', () => {
 			leaving = true;
-			// A new column without a name is dropped, cells and all.
+			// A new column left entirely empty (no name, no values, not the
+			// variant) is dropped; validateColumns blocks the rest.
 			columns()
 				.filter((th) => th.hasAttribute('data-new-col') && !columnName(th))
 				.forEach((th) => qa<HTMLInputElement>(`[data-col="${th.dataset.col}"] input`).forEach((input) => (input.disabled = true)));

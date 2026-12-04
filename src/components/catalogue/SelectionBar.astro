@@ -213,7 +213,19 @@ const productTitle = new Map(products.map((product) => [product.id, product.titl
 			form?.requestSubmit();
 		});
 
+		// The page keeps room under its last rows for the bar, whose height
+		// grows when it wraps on a phone: published as --selection-bar-space.
+		const panel = bar.firstElementChild as HTMLElement;
+		new ResizeObserver(() => {
+			document.documentElement.style.setProperty('--selection-bar-space', `${panel.offsetHeight + 24}px`);
+		}).observe(panel);
+
 		sync(bar);
-		window.addEventListener('pageshow', () => sync(bar));
+		window.addEventListener('pageshow', () => {
+			// Back/forward cache can restore Set attributes' blank fields still
+			// disabled from the last Apply.
+			bar.querySelectorAll<HTMLInputElement>('[data-attr-product] input:disabled').forEach((input) => (input.disabled = false));
+			sync(bar);
+		});
 	});
 </script>

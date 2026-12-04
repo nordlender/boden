@@ -38,6 +38,18 @@ const showParam = url.searchParams.get('show');
 const show = showParam === 'needs-work' || showParam === 'unassigned' ? showParam : null;
 const editId = Number(url.searchParams.get('edit')) || null;
 const publishBlocked = url.searchParams.get('notice') === 'publish_blocked';
+const saveError = url.searchParams.get('error');
+
+// The list as the admin is looking at it (search, filter), without the
+// edit-mode params: where Edit, Cancel and Save come back to.
+const listParams = new URLSearchParams(url.searchParams);
+for (const param of ['edit', 'notice', 'error', 'open', 'assignError', 'assignPanel']) listParams.delete(param);
+const listUrl = listParams.size ? `/admin/products?${listParams}` : '/admin/products';
+const editHref = (id: number) => {
+	const params = new URLSearchParams(listParams);
+	params.set('edit', String(id));
+	return `/admin/products?${params}#product-${id}`;
+};
 const assignError = url.searchParams.get('assignError');
 const redirectTo = url.pathname + url.search;
 
@@ -159,12 +171,12 @@ const formId = 'catalogue-selection';
 				{visible.map(({ product, items, sets }) => {
 					const isEditing = editing?.id === product.id;
 					return (
-						<ProductSection product={product} editing={isEditing} locked={Boolean(editing) && !isEditing} showWorkCount={show === 'needs-work'}>
+						<ProductSection product={product} editHref={editHref(product.id)} editing={isEditing} locked={Boolean(editing) && !isEditing} showWorkCount={show === 'needs-work'}>
 							{isEditing ? (
-								<ProductEditor product={product} categories={categories} subcategories={subcategories} contentsOptions={contentsOptions} publishBlocked={publishBlocked} />
+								<ProductEditor product={product} categories={categories} subcategories={subcategories} contentsOptions={contentsOptions} publishBlocked={publishBlocked} saveError={saveError} listUrl={listUrl} />
 							) : product.kind === 'empty' ? (
 								<p class="px-card py-4 text-sm text-text-muted">
-									Nothing in it yet. <a href={`/admin/products?edit=${product.id}#product-${product.id}`} class="font-medium text-accent-text underline-offset-4 hover:underline">Edit</a> to add items or sets here, or move some in with <strong class="font-semibold text-text">Set product</strong>.
+									Nothing in it yet. <a href={editHref(product.id)} class="font-medium text-accent-text underline-offset-4 hover:underline">Edit</a> to add items or sets here, or move some in with <strong class="font-semibold text-text">Set product</strong>.
 								</p>
 							) : (
 								!editing && <ProductTable formId={formId} keys={product.kind === 'items' ? product.keys : []} items={items} sets={sets} />
@@ -191,7 +203,7 @@ const formId = 'catalogue-selection';
 		<>
 			<SelectionBar formId={formId} products={productOptions} attributeKeysByProduct={attributeKeysByProduct} />
 			{/* Room to scroll the last rows clear of the floating selection bar. */}
-			<div class="h-16" aria-hidden="true"></div>
+			<div class="h-16" style="height: var(--selection-bar-space, 4rem)" aria-hidden="true"></div>
 		</>
 	)}
 </CatalogueShell>
@@ -206,7 +218,7 @@ const formId = 'catalogue-selection';
 	// One-off notices: drop their params so a reload doesn't repeat them.
 	const url = new URL(location.href);
 	let changed = false;
-	for (const param of ['assignError', 'assignPanel', 'notice', 'open']) {
+	for (const param of ['assignError', 'assignPanel', 'notice', 'error', 'open']) {
 		if (url.searchParams.has(param)) {
 			url.searchParams.delete(param);
 			changed = true;

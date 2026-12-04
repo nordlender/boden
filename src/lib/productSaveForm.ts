@@ -62,7 +62,9 @@ export function parseProductSaveForm(form: FormData): ParsedProductSave {
 	const details = parseProductForm(form);
 	if (!details.ok) return details;
 
-	const newKeys = [...new Set(strings(form, 'newKey[]').map((name) => name.trim()).filter(Boolean))];
+	const newKeys = strings(form, 'newKey[]').map((name) => name.trim()).filter(Boolean);
+	// Two new columns with one name would share their cells.
+	if (new Set(newKeys.map((name) => name.toLocaleLowerCase())).size !== newKeys.length) return { ok: false, error: 'Two new columns have the same name' };
 	const variantKey = form.has('variantKey') ? strings(form, 'variantKey')[0]?.trim() || null : undefined;
 
 	// Items: one entry per row, then cells attached by ref.

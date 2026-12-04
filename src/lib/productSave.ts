@@ -17,9 +17,22 @@ import { blockingIssues, listingIssues, type ListingIssue } from './productReadi
 import { resolveVariantName } from './variantNames';
 import type { ProductSaveInput } from './productSaveForm';
 
+// Why a save was refused, as a stable code: the save route sends the admin
+// back to edit mode with it (?error=<code>), and ProductEditor words it.
+export type SaveErrorCode = 'product_gone' | 'no_such_column' | 'column_exists' | 'row_moved' | 'component_gone' | 'kind_conflict' | 'invalid';
+
 export type SaveProductResult =
 	| { ok: true; status: 'hidden' | 'published'; blocked: ListingIssue[] }
-	| { ok: false; error: string };
+	| { ok: false; error: string; code: SaveErrorCode };
+
+class SaveError extends ProductInputError {
+	constructor(
+		readonly code: SaveErrorCode,
+		message: string,
+	) {
+		super(message);
+	}
+}
 
 function slugBase(name: string, fallback: string): string {
 	return name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).join('-') || fallback;
@@ -40,15 +53,17 @@ export async function saveProduct(productId: number, input: ProductSaveInput): P
 	try {
 		return db.transaction((tx) => save(tx, productId, input));
 	} catch (error) {
-		if (error instanceof ProductInputError) return { ok: false, error: error.message };
-		if (error instanceof ProductKindConflictError) return { ok: false, error: 'A product holds items or sets, not both' };
+		if (error instanceof SaveError) return { ok: false, error: error.message, code: error.code };
+		// e.g. a sub-category from another category (assertValidClassification)
+		if (error instanceof ProductInputError) return { ok: false, error: error.message, code: 'invalid' };
+		if (error instanceof ProductKindConflictError) return { ok: false, error: 'A product holds items or sets, not both', code: 'kind_conflict' };
 		throw error;
 	}
 }
 
 function save(tx: Tx, productId: number, input: ProductSaveInput): SaveProductResult {
 	const product = tx.select({ id: products.id }).from(products).where(eq(products.id, productId)).get();
-	if (!product) throw new ProductInputError('That product no longer exists');
+	if (!product) throw new SaveError('product_gone', 'That product no longer exists');
 
 	// --- Columns -----------------------------------------------------------
 	const existingKeys = tx
@@ -56,12 +71,16 @@ function save(tx: Tx, productId: number, input: ProductSaveInput): SaveProductRe
 		.from(productAttributeKeys)
 		.where(eq(productAttributeKeys.productId, productId))
 		.all();
-	const existingNames = new Set(existingKeys.map((key) => key.name));
-	const newKeys = input.newKeys.filter((name) => !existingNames.has(name));
+	// A new column may not repeat an existing one, in any case: its cells
+	// would be read as that column's and overwrite its values.
+	const existingNames = new Set(existingKeys.map((key) => key.name.toLocaleLowerCase()));
+	const clash = input.newKeys.find((name) => existingNames.has(name.toLocaleLowerCase()));
+	if (clash) throw new SaveError('column_exists', `There is already a ${clash} column`);
+	const newKeys = input.newKeys;
 	const keyNames = [...existingKeys.map((key) => key.name), ...newKeys];
 	const currentVariant = existingKeys.find((key) => key.isVariant)?.name ?? null;
 	const variant = input.variantKey === undefined ? currentVariant : input.variantKey;
-	if (variant && !keyNames.includes(variant)) throw new ProductInputError(`There is no ${variant} column`);
+	if (variant && !keyNames.includes(variant)) throw new SaveError('no_such_column', `There is no ${variant} column`);
 
 	// --- What's in it -------------------------------------------------------
 	const ownItems = tx.select({ id: items.id }).from(items).where(and(eq(items.productId, productId), eq(items.archived, false))).all();
@@ -69,10 +88,10 @@ function save(tx: Tx, productId: number, input: ProductSaveInput): SaveProductRe
 	const ownItemIds = new Set(ownItems.map((row) => row.id));
 	const ownSetIds = new Set(ownSets.map((row) => row.id));
 	for (const row of input.items) {
-		if (row.ref.kind === 'existing' && !ownItemIds.has(row.ref.id)) throw new ProductInputError('An item is no longer under this product');
+		if (row.ref.kind === 'existing' && !ownItemIds.has(row.ref.id)) throw new SaveError('row_moved', 'An item is no longer under this product');
 	}
 	for (const row of input.sets) {
-		if (row.ref.kind === 'existing' && !ownSetIds.has(row.ref.id)) throw new ProductInputError('A set is no longer under this product');
+		if (row.ref.kind === 'existing' && !ownSetIds.has(row.ref.id)) throw new SaveError('row_moved', 'A set is no longer under this product');
 	}
 	if (input.items.some((row) => row.ref.kind === 'new')) assertProductAcceptsKind(tx, productId, 'item');
 	if (input.sets.some((row) => row.ref.kind === 'new')) assertProductAcceptsKind(tx, productId, 'set');
@@ -81,7 +100,7 @@ function save(tx: Tx, productId: number, input: ProductSaveInput): SaveProductRe
 	const componentIds = [...new Set(input.sets.flatMap((set) => set.components.map((component) => component.itemId)))];
 	if (componentIds.length > 0) {
 		const usable = tx.select({ id: items.id }).from(items).where(and(inArray(items.id, componentIds), eq(items.archived, false))).all();
-		if (usable.length !== componentIds.length) throw new ProductInputError('A set holds an item that no longer exists');
+		if (usable.length !== componentIds.length) throw new SaveError('component_gone', 'A set holds an item that no longer exists');
 	}
 
 	// --- Publish guard ------------------------------------------------------

@@ -58,10 +58,10 @@ export function getRole(userId: string): Role {
 // read of the session goes through here, but its two readers require
 // different claims: validateSession (who is signed in, and their role) needs
 // `sub` and `email`; lib/bloc.ts's readBlocSession (calls to bloc as the
-// caller) needs `sub` and `accessToken`. Both reject a stale dev-user `sub`
-// (isStaleDevUserId), so a session one treats as signed out is never used by
-// the other. Neither is an authorization check by itself: route access is
-// decided by validateSession's role.
+// caller) needs `sub` and `accessToken`. The only rejection they share is a
+// stale dev-user `sub` (isStaleDevUserId), so a session can pass one and not
+// the other. Only validateSession decides route access (via the role);
+// readBlocSession is not an authorization check.
 export function readSessionToken(request: Request) {
   return getToken({ req: request, secret: import.meta.env.AUTH_SECRET });
 }

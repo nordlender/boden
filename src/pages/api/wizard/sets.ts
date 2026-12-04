@@ -17,6 +17,6 @@ export const POST: APIRoute = async ({ request, redirect, locals, url }) => {
 		return new Response('Set name is required', { status: 400 });
 	}
 
-	await createSet(fields);
+	createSet(fields);
 	return redirect(safeRedirectTarget(form, url.origin, '/admin/sets'));
 };

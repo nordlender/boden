@@ -99,7 +99,7 @@ export async function listComponentItemOptions(): Promise<{ id: number; name: st
 	return rows.map((row) => ({ id: row.id, name: row.name, productTitle: row.product?.title }));
 }
 
-export async function createSet(input: { name: string; imageUrl?: string | null }): Promise<number> {
+export function createSet(input: { name: string; imageUrl?: string | null }): number {
 	return db.transaction((tx) => {
 		const slug = uniqueSlug(slugify(input.name, 'set'), (s) => !!tx.select({ id: sets.id }).from(sets).where(eq(sets.slug, s)).get());
 		return tx

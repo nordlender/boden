@@ -2,25 +2,22 @@ import { describe, expect, it } from 'vitest';
 import { slugify, uniqueSlug } from '../slug';
 
 describe('slugify', () => {
-	it('joins alphanumeric runs with single dashes', () => {
-		expect(slugify('  Edelrid Harness (M) ', 'x')).toBe('edelrid-harness-m');
-		expect(slugify('--a__b--', 'x')).toBe('a-b');
-	});
-
-	it('spells out Norwegian letters instead of dropping them', () => {
-		expect(slugify('Grønn sele', 'x')).toBe('gronn-sele');
-		expect(slugify('Åre Ærfugl', 'x')).toBe('are-aerfugl');
-		expect(slugify('ÆØÅ', 'x')).toBe('aeoa');
-	});
-
-	it('drops accents and spells out other non-ASCII letters', () => {
-		expect(slugify('Café Crème', 'x')).toBe('cafe-creme');
-		expect(slugify('Größe Ł', 'x')).toBe('grosse-l');
-	});
-
-	it('falls back when nothing alphanumeric is left', () => {
-		expect(slugify('!!!', 'item')).toBe('item');
-		expect(slugify('登山 🧗', 'set')).toBe('set');
+	it.each([
+		// Alphanumeric runs joined with single dashes
+		['  Edelrid Harness (M) ', 'edelrid-harness-m'],
+		['--a__b--', 'a-b'],
+		// Norwegian letters spelled out, not dropped
+		['Grønn sele', 'gronn-sele'],
+		['Åre Ærfugl', 'are-aerfugl'],
+		['ÆØÅ', 'aeoa'],
+		// Accents dropped, other non-ASCII letters spelled out
+		['Café Crème', 'cafe-creme'],
+		['Größe Ł', 'grosse-l'],
+		// Nothing alphanumeric left: the fallback
+		['!!!', 'fallback'],
+		['登山 🧗', 'fallback'],
+	])('%j → %s', (input, expected) => {
+		expect(slugify(input, 'fallback')).toBe(expected);
 	});
 });
 

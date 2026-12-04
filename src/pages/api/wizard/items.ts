@@ -15,6 +15,6 @@ export const POST: APIRoute = async ({ request, redirect, locals, url }) => {
 		return new Response('Item name is required', { status: 400 });
 	}
 
-	await createItem(fields);
+	createItem(fields);
 	return redirect(safeRedirectTarget(form, url.origin));
 };

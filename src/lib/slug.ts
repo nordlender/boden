@@ -45,8 +45,10 @@ export function slugify(input: string, fallback: string): string {
  */
 export function uniqueSlug(base: string, isTaken: (candidate: string) => boolean): string {
 	let candidate = base;
-	for (let suffix = 2; isTaken(candidate); suffix++) {
+	let suffix = 2;
+	while (isTaken(candidate)) {
 		candidate = `${base}-${suffix}`;
+		suffix++;
 	}
 	return candidate;
 }

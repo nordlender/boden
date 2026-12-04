@@ -86,7 +86,7 @@ export async function listProductOptions(): Promise<{ id: number; title: string 
 // Creates the item with `unitCount` blank placeholder units (default 1, the
 // old stockCount default) — the admin fills in brand/serial/etc. per unit
 // afterwards on /admin/items/[id]/units.
-export async function createItem(input: { name: string; imageUrl?: string | null; unitCount?: number }): Promise<number> {
+export function createItem(input: { name: string; imageUrl?: string | null; unitCount?: number }): number {
 	const unitCount = input.unitCount ?? 1;
 	return db.transaction((tx) => {
 		const slug = uniqueItemSlug(tx, input.name);

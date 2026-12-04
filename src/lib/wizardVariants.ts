@@ -8,7 +8,6 @@ import { items, sets } from '../db/schema';
 import { and, eq, inArray } from 'drizzle-orm';
 import type { VariantKind } from './variants';
 
-
 const tables = { item: items, set: sets } as const;
 const otherKind = { item: 'set', set: 'item' } as const;
 

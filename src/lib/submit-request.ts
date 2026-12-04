@@ -72,7 +72,14 @@ export async function submitRequest(options: SubmitRequestOptions): Promise<bool
 		return true;
 	}
 	const parsed = ((await res.json().catch(() => null)) ?? {}) as Record<string, unknown>;
-	showError(typeof errorMessage === 'string' ? errorMessage : errorMessage(parsed, res));
+	let message = networkError;
+	try {
+		message = typeof errorMessage === 'string' ? errorMessage : errorMessage(parsed, res);
+	} catch {
+		// A formatter that chokes on an unexpected body still leaves the user a
+		// message and a usable button; the request did fail.
+	}
+	showError(message);
 	if (button) button.disabled = false;
 	return false;
 }

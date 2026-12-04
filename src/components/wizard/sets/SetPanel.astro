@@ -1,5 +1,5 @@
 ---
-// Sets' equivalent of ../ItemPanel.astro.
+// Sets' equivalent of ../../../pages/admin/items.astro.
 import SetToolbar from './SetToolbar.astro';
 import { cardClasses, cardHeaderClasses, emptyStateClasses } from '../../../lib/layout-styles';
 import SetTableHeader from './SetTableHeader.astro';
@@ -32,7 +32,7 @@ interface Props {
 
 const { variant, title, sets, products, componentItemOptions, redirectTo } = Astro.props;
 // Same "bare contentless form, everything targets it by id" pattern as
-// ../ItemPanel.astro — see that file's comment for why.
+// ../../../pages/admin/items.astro — see that file's comment for why.
 const formId = `set-wizard-${variant}-form`;
 ---
 <section class={cardClasses}>

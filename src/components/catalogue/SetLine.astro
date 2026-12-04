@@ -1,0 +1,44 @@
+---
+// A set listed under its product on the Items tab, so a product's whole
+// offer reads in one place. Read-only here — sets are edited on the Sets
+// tab, which this links to (searched to this set). No checkbox: the Items
+// tab's bulk actions only act on items.
+import Thumbnail from '../ui/Thumbnail.astro';
+import StockIndicator from '../wizard/StockIndicator.astro';
+import AppIcon from '../icons/AppIcon.astro';
+import { gridColumnsClasses, gridTableRowClasses } from '../../lib/table-styles';
+import { ITEM_GRID_STYLE, SM_ONLY } from './itemGrid';
+import { triggerBoxClasses } from '../../lib/icon-sizes';
+
+interface Props {
+	setId: number;
+	name: string;
+	image?: string | null;
+	inStock: number;
+	totalStock: number;
+	includes: string;
+}
+
+const { setId, name, image, inStock, totalStock, includes } = Astro.props;
+---
+<div class:list={['border-b border-border last:border-b-0 hover:bg-bg-subtle', gridColumnsClasses, gridTableRowClasses]} style={ITEM_GRID_STYLE}>
+	<span class="grid place-items-center text-text-muted" title="Set">
+		<AppIcon name="set" size={18} />
+	</span>
+	<Thumbnail src={image} alt="" />
+	<div class="min-w-0">
+		<p class="truncate font-medium text-text">{name}</p>
+		<p class="truncate text-xs text-text-muted"><span class="tabular-nums">Set #{setId}</span><span class="sm:hidden"> · {includes}</span></p>
+	</div>
+	<p class:list={[SM_ONLY, 'min-w-0 truncate text-text-muted']} title={includes}>{includes}</p>
+	{/* Same inset as ItemRow's shelf link, so the figures line up. */}
+	<span class="justify-self-end px-1.5"><StockIndicator inStock={inStock} total={totalStock} /></span>
+	<a
+		href={`/admin/sets?q=${encodeURIComponent(name)}`}
+		class:list={['grid place-items-center justify-self-center rounded-md text-text-muted hover:bg-bg-subtle hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring', triggerBoxClasses.sm]}
+		aria-label={`Edit ${name} on the Sets tab`}
+		title="Edit on the Sets tab"
+	>
+		<AppIcon name="edit" size={16} />
+	</a>
+</div>

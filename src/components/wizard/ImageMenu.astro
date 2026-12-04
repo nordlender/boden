@@ -22,9 +22,13 @@ import { IMAGE_CONTENT_TYPES, MAX_UPLOAD_BYTES } from '../../lib/uploads';
 
 interface Props {
 	formId: string;
+	// Apply sets the image on the checked items right away (the selection
+	// bar). Off when the menu is one field of a bigger form, e.g. Add item,
+	// whose own Save sends `imageUrl`.
+	apply?: boolean;
 }
 
-const { formId } = Astro.props;
+const { formId, apply = true } = Astro.props;
 const accept = Object.values(IMAGE_CONTENT_TYPES).join(',');
 ---
 <div class="flex flex-col gap-3" data-image-menu data-max-bytes={MAX_UPLOAD_BYTES}>
@@ -54,7 +58,9 @@ const accept = Object.values(IMAGE_CONTENT_TYPES).join(',');
 			class:list={['min-w-0 flex-1', inputSmClasses]}
 			data-image-url-input
 		/>
-		<Button type="submit" size="sm" form={formId} formaction="/api/wizard/items/set-image" class="shrink-0">Apply</Button>
+		{apply && (
+			<Button type="submit" size="sm" form={formId} formaction="/api/wizard/items/set-image" class="shrink-0">Apply</Button>
+		)}
 	</div>
 </div>
 

@@ -1,0 +1,99 @@
+---
+// The Catalogue's single "Add" entry point (CatalogueShell's header
+// action), on every tab, so adding anything starts in the same place
+// whichever list you're looking at. Ordered the way gear usually arrives:
+// a new item, its units, then (optionally) bundling it into a set and
+// listing it under a product.
+//
+// Item and Set jump to their tab and open its add panel — the Add item
+// dialog, or the Add set AddPanel (the `#add-…-panel` hash is picked up by
+// lib/open-from-hash.ts). Units always belong to one
+// item, so that row is a picker that goes straight to the chosen item's
+// units page with its "Add units" panel open.
+import Dropdown from '../ui/Dropdown.astro';
+import AppIcon from '../icons/AppIcon.astro';
+import { baseClasses, sizeClasses, variantClasses } from '../../lib/button-styles';
+import { menuItemClasses } from '../../lib/layout-styles';
+import { inputSmClasses } from '../../lib/form-styles';
+
+interface Props {
+	itemOptions: { id: number; label: string }[];
+}
+
+const { itemOptions } = Astro.props;
+
+const links = [
+	{ href: '/admin/items#add-item-panel', icon: 'item', label: 'Item', hint: 'One variant, e.g. “Harness, Green, M”' },
+	{ href: '/admin/sets#add-set-panel', icon: 'set', label: 'Set', hint: 'A bundle of items rented together' },
+	{ href: '/admin/products/new', icon: 'product', label: 'Product', hint: 'The shop listing items are grouped under' },
+] as const;
+---
+<Dropdown ariaLabel="Add to the catalogue" align="right" panelClass="mt-2 w-[min(20rem,calc(100vw-2rem))]">
+	<span slot="trigger" class:list={[baseClasses, sizeClasses.md, variantClasses.primary, 'gap-2']}>
+		<AppIcon name="plus" size={18} />
+		Add
+	</span>
+
+	{links.slice(0, 1).map((link) => (
+		<a href={link.href} class:list={[menuItemClasses, 'items-start']} data-add-link>
+			<AppIcon name={link.icon} size={18} class="mt-0.5 shrink-0" />
+			<span class="flex flex-col gap-0.5">
+				<span class="font-medium text-text">{link.label}</span>
+				<span class="text-xs text-text-muted">{link.hint}</span>
+			</span>
+		</a>
+	))}
+
+	<form class="add-units-form flex flex-col gap-2 rounded-md px-3 py-2.5" data-add-units>
+		<label for="add-menu-units-item" class="flex items-start gap-2 text-sm text-text-muted">
+			<AppIcon name="unit" size={18} class="mt-0.5 shrink-0" />
+			<span class="flex flex-col gap-0.5">
+				<span class="font-medium text-text">Units</span>
+				<span class="text-xs">Physical copies of an item you own</span>
+			</span>
+		</label>
+		{itemOptions.length === 0 ? (
+			<p class="pl-[1.625rem] text-xs text-text-muted">Add an item first.</p>
+		) : (
+			<div class="flex items-center gap-2 pl-[1.625rem]">
+				<select id="add-menu-units-item" name="item" required class:list={['min-w-0 flex-1', inputSmClasses]}>
+					<option value="" disabled selected>Choose an item…</option>
+					{itemOptions.map((option) => <option value={option.id}>{option.label}</option>)}
+				</select>
+				<button type="submit" class:list={[baseClasses, sizeClasses.sm, variantClasses.secondary, 'shrink-0']}>Go</button>
+			</div>
+		)}
+	</form>
+
+	{links.slice(1).map((link) => (
+		<a href={link.href} class:list={[menuItemClasses, 'items-start']} data-add-link>
+			<AppIcon name={link.icon} size={18} class="mt-0.5 shrink-0" />
+			<span class="flex flex-col gap-0.5">
+				<span class="font-medium text-text">{link.label}</span>
+				<span class="text-xs text-text-muted">{link.hint}</span>
+			</span>
+		</a>
+	))}
+</Dropdown>
+
+<script>
+	import { openPanelFromHash } from '../../lib/open-from-hash';
+
+	document.querySelectorAll<HTMLFormElement>('[data-add-units]').forEach((form) => {
+		form.addEventListener('submit', (event) => {
+			event.preventDefault();
+			const id = new FormData(form).get('item');
+			if (id) location.assign(`/admin/items/${id}/units#add-units-panel`);
+		});
+	});
+
+	// A link to the page you're already on only changes the hash, which
+	// doesn't reload — open the panel directly instead.
+	document.querySelectorAll<HTMLAnchorElement>('[data-add-link]').forEach((link) => {
+		link.addEventListener('click', () => {
+			if (link.pathname !== location.pathname) return;
+			link.closest('details')?.removeAttribute('open');
+			requestAnimationFrame(() => openPanelFromHash(link.hash));
+		});
+	});
+</script>

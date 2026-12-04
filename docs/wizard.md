@@ -1,7 +1,7 @@
 # Dynamic wizard
 We want to rethink the admin wizard. Our idea is that the last one is too rigid, although it does offer some quality of life features that make it faster to assign some data to items, such as attributes and images.
 
-> Status: the components described below (table, panels, button strip, Add Item panel) are built and live at `/admin/items` — see `src/components/wizard/` and `src/pages/admin/items.astro`. This doc has been updated to match what got built, and to flag what changed along the way from the original plan. Later additions not described in detail below: sets (`/admin/sets`, `src/components/wizard/sets/`), physical units (`/admin/items/[id]/units`), and the product create/edit pages (`/admin/products`).
+> Status: superseded in layout by the **Catalogue** (see "Catalogue (current layout)" at the end of this doc). The item concepts below (incremental ids, inherited classification, per-item attribute values, the details box, Set product/image, delete with confirmation) all still hold; the two stacked Unassigned/Assigned panels, the always-visible button strip and the table header described below were replaced. Later additions not described in detail below: sets (`/admin/sets`, `src/components/wizard/sets/`), physical units (`/admin/items/[id]/units`), and the product create/edit pages (`/admin/products`).
 
 ## Semantic info
 Just some info before we start:
@@ -144,3 +144,15 @@ Auth: the whole of `/admin` and `/api/wizard` is gated to admins by `src/middlew
 Set image: the Set dropdown's "Set image" opens `ImageMenu.astro` — pick from the uploaded-files explorer, upload a new file (`POST /api/admin/images`), or paste a URL — and applies it to all selected items via `/api/wizard/items/set-image`.
 
 Add item: the Add Item panel is a collapsible `ExpandBox`, collapsed by default; the button strip's "Add item" shortcut opens it and focuses the name field.
+
+## Catalogue (current layout)
+
+`/admin/items`, `/admin/products`, `/admin/sets` and `/admin/units` are the four tabs of one **Catalogue** (`src/components/catalogue/CatalogueShell.astro`), with one "Catalogue" link in the admin navbar and one tile on the admin hub. Each tab is still its own route, so every view is linkable and works without JavaScript.
+
+- **Shared header:** page title, an **Add** menu (Item, Units for a chosen item, Set, Product — `AddMenu.astro`), the tab row with live counts, and one search box. Search is a plain `GET ?q=` (every whitespace-separated term must match some field, `src/lib/catalogue.ts`'s `matchesSearch`) and carries over when switching tabs. Add → Item/Set opens that tab's add panel via the URL hash (`src/lib/open-from-hash.ts`); Add → Units goes to the item's units page with its add panel open.
+- **Items tab:** items grouped under their product (`ProductGroup.astro`), in the product list's order, with the product's sets listed alongside (read-only, linking to the Sets tab). Each group header shows the sub-category and item/set/unit totals; the unit total links to the Units tab searched to that product. Items without a product get a "Needs a product" card on top — only when there are any. Filter chips (`?show=unassigned|empty`) appear only when they'd narrow the list. Search matches item name and id, product, sub-category and attribute values. Products with nothing under them are named in one line below the list.
+- **Add item dialog** (`wizard/AddItemPanel.astro`): a modal opened by Add → Item (`/admin/items#add-item-panel`, `src/lib/open-from-hash.ts`), so the list never scrolls or shifts. Name plus an optional image picked with the same image menu as the selection bar's Set image (`ImageMenu.astro` with `apply={false}`); no id field, since the id is assigned on save. Saving returns to the list, where the new item appears under "Needs a product".
+- **Item row** (`catalogue/ItemRow.astro`): image, name and id, the attribute values that differ from the item's siblings (values every item of the product shares are shown once in the group header; blank values are counted and flagged), on-shelf / in-use (which links to the item's units), details toggle. The details box keeps per-item attribute editing, the booking calendar and the link to the item's units.
+- **Bulk actions** (`SelectionBar.astro`): a bar floating at the bottom of the window that appears only while items are checked — Set product, Image, Attributes, Delete. **Attributes** is the bulk entry point from `docs/schema.md`'s "attribute editing entry points": enabled only when every selected item shares one product, showing that product's fields; only the fields filled in are sent, so a blank one never wipes a value.
+- **Sets / Units / Products tabs:** their existing content, now searchable; the "Sets that need a product" panel only shows when there are any.
+

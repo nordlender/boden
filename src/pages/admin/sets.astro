@@ -2,23 +2,35 @@
 export const prerender = false;
 
 // Gated by src/middleware/prefixes.ts (ROUTE_RULES via /admin) —
-// reached only when logged in with role === 'admin'. Mirrors admin/items.astro.
-import AdminLayout from '../../layouts/AdminLayout.astro';
-import Page from '../../components/ui/Page.astro';
-import WizardSearch from '../../components/wizard/WizardSearch.astro';
+// reached only when logged in with role === 'admin'.
+//
+// The Catalogue's Sets tab (components/catalogue/CatalogueShell.astro).
+// Search (`?q=`) matches a set's name, label, product and the items in it.
+// The "Unassigned sets" panel only shows when there are any.
+import CatalogueShell from '../../components/catalogue/CatalogueShell.astro';
 import AddSetPanel from '../../components/wizard/sets/AddSetPanel.astro';
 import SetPanel from '../../components/wizard/sets/SetPanel.astro';
-import { getWizardSets, listComponentItemOptions } from '../../lib/setWizard';
+import { getWizardSets, listComponentItemOptions, type WizardSet } from '../../lib/setWizard';
 import { listProductOptions } from '../../lib/wizard';
+import { matchesSearch, readSearchQuery } from '../../lib/catalogue';
+import { emptyStateFramedClasses } from '../../lib/layout-styles';
 
 const redirectTo = Astro.url.pathname;
+const q = readSearchQuery(Astro.url);
 const [{ unassigned, assigned }, products, componentItemOptions] = await Promise.all([
 	getWizardSets(),
 	listProductOptions(),
 	listComponentItemOptions(),
 ]);
 
-const toSetView = (set: Awaited<ReturnType<typeof getWizardSets>>['unassigned'][number]) => ({
+const matches = (set: WizardSet) =>
+	matchesSearch(q, [set.name, set.label, set.productTitle, ...set.components.flatMap((c) => [c.name, c.productTitle])]);
+const visibleUnassigned = unassigned.filter(matches);
+const visibleAssigned = assigned.filter(matches);
+const total = unassigned.length + assigned.length;
+const shown = visibleUnassigned.length + visibleAssigned.length;
+
+const toSetView = (set: WizardSet) => ({
 	setId: set.id,
 	name: set.name,
 	label: set.label,
@@ -31,27 +43,29 @@ const toSetView = (set: Awaited<ReturnType<typeof getWizardSets>>['unassigned'][
 	needsAttention: set.components.length === 0 || set.hasArchivedComponent,
 });
 ---
-<AdminLayout title="Sets">
-		<Page width="wide" title="Sets">
-			<WizardSearch slot="actions" placeholder="Search sets…" />
+<CatalogueShell tab="sets" searchPlaceholder="Search sets or the items in them…" resultSummary={q ? `${shown} of ${total} sets` : undefined}>
+	<AddSetPanel redirectTo={redirectTo} />
 
-			<AddSetPanel redirectTo={redirectTo} />
+	{shown === 0 && <p class={emptyStateFramedClasses}>{total === 0 ? 'No sets yet. Use Add → Set to bundle items rented together.' : 'No sets match.'}</p>}
 
-			<SetPanel
-				variant="unassigned"
-				title="Unassigned sets"
-				sets={unassigned.map(toSetView)}
-				products={products}
-				componentItemOptions={componentItemOptions}
-				redirectTo={redirectTo}
-			/>
-			<SetPanel
-				variant="assigned"
-				title="Assigned sets"
-				sets={assigned.map(toSetView)}
-				products={products}
-				componentItemOptions={componentItemOptions}
-				redirectTo={redirectTo}
-			/>
-		</Page>
-</AdminLayout>
+	{visibleUnassigned.length > 0 && (
+		<SetPanel
+			variant="unassigned"
+			title="Sets that need a product"
+			sets={visibleUnassigned.map(toSetView)}
+			products={products}
+			componentItemOptions={componentItemOptions}
+			redirectTo={redirectTo}
+		/>
+	)}
+	{visibleAssigned.length > 0 && (
+		<SetPanel
+			variant="assigned"
+			title="Sets"
+			sets={visibleAssigned.map(toSetView)}
+			products={products}
+			componentItemOptions={componentItemOptions}
+			redirectTo={redirectTo}
+		/>
+	)}
+</CatalogueShell>

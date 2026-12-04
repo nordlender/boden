@@ -109,6 +109,9 @@ const tableProps = { notesByUnit, currentUserId, isAdmin, today, redirectTo };
 <script>
 	// Unit forms submit in place and show validation errors inline.
 	import { wireUnitForms } from '../../../../lib/unit-forms';
+	import { openPanelFromHash } from '../../../../lib/open-from-hash';
 
 	wireUnitForms();
+	// The Catalogue's Add → Units lands here as #add-units-panel.
+	openPanelFromHash();
 </script>

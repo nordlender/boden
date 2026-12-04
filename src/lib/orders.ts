@@ -300,9 +300,10 @@ export function toOrderRow<S extends OrderRowSource>(
     status: order.status,
     fromDate: order.fromDate,
     toDate: order.toDate,
-    // users.name is nullable (set from the external OAuth provider) — fall
-    // back to the checkout-time contact name snapshot.
-    ...(withCustomer && { customerName: order.user?.name || order.contactName }),
+    // users.name is nullable (set from the external OAuth provider), and a
+    // blank or whitespace-only name counts as missing — fall back to the
+    // checkout-time contact name snapshot.
+    ...(withCustomer && { customerName: order.user?.name?.trim() || order.contactName }),
     items: order.orderItems.map((oi) => ({
       itemName: itemLabel(oi),
       requestedQuantity: oi.requestedQuantity,

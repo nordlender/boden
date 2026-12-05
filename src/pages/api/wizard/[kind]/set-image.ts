@@ -3,7 +3,7 @@
 // Also gated by src/middleware/prefixes.ts's ROUTE_RULES — see ../items.ts.
 
 import type { APIRoute } from 'astro';
-import { updateArticles } from '../../../../lib/wizardArticles';
+import { setArticlesImage } from '../../../../lib/wizardArticles';
 import { readArticleRequest } from '../../../../lib/wizardRoutes';
 import { safeRedirectTarget } from '../../../../lib/http';
 
@@ -19,7 +19,7 @@ export const POST: APIRoute = async (context) => {
 	}
 
 	try {
-		await updateArticles(route.kind, ids, { imageUrl });
+		await setArticlesImage(route.kind, ids, imageUrl);
 	} catch {
 		return new Response('Could not set image', { status: 400 });
 	}

@@ -15,6 +15,10 @@
 //   Set attributes  items of one product only, and only that product's
 //                   existing columns: new columns are added in Edit.
 //   Delete          archive, behind a confirm.
+//
+// Delete and Set product say what else they will change before they run:
+// kits a deleted item leaves, and products the publish rule would
+// unpublish (/api/wizard/[kind]/preview, lib/productGuard.ts).
 import Dropdown from '../ui/Dropdown.astro';
 import FloatingBar from '../ui/FloatingBar.astro';
 import Button from '../ui/Button.astro';
@@ -37,6 +41,7 @@ const { formId, products, attributeKeysByProduct } = Astro.props;
 const confirmId = `${formId}-delete-confirm`;
 const upward = 'bottom-full mb-3';
 const productTitle = new Map(products.map((product) => [product.id, product.title]));
+const warningClasses = 'flex flex-col gap-1 text-warning-text';
 ---
 <FloatingBar label="Selection" class="selection-bar" data-selection-bar={formId}>
 		<p class="text-sm text-text" aria-live="polite">
@@ -57,6 +62,7 @@ const productTitle = new Map(products.map((product) => [product.id, product.titl
 					<Button type="submit" size="sm" form={formId} formaction="/api/wizard/items/set-product" class="shrink-0" data-kind-action="set-product">Apply</Button>
 				</div>
 				<p class={hintClasses} data-product-hint>Only products that hold the same kind are offered. Items moving to another product start that product's columns blank; auto names follow.</p>
+				<div class:list={[warningClasses, 'text-xs']} aria-live="polite" hidden data-product-consequences></div>
 			</div>
 		</Dropdown>
 
@@ -106,10 +112,13 @@ const productTitle = new Map(products.map((product) => [product.id, product.titl
 			<p class="text-sm text-text-muted">
 				<span class="tabular-nums" data-selected-count>0</span> <span data-selected-noun>selected</span> will be removed from the catalogue. Past orders keep them.
 			</p>
+			<div class:list={[warningClasses, 'mt-2 text-sm']} aria-live="polite" hidden data-delete-consequences></div>
 		</ActionPopover>
 </FloatingBar>
 
 <script>
+	import { consequenceLines, type ConsequencesView } from '../../lib/consequenceText';
+
 	type Kind = 'items' | 'kits';
 
 	function checkboxes(formId: string) {
@@ -123,6 +132,7 @@ const productTitle = new Map(products.map((product) => [product.id, product.titl
 		const checked = checkboxes(formId).filter((input) => input.checked);
 		const kind: Kind = checked[0] ? kindOf(checked[0]) : 'items';
 		bar.toggleAttribute('data-open', checked.length > 0);
+		bar.dataset.kind = kind;
 		const noun = checked.length === 1 ? kind.slice(0, -1) : kind;
 		bar.querySelectorAll('[data-selected-count]').forEach((el) => (el.textContent = String(checked.length)));
 		bar.querySelectorAll('[data-selected-noun]').forEach((el) => (el.textContent = `${noun} selected`));
@@ -201,7 +211,62 @@ const productTitle = new Map(products.map((product) => [product.id, product.titl
 			});
 		});
 
+		// --- What else changes (Delete, Set product) ----------------------
+		const selectedCount = () => checkboxes(formId).filter((input) => input.checked).length;
+		const show = (box: HTMLElement, lines: string[]) => {
+			box.replaceChildren(
+				...lines.map((line) => {
+					const p = document.createElement('p');
+					p.textContent = line;
+					return p;
+				}),
+			);
+			box.hidden = lines.length === 0;
+		};
+		// The newest request wins; an older answer arriving late is dropped.
+		let asked = 0;
+		async function whatElseChanges(action: 'archive' | 'set-product'): Promise<string[] | null> {
+			if (!form) return null;
+			const ticket = ++asked;
+			const kind = (bar.dataset.kind ?? 'items') as Kind;
+			const body = new FormData(form);
+			body.set('action', action);
+			try {
+				const response = await fetch(`/api/wizard/${kind}/preview`, { method: 'POST', body });
+				if (!response.ok || ticket !== asked) return null;
+				return consequenceLines((await response.json()) as ConsequencesView, kind === 'items' ? 'item' : 'kit', selectedCount());
+			} catch {
+				return null;
+			}
+		}
+
+		const productSelect = bar.querySelector<HTMLSelectElement>('[data-product-select]');
+		const productBox = bar.querySelector<HTMLElement>('[data-product-consequences]');
+		async function checkMove() {
+			if (!productSelect || !productBox) return;
+			if (!productSelect.value || selectedCount() === 0) return show(productBox, []);
+			const lines = await whatElseChanges('set-product');
+			if (lines) show(productBox, lines);
+		}
+		productSelect?.addEventListener('change', checkMove);
+		document.addEventListener('change', (event) => {
+			const input = event.target;
+			if (input instanceof HTMLInputElement && input.classList.contains('select-checkbox-input') && input.getAttribute('form') === formId) checkMove();
+		});
+
+		const deleteBox = bar.querySelector<HTMLElement>('[data-delete-consequences]');
 		const confirm = document.getElementById(`${formId}-delete-confirm`);
+		const confirmButton = confirm?.querySelector<HTMLButtonElement>('[data-action-popover-confirm]');
+		bar.querySelector(`[popovertarget="${formId}-delete-confirm"]`)?.addEventListener('click', async () => {
+			if (!deleteBox || !confirmButton) return;
+			// Delete waits until the warning is in, so it can't be skipped.
+			show(deleteBox, []);
+			confirmButton.disabled = true;
+			const lines = await whatElseChanges('archive');
+			show(deleteBox, lines ?? []);
+			confirmButton.disabled = false;
+		});
+
 		confirm?.querySelector('[data-action-popover-confirm]')?.addEventListener('click', () => {
 			confirm.hidePopover();
 			form?.requestSubmit();

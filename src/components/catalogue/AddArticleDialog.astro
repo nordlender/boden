@@ -39,7 +39,7 @@ const fits = products.filter((product) => product.kind === 'empty' || product.ki
 			<select id={`${id}-product`} name="productId" class:list={['w-full', inputClasses]} data-product-choice>
 				<option value="">No product yet</option>
 				{fits.map((product) => (
-					<option value={product.id} data-title={product.title} data-variant={product.variantKey ?? ''}>
+					<option value={product.id} data-title={product.title} data-variant={product.variantKey ?? ''} data-kind={product.kind}>
 						{product.title}{product.status === 'hidden' ? ' (unpublished)' : ''}
 					</option>
 				))}
@@ -114,6 +114,9 @@ const fits = products.filter((product) => product.kind === 'empty' || product.ki
 			variantField.hidden = !showVariant;
 			variantInput.disabled = !showVariant;
 			if (kind === 'item' && variant) variantLabel.textContent = variant;
+			// Without it the product would have a blank value, or two kits
+			// members can't tell apart: a problem that would unpublish it.
+			variantInput.required = showVariant && (kind === 'item' || option?.dataset.kind === 'kits');
 
 			name.required = !hasProduct;
 			const auto = hasProduct ? autoArticleName(title, showVariant ? variantInput.value : '') : '';

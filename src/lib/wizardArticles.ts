@@ -6,6 +6,7 @@
 import { db, type Tx } from '../db/client';
 import { items, kits } from '../db/schema';
 import { and, eq, inArray } from 'drizzle-orm';
+import { detachItemsFromKitsTx, enforcePublishRuleTx, noConsequences, type Consequences } from './productGuard';
 
 export type ArticleKind = 'item' | 'kit';
 
@@ -41,16 +42,27 @@ export function assertProductAcceptsKind(tx: Tx, productId: number, kind: Articl
 	if (conflict) throw new ProductKindConflictError(existing);
 }
 
-// Bulk archive ({ archived: true }) and bulk "Set image" ({ imageUrl }) —
-// the same plain single-statement update on every selected row. Deliberately
-// limited to these columns: productId has its own guarded paths
-// (setItemsProduct/setKitsProduct).
-export async function updateArticles(
-	kind: ArticleKind,
-	ids: number[],
-	patch: { archived?: true; imageUrl?: string },
-): Promise<void> {
+// Bulk "Set image": a plain update on every selected row. A row's photo
+// doesn't affect whether its product can be published.
+export async function setArticlesImage(kind: ArticleKind, ids: number[], imageUrl: string): Promise<void> {
 	if (ids.length === 0) return;
 	const table = tables[kind];
-	await db.update(table).set(patch).where(inArray(table.id, ids));
+	await db.update(table).set({ imageUrl }).where(inArray(table.id, ids));
+}
+
+// Delete (archive; past orders keep the rows). Deleted items also leave
+// every kit that held them, and each product touched is held to the publish
+// rule (productGuard.ts). Run as-is, or through preview() for the warning.
+export function archiveArticlesTx(tx: Tx, kind: ArticleKind, ids: number[]): Consequences {
+	if (ids.length === 0) return noConsequences();
+	const table = tables[kind];
+	const owners = tx.select({ productId: table.productId }).from(table).where(inArray(table.id, ids)).all();
+	tx.update(table).set({ archived: true }).where(inArray(table.id, ids)).run();
+	const changedKits = kind === 'item' ? detachItemsFromKitsTx(tx, ids) : [];
+	const unpublished = enforcePublishRuleTx(tx, [...owners.map((row) => row.productId), ...changedKits.map((kit) => kit.productId)]);
+	return { kits: changedKits.map(({ productId: _productId, ...kit }) => kit), unpublished };
+}
+
+export function archiveArticles(kind: ArticleKind, ids: number[]): Consequences {
+	return db.transaction((tx) => archiveArticlesTx(tx, kind, ids));
 }

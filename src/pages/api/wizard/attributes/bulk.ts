@@ -7,6 +7,7 @@
 import type { APIRoute } from 'astro';
 import { setBulkAttributeValues } from '../../../../lib/wizard';
 import { requireAdmin, safeRedirectTarget, isPositiveInteger } from '../../../../lib/http';
+import { withUnpublishedNotice } from '../../../../lib/wizardRoutes';
 
 export const POST: APIRoute = async ({ request, redirect, locals, url }) => {
 	const forbidden = requireAdmin(locals);
@@ -41,5 +42,5 @@ export const POST: APIRoute = async ({ request, redirect, locals, url }) => {
 			: new Response('Selected items must all share the same product', { status: 409 });
 	}
 
-	return redirect(safeRedirectTarget(form, url.origin));
+	return redirect(withUnpublishedNotice(safeRedirectTarget(form, url.origin), url.origin, result.unpublished));
 };

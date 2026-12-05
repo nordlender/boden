@@ -51,3 +51,13 @@ export async function readArticleRequest({
 	const ids = form.getAll(route.idsField).map(Number).filter(isPositiveInteger);
 	return { route, form, ids };
 }
+
+// Where to land after a write the publish rule had to act on: the same
+// target plus ?unpublished=<ids>, which the catalogue turns into a notice
+// naming each product and what blocks it (lib/productGuard.ts).
+export function withUnpublishedNotice(target: string, origin: string, unpublished: { id: number }[]): string {
+	if (unpublished.length === 0) return target;
+	const url = new URL(target, origin);
+	url.searchParams.set('unpublished', unpublished.map((product) => product.id).join(','));
+	return url.pathname + url.search + url.hash;
+}

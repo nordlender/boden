@@ -181,7 +181,7 @@ describe('wizard', () => {
 				{ key: 'Color', value: 'Red' },
 			]);
 
-			expect(result).toEqual({ ok: true });
+			expect(result).toEqual({ ok: true, unpublished: [] });
 
 			for (const itemId of [item1, item2, item3]) {
 				const values = attributeValues(testDb, itemId).sort((a, b) => a.name.localeCompare(b.name));
@@ -229,7 +229,7 @@ describe('wizard', () => {
 
 		it('createItem derives the name from the product and the variant value', async () => {
 			const product = withVariant('Climbing Harness', 'harness');
-			const id = await createItem({ productId: product.id, variantValue: 'M' });
+			const { id } = await createItem({ productId: product.id, variantValue: 'M' });
 			expect(nameOf(id)).toBe('climbing-harness-m');
 			expect(attributeValues(testDb, id).sort((a, b) => a.name.localeCompare(b.name))).toEqual([
 				{ name: 'Color', value: '' },
@@ -238,7 +238,7 @@ describe('wizard', () => {
 		});
 
 		it('createItem normalizes a typed name and requires one without a product', async () => {
-			const id = await createItem({ name: '  Old  Rope!! #3 ' });
+			const { id } = await createItem({ name: '  Old  Rope!! #3 ' });
 			expect(nameOf(id)).toBe('old-rope-3');
 			await expect(createItem({ name: ' ' })).rejects.toThrow();
 		});
@@ -251,8 +251,8 @@ describe('wizard', () => {
 
 		it('follows a changed variant value, but leaves typed names alone', async () => {
 			const product = withVariant('Climbing Harness', 'harness');
-			const auto = await createItem({ productId: product.id, variantValue: 'M' });
-			const typed = await createItem({ productId: product.id, variantValue: 'M', name: 'spare harness' });
+			const { id: auto } = await createItem({ productId: product.id, variantValue: 'M' });
+			const { id: typed } = await createItem({ productId: product.id, variantValue: 'M', name: 'spare harness' });
 			await setBulkAttributeValues([auto, typed], [{ key: 'Size', value: 'L' }]);
 			expect(nameOf(auto)).toBe('climbing-harness-l');
 			expect(nameOf(typed)).toBe('spare-harness');
@@ -261,7 +261,7 @@ describe('wizard', () => {
 		it('takes the new product name when moved, if it was auto', async () => {
 			const from = withVariant('Climbing Harness', 'harness');
 			const to = seedProduct(testDb, { slug: 'belay', title: 'Belay Device' });
-			const auto = await createItem({ productId: from.id, variantValue: 'M' });
+			const { id: auto } = await createItem({ productId: from.id, variantValue: 'M' });
 			await setItemsProduct([auto], to.id);
 			expect(nameOf(auto)).toBe('belay-device');
 		});

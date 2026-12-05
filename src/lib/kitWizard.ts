@@ -7,6 +7,7 @@
 import { db, type Tx } from '../db/client';
 import { items, products, kits, kitComponents } from '../db/schema';
 import { eq, and, inArray } from 'drizzle-orm';
+import { enforcePublishRuleTx, noConsequences, type Consequences, type UnpublishedProduct } from './productGuard';
 import { getHandedOut } from './availability';
 import { itemStockExtras } from './units';
 import { computeKitAvailability, getKitComponentDisplayBulk, type KitComponentDisplay } from './kits';
@@ -125,7 +126,7 @@ export async function createKit(input: {
 	productId?: number | null;
 	label?: string | null;
 	components?: { itemId: number; quantity: number }[];
-}): Promise<number> {
+}): Promise<{ id: number; unpublished: UnpublishedProduct[] }> {
 	const label = input.label?.trim() || null;
 	const contents = new Map<number, number>();
 	for (const { itemId, quantity } of input.components ?? []) contents.set(itemId, (contents.get(itemId) ?? 0) + quantity);
@@ -154,7 +155,8 @@ export async function createKit(input: {
 		if (contents.size > 0) {
 			tx.insert(kitComponents).values([...contents].map(([itemId, quantity]) => ({ kitId: created.id, itemId, quantity }))).run();
 		}
-		return created.id;
+		// An empty kit, or a label another kit already has, can't stay Published.
+		return { id: created.id, unpublished: enforcePublishRuleTx(tx, [input.productId]) };
 	});
 }
 
@@ -171,14 +173,20 @@ function uniqueKitSlugTx(tx: Tx, name: string): string {
 // wizard.ts's setItemsProduct) — kits don't own attribute values. Same
 // no-mixing guard as setItemsProduct, from the other side. Auto-named kits
 // take the new product's name.
-export async function setKitsProduct(kitIds: number[], productId: number): Promise<void> {
-	if (kitIds.length === 0) return;
+//
+// Both the products the kits leave and the one they join are then held to
+// the publish rule (productGuard.ts).
+export async function setKitsProduct(kitIds: number[], productId: number): Promise<Consequences> {
+	return db.transaction((tx) => setKitsProductTx(tx, kitIds, productId));
+}
 
-	db.transaction((tx) => {
+export function setKitsProductTx(tx: Tx, kitIds: number[], productId: number): Consequences {
+	if (kitIds.length === 0) return noConsequences();
+	{
 		assertProductAcceptsKind(tx, productId, 'kit');
 		const target = tx.select({ title: products.title }).from(products).where(eq(products.id, productId)).get();
 		const current = tx
-			.select({ id: kits.id, name: kits.name, label: kits.label, title: products.title })
+			.select({ id: kits.id, name: kits.name, label: kits.label, title: products.title, productId: kits.productId })
 			.from(kits)
 			.leftJoin(products, eq(kits.productId, products.id))
 			.where(inArray(kits.id, kitIds))
@@ -188,5 +196,6 @@ export async function setKitsProduct(kitIds: number[], productId: number): Promi
 			if (!target || !isAutoName(kit.name, kit.title, kit.label)) continue;
 			tx.update(kits).set({ name: autoArticleName(target.title, kit.label) }).where(eq(kits.id, kit.id)).run();
 		}
-	});
+		return { kits: [], unpublished: enforcePublishRuleTx(tx, [productId, ...current.map((kit) => kit.productId)]) };
+	}
 }

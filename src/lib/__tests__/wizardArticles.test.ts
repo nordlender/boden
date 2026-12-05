@@ -13,7 +13,7 @@ vi.mock('../../db/client', () => ({
 	},
 }));
 
-const { updateArticles } = await import('../wizardArticles');
+const { archiveArticles, setArticlesImage } = await import('../wizardArticles');
 const { articleRoute } = await import('../wizardRoutes');
 
 function seedRows(database: BetterSQLite3Database<typeof schema>) {
@@ -27,22 +27,24 @@ describe('wizardArticles', () => {
 		testDb = createTestDb();
 	});
 
-	describe('updateArticles', () => {
-		it('archives only rows of the given kind', async () => {
+	describe('archiveArticles', () => {
+		it('archives only rows of the given kind', () => {
 			const { itemId, kitId } = seedRows(testDb);
 
-			await updateArticles('kit', [kitId], { archived: true });
+			archiveArticles('kit', [kitId]);
 
 			const [kit] = testDb.select({ archived: schema.kits.archived }).from(schema.kits).where(inArray(schema.kits.id, [kitId])).all();
 			const [item] = testDb.select({ archived: schema.items.archived }).from(schema.items).where(inArray(schema.items.id, [itemId])).all();
 			expect(kit.archived).toBe(true);
 			expect(item.archived).toBe(false);
 		});
+	});
 
+	describe('setArticlesImage', () => {
 		it('sets the image only on rows of the given kind', async () => {
 			const { itemId, kitId } = seedRows(testDb);
 
-			await updateArticles('item', [itemId], { imageUrl: '/img/a.jpg' });
+			await setArticlesImage('item', [itemId], '/img/a.jpg');
 
 			const [item] = testDb.select({ imageUrl: schema.items.imageUrl }).from(schema.items).where(inArray(schema.items.id, [itemId])).all();
 			const [kit] = testDb.select({ imageUrl: schema.kits.imageUrl }).from(schema.kits).where(inArray(schema.kits.id, [kitId])).all();

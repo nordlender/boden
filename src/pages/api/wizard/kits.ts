@@ -11,8 +11,9 @@ import { createKit, KitInputError } from '../../../lib/kitWizard';
 import { ProductKindConflictError } from '../../../lib/wizardArticles';
 import { isPositiveInteger, requireAdmin } from '../../../lib/http';
 import { formText, readProductChoice, resolveProductChoice } from '../../../lib/articleCreateForm';
+import { withUnpublishedNotice } from '../../../lib/wizardRoutes';
 
-export const POST: APIRoute = async ({ request, redirect, locals }) => {
+export const POST: APIRoute = async ({ request, redirect, locals, url }) => {
 	const forbidden = requireAdmin(locals);
 	if (forbidden) return forbidden;
 
@@ -30,8 +31,10 @@ export const POST: APIRoute = async ({ request, redirect, locals }) => {
 
 	try {
 		const productId = await resolveProductChoice(choice);
-		await createKit({ name: formText(form, 'name'), imageUrl: formText(form, 'imageUrl') || null, productId, label: formText(form, 'label'), components });
-		return redirect(productId ? `/admin/products?open=${productId}#product-${productId}` : '/admin/products#needs-product');
+		const { unpublished } = await createKit({ name: formText(form, 'name'), imageUrl: formText(form, 'imageUrl') || null, productId, label: formText(form, 'label'), components });
+		return redirect(
+			withUnpublishedNotice(productId ? `/admin/products?open=${productId}#product-${productId}` : '/admin/products#needs-product', url.origin, unpublished),
+		);
 	} catch (error) {
 		if (error instanceof ProductKindConflictError) return new Response('That product holds items. A kit needs a product of kits, or a new one.', { status: 409 });
 		if (error instanceof KitInputError) return new Response(error.message, { status: 400 });

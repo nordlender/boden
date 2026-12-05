@@ -65,7 +65,8 @@ export async function getCatalogue(): Promise<CatalogueData> {
 			categoryId: row.categoryId,
 			keys,
 			items: ownItems,
-			kits: ownKits.map((kit) => ({ label: kit.label, componentCount: kit.components.length })),
+			// Deleted items don't count, same as productGuard.ts's check.
+			kits: ownKits.map((kit) => ({ label: kit.label, componentCount: kit.components.filter((component) => !component.archived).length })),
 		});
 		return {
 			id: row.id,

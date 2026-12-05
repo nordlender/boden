@@ -13,13 +13,14 @@ import { items, itemAttributeValues, products, productAttributeKeys, productLink
 import { and, eq, inArray } from 'drizzle-orm';
 import { applyVariantKeys, assertValidClassification, insertAttributeKeys, insertLinks, ProductInputError, uniqueProductSlug } from './products';
 import { assertProductAcceptsKind, ProductKindConflictError } from './wizardArticles';
-import { blockingIssues, listingIssues, type ListingIssue } from './productReadiness';
+import { blockingIssues, type ListingIssue } from './productReadiness';
+import { productIssuesTx } from './productGuard';
 import { resolveArticleName } from './articleNames';
 import type { ProductSaveInput } from './productSaveForm';
 
 // Why a save was refused, as a stable code: the save route sends the admin
 // back to edit mode with it (?error=<code>), and ProductEditor words it.
-export type SaveErrorCode = 'product_gone' | 'no_such_column' | 'column_exists' | 'row_moved' | 'component_gone' | 'kind_conflict' | 'invalid';
+export type SaveErrorCode = 'product_gone' | 'no_such_column' | 'column_exists' | 'row_moved' | 'kind_conflict' | 'invalid';
 
 export type SaveProductResult =
 	| { ok: true; status: 'hidden' | 'published'; blocked: ListingIssue[] }
@@ -96,46 +97,14 @@ function save(tx: Tx, productId: number, input: ProductSaveInput): SaveProductRe
 	if (input.items.some((row) => row.ref.kind === 'new')) assertProductAcceptsKind(tx, productId, 'item');
 	if (input.kits.some((row) => row.ref.kind === 'new')) assertProductAcceptsKind(tx, productId, 'kit');
 
-	// Every component must be a real, current item.
+	// Kit contents: an item deleted since the editor opened has already left
+	// its kits (productGuard.ts), so it is dropped here rather than refusing
+	// the whole save.
 	const componentIds = [...new Set(input.kits.flatMap((kit) => kit.components.map((component) => component.itemId)))];
-	if (componentIds.length > 0) {
-		const usable = tx.select({ id: items.id }).from(items).where(and(inArray(items.id, componentIds), eq(items.archived, false))).all();
-		if (usable.length !== componentIds.length) throw new SaveError('component_gone', 'A kit holds an item that no longer exists');
-	}
-
-	// --- Publish guard ------------------------------------------------------
-	// The state after this save: submitted rows, plus any of its items or kits
-	// the form didn't send (as they are in the database).
-	const submittedItemIds = new Set(input.items.flatMap((row) => (row.ref.kind === 'existing' ? [row.ref.id] : [])));
-	const unsentItemIds = [...ownItemIds].filter((id) => !submittedItemIds.has(id));
-	const unsentValues = unsentItemIds.length
-		? tx
-				.select({ itemId: itemAttributeValues.itemId, key: productAttributeKeys.name, value: itemAttributeValues.value })
-				.from(itemAttributeValues)
-				.innerJoin(productAttributeKeys, eq(itemAttributeValues.attributeId, productAttributeKeys.id))
-				.where(inArray(itemAttributeValues.itemId, unsentItemIds))
-				.all()
-		: [];
-	const readinessItems = [
-		...input.items.map((row) => ({ attributes: [...row.values].map(([key, value]) => ({ key, value })) })),
-		...unsentItemIds.map((id) => ({ attributes: unsentValues.filter((value) => value.itemId === id) })),
-	];
-	const submittedKitIds = new Set(input.kits.flatMap((row) => (row.ref.kind === 'existing' ? [row.ref.id] : [])));
-	const unsentKitIds = [...ownKitIds].filter((id) => !submittedKitIds.has(id));
-	const unsentKits = unsentKitIds.map((id) => ({
-		label: tx.select({ label: kits.label }).from(kits).where(eq(kits.id, id)).get()?.label ?? null,
-		componentCount: tx.select({ id: kitComponents.id }).from(kitComponents).where(eq(kitComponents.kitId, id)).all().length,
-	}));
-	const issues = listingIssues({
-		thumbnailImageUrl: input.details.thumbnailImageUrl ?? null,
-		description: input.details.description ?? null,
-		categoryId: input.details.categoryId ?? null,
-		keys: keyNames.map((name) => ({ name, isVariant: name === variant })),
-		items: readinessItems,
-		kits: [...input.kits.map((kit) => ({ label: kit.label, componentCount: kit.components.length })), ...unsentKits],
-	});
-	const blocked = input.details.status === 'published' ? blockingIssues(issues) : [];
-	const status = blocked.length > 0 ? 'hidden' : (input.details.status ?? 'hidden');
+	const usableIds = new Set(
+		componentIds.length > 0 ? tx.select({ id: items.id }).from(items).where(and(inArray(items.id, componentIds), eq(items.archived, false))).all().map((row) => row.id) : [],
+	);
+	const requested = input.details.status ?? 'hidden';
 
 	// --- Details ------------------------------------------------------------
 	assertValidClassification(tx, input.details.categoryId, input.details.subcategoryId);
@@ -147,7 +116,7 @@ function save(tx: Tx, productId: number, input: ProductSaveInput): SaveProductRe
 			description: input.details.description?.trim() || null,
 			categoryId: input.details.categoryId ?? null,
 			subcategoryId: input.details.subcategoryId ?? null,
-			status,
+			status: requested,
 			thumbnailImageUrl: input.details.thumbnailImageUrl?.trim() || null,
 			updatedAt: new Date(),
 		})
@@ -176,10 +145,10 @@ function save(tx: Tx, productId: number, input: ProductSaveInput): SaveProductRe
 
 	// --- Items --------------------------------------------------------------
 	for (const row of input.items) {
-		const name = resolveArticleName(row.name, title, variant ? row.values.get(variant) : null);
 		if (row.ref.kind === 'existing') {
 			// A row only sends the cells it has; keep the stored value of any
-			// other column rather than blanking it.
+			// other column rather than blanking it. Merged before the name is
+			// derived, so an unsent variant cell still counts.
 			const stored = tx
 				.select({ key: productAttributeKeys.name, value: itemAttributeValues.value })
 				.from(itemAttributeValues)
@@ -188,9 +157,11 @@ function save(tx: Tx, productId: number, input: ProductSaveInput): SaveProductRe
 				.all();
 			const values = new Map(stored.map((cell) => [cell.key, cell.value]));
 			for (const [key, value] of row.values) values.set(key, value);
+			const name = resolveArticleName(row.name, title, variant ? values.get(variant) : null);
 			tx.update(items).set({ name }).where(eq(items.id, row.ref.id)).run();
 			writeValues(row.ref.id, values);
 		} else {
+			const name = resolveArticleName(row.name, title, variant ? row.values.get(variant) : null);
 			const created = tx
 				.insert(items)
 				.values({ name, slug: uniqueSlug(tx, items, name, 'item'), productId })
@@ -218,10 +189,19 @@ function save(tx: Tx, productId: number, input: ProductSaveInput): SaveProductRe
 				.returning({ id: kits.id })
 				.get().id;
 		}
-		if (row.components.length > 0) {
-			tx.insert(kitComponents).values(row.components.map((component) => ({ kitId, itemId: component.itemId, quantity: component.quantity }))).run();
+		const components = row.components.filter((component) => usableIds.has(component.itemId));
+		if (components.length > 0) {
+			tx.insert(kitComponents).values(components.map((component) => ({ kitId, itemId: component.itemId, quantity: component.quantity }))).run();
 		}
 	}
+
+	// --- Publish guard ------------------------------------------------------
+	// Checked on the product as saved (productGuard.ts), so rows the form
+	// didn't send count as they are stored. Asked to publish with a blocking
+	// issue, it saves everything else and stays Unpublished.
+	const blocked = requested === 'published' ? blockingIssues(productIssuesTx(tx, productId)!.issues) : [];
+	const status = blocked.length > 0 ? 'hidden' : requested;
+	if (status !== requested) tx.update(products).set({ status }).where(eq(products.id, productId)).run();
 
 	return { ok: true, status, blocked };
 }

@@ -1,6 +1,7 @@
 import { db, type Tx } from '../db/client';
 import { items, products, productAttributeKeys, itemAttributeValues, units } from '../db/schema';
 import { eq, and, inArray } from 'drizzle-orm';
+import { enforcePublishRuleTx, noConsequences, type Consequences, type UnpublishedProduct } from './productGuard';
 import { getRealAvailability } from './availability';
 import { itemStockExtras } from './units';
 import { assertProductAcceptsKind } from './wizardArticles';
@@ -185,7 +186,7 @@ export async function createItem(input: {
 	unitCount?: number;
 	productId?: number | null;
 	variantValue?: string | null;
-}): Promise<number> {
+}): Promise<{ id: number; unpublished: UnpublishedProduct[] }> {
 	const unitCount = input.unitCount ?? 1;
 	return db.transaction((tx) => {
 		const template = input.productId ? productTemplate(tx, input.productId) : null;
@@ -207,7 +208,8 @@ export async function createItem(input: {
 				.values(template.keys.map((key) => ({ itemId: created.id, attributeId: key.id, value: key.isVariant ? variantValue : '' })))
 				.run();
 		}
-		return created.id;
+		// A blank cell or a repeated variant value can't stay Published.
+		return { id: created.id, unpublished: enforcePublishRuleTx(tx, [input.productId]) };
 	});
 }
 
@@ -230,10 +232,16 @@ function uniqueItemSlugTx(tx: Tx, name: string): string {
 // misclick, or an explicit re-assign to the same product) is left alone —
 // its existing values are already correct for that product's template, and
 // wiping them would be silent, uninvited data loss.
-export async function setItemsProduct(itemIds: number[], productId: number): Promise<void> {
-	if (itemIds.length === 0) return;
+//
+// Both the products the items leave and the one they join are then held to
+// the publish rule (productGuard.ts).
+export async function setItemsProduct(itemIds: number[], productId: number): Promise<Consequences> {
+	return db.transaction((tx) => setItemsProductTx(tx, itemIds, productId));
+}
 
-	db.transaction((tx) => {
+export function setItemsProductTx(tx: Tx, itemIds: number[], productId: number): Consequences {
+	if (itemIds.length === 0) return noConsequences();
+	{
 		// Enforced on the write side, not only defended against on the read
 		// side, so the invalid mixed state can't be created in the first place.
 		assertProductAcceptsKind(tx, productId, 'item');
@@ -245,12 +253,14 @@ export async function setItemsProduct(itemIds: number[], productId: number): Pro
 			.all();
 
 		const changingIds = current.filter((item) => item.productId !== productId).map((item) => item.id);
+		const touched = [productId, ...current.map((item) => item.productId)];
+		const done = (): Consequences => ({ kits: [], unpublished: enforcePublishRuleTx(tx, touched) });
 		// Auto-named items take the new product's name (their values start blank).
 		const followNames = autoNamedItems(tx, changingIds);
 
 		tx.update(items).set({ productId }).where(inArray(items.id, itemIds)).run();
 
-		if (changingIds.length === 0) return;
+		if (changingIds.length === 0) return done();
 
 		tx.delete(itemAttributeValues).where(inArray(itemAttributeValues.itemId, changingIds)).run();
 
@@ -266,7 +276,8 @@ export async function setItemsProduct(itemIds: number[], productId: number): Pro
 				.run();
 		}
 		refreshAutoNames(tx, followNames);
-	});
+		return done();
+	}
 }
 
 // null return means "no single shared product" — either the items span more
@@ -282,7 +293,7 @@ async function sharedProductId(itemIds: number[]): Promise<number | null> {
 	return only ?? null;
 }
 
-export type BulkAttributeResult = { ok: true } | { ok: false; error: 'no_shared_product' | 'unknown_key' };
+export type BulkAttributeResult = { ok: true; unpublished: UnpublishedProduct[] } | { ok: false; error: 'no_shared_product' | 'unknown_key' };
 
 // The selection bar's Set attributes (docs/schema.md's "attribute editing
 // entry points", bulk). Applies every key/value pair to every selected
@@ -312,6 +323,7 @@ export async function setBulkAttributeValues(itemIds: number[], values: WizardAt
 				.run();
 		}
 		refreshAutoNames(tx, followNames);
-		return { ok: true };
+		// e.g. two items given the same variant value
+		return { ok: true, unpublished: enforcePublishRuleTx(tx, [productId]) };
 	});
 }

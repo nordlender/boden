@@ -3,8 +3,8 @@
 // Also gated by src/middleware/prefixes.ts's ROUTE_RULES — see ../items.ts.
 
 import type { APIRoute } from 'astro';
-import { updateArticles } from '../../../../lib/wizardArticles';
-import { readArticleRequest } from '../../../../lib/wizardRoutes';
+import { archiveArticles } from '../../../../lib/wizardArticles';
+import { readArticleRequest, withUnpublishedNotice } from '../../../../lib/wizardRoutes';
 import { safeRedirectTarget } from '../../../../lib/http';
 
 export const POST: APIRoute = async (context) => {
@@ -18,13 +18,16 @@ export const POST: APIRoute = async (context) => {
 		return new Response(`Select at least one ${route.kind}`, { status: 400 });
 	}
 
+	let unpublished;
 	try {
-		await updateArticles(route.kind, ids, { archived: true });
+		// Deleted items also leave their kits; a product left with a blocking
+		// issue is unpublished (lib/productGuard.ts).
+		({ unpublished } = archiveArticles(route.kind, ids));
 	} catch {
 		// Same as set-image.ts: a clean 400 rather than a 500 carrying the raw
 		// driver message (e.g. SQLITE_BUSY).
 		return new Response(`Could not archive ${route.kind}s`, { status: 400 });
 	}
 
-	return context.redirect(safeRedirectTarget(form, context.url.origin, route.fallback));
+	return context.redirect(withUnpublishedNotice(safeRedirectTarget(form, context.url.origin, route.fallback), context.url.origin, unpublished));
 };

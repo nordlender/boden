@@ -51,7 +51,7 @@ const saveError = url.searchParams.get('error');
 // The list as the admin is looking at it (search, filter), without the
 // edit-mode params: where Edit, Cancel and Save come back to.
 const listParams = new URLSearchParams(url.searchParams);
-for (const param of ['edit', 'notice', 'error', 'open', 'assignError', 'assignPanel']) listParams.delete(param);
+for (const param of ['edit', 'notice', 'error', 'open', 'assignError', 'assignPanel', 'unpublished']) listParams.delete(param);
 const listUrl = listParams.size ? `/admin/products?${listParams}` : '/admin/products';
 const editHref = (id: number) => {
 	const params = new URLSearchParams(listParams);
@@ -59,6 +59,13 @@ const editHref = (id: number) => {
 	return `/admin/products?${params}#product-${id}`;
 };
 const assignError = url.searchParams.get('assignError');
+// Products the last change had to unpublish (lib/productGuard.ts), as ids.
+const unpublishedIds = new Set(
+	(url.searchParams.get('unpublished') ?? '')
+		.split(',')
+		.map(Number)
+		.filter((id) => Number.isInteger(id) && id > 0),
+);
 const redirectTo = url.pathname + url.search;
 
 const [{ products, unassignedItems, unassignedKits }, productOptions, contentsOptions, categories, subcategories] = await Promise.all([
@@ -69,6 +76,11 @@ const [{ products, unassignedItems, unassignedKits }, productOptions, contentsOp
 	listSubcategoryOptions(),
 ]);
 const editing = editId ? (products.find((product) => product.id === editId) ?? null) : null;
+// Each one still unpublished, with what blocks it now (already fixed ones drop out).
+const unpublishedNotice = products
+	.filter((product) => unpublishedIds.has(product.id) && product.status === 'hidden')
+	.map((product) => ({ id: product.id, title: product.title, reasons: product.issues.filter((issue) => issue.blocking).map((issue) => issue.label) }))
+	.filter((product) => product.reasons.length > 0);
 
 // --- Search -----------------------------------------------------------
 const itemFields = (item: WizardItem) => [item.name, item.id, `#${item.id}`, ...item.attributes.map((a) => a.value)];
@@ -182,6 +194,19 @@ const formId = 'catalogue-selection';
 		</div>
 	</div>
 
+	{unpublishedNotice.length > 0 && (
+		<Callout variant="warning" title={unpublishedNotice.length === 1 ? 'A product was unpublished' : `${unpublishedNotice.length} products were unpublished`}>
+			<p>Members can't use {unpublishedNotice.length === 1 ? 'it' : 'them'} as {unpublishedNotice.length === 1 ? 'it stands' : 'they stand'}, so {unpublishedNotice.length === 1 ? 'it is' : 'they are'} hidden from the shop until fixed.</p>
+			<ul class="mt-2 flex flex-col gap-1">
+				{unpublishedNotice.map((product) => (
+					<li>
+						<a href={editHref(product.id)} class="font-semibold text-accent-text underline-offset-4 hover:underline">{product.title}</a>: {product.reasons.join(', ')}
+					</li>
+				))}
+			</ul>
+		</Callout>
+	)}
+
 	{assignError?.startsWith('product_has_') && (
 		<Callout variant="warning" title="Can't move them there">
 			<p>That product holds {assignError === 'product_has_kits' ? 'kits' : 'items'}, and a product holds items or kits, not both. Pick another product, or add a new one.</p>
@@ -294,7 +319,7 @@ const formId = 'catalogue-selection';
 	// One-off notices: drop their params so a reload doesn't repeat them.
 	const url = new URL(location.href);
 	let changed = false;
-	for (const param of ['assignError', 'assignPanel', 'notice', 'error', 'open']) {
+	for (const param of ['assignError', 'assignPanel', 'notice', 'error', 'open', 'unpublished']) {
 		if (url.searchParams.has(param)) {
 			url.searchParams.delete(param);
 			changed = true;

@@ -82,7 +82,7 @@ describe('kitWizard', () => {
 			const [product] = testDb.insert(schema.products).values({ slug: 'kit', title: 'Indoor Rope Kit' }).returning({ id: schema.products.id }).all();
 			const [item] = testDb.insert(schema.items).values({ slug: 'item-1', name: 'Item 1' }).returning({ id: schema.items.id }).all();
 
-			const id = await createKit({ productId: product.id, label: 'M', components: [{ itemId: item.id, quantity: 1 }, { itemId: item.id, quantity: 2 }] });
+			const { id } = await createKit({ productId: product.id, label: 'M', components: [{ itemId: item.id, quantity: 1 }, { itemId: item.id, quantity: 2 }] });
 
 			expect(kitRow(id)).toMatchObject({ name: 'indoor-rope-kit-m', label: 'M', productId: product.id });
 			expect(contents(id)).toEqual([{ itemId: item.id, quantity: 3 }]);
@@ -99,7 +99,7 @@ describe('kitWizard', () => {
 		it('takes the new product name when an auto-named kit moves', async () => {
 			const [from] = testDb.insert(schema.products).values({ slug: 'a', title: 'Rope Kit' }).returning({ id: schema.products.id }).all();
 			const [to] = testDb.insert(schema.products).values({ slug: 'b', title: 'Trad Rack' }).returning({ id: schema.products.id }).all();
-			const id = await createKit({ productId: from.id, label: 'S' });
+			const { id } = await createKit({ productId: from.id, label: 'S' });
 			await setKitsProduct([id], to.id);
 			expect(kitRow(id).name).toBe('trad-rack-s');
 		});

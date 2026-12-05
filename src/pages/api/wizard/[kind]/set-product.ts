@@ -7,7 +7,7 @@ import type { APIRoute } from 'astro';
 import { setItemsProduct } from '../../../../lib/wizard';
 import { setKitsProduct } from '../../../../lib/kitWizard';
 import { ProductKindConflictError } from '../../../../lib/wizardArticles';
-import { readArticleRequest } from '../../../../lib/wizardRoutes';
+import { readArticleRequest, withUnpublishedNotice } from '../../../../lib/wizardRoutes';
 import { safeRedirectTarget, requirePositiveIntFields } from '../../../../lib/http';
 
 const assign = { item: setItemsProduct, kit: setKitsProduct };
@@ -29,8 +29,9 @@ export const POST: APIRoute = async (context) => {
 
 	const target = safeRedirectTarget(form, context.url.origin, route.fallback);
 
+	let unpublished;
 	try {
-		await assign[route.kind](ids, fields.productId);
+		({ unpublished } = await assign[route.kind](ids, fields.productId));
 	} catch (error) {
 		if (!(error instanceof ProductKindConflictError)) {
 			// Don't leak the raw driver message (e.g. a FOREIGN KEY constraint
@@ -48,5 +49,5 @@ export const POST: APIRoute = async (context) => {
 		return context.redirect(back.pathname + back.search + back.hash);
 	}
 
-	return context.redirect(target);
+	return context.redirect(withUnpublishedNotice(target, context.url.origin, unpublished));
 };

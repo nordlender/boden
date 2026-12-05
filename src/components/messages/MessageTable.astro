@@ -5,6 +5,13 @@
 // each row so it can decide its own pin/delete affordances (admins may
 // pin/delete any message; moderators may delete only their own — see issue
 // #225 and MessageTableRow.astro).
+//
+// Layout: pinned messages sit in a fixed strip at the top of the card, outside
+// the scrolling area, so they stay in view however far the feed is scrolled.
+// Below them the rest is a chat-style feed — oldest at the top, newest at the
+// bottom — and a scrollable board opens scrolled to the bottom (script below).
+// listMessages() returns pinned first, then newest first; the unpinned part
+// is reversed here for display.
 import MessageTableRow from './MessageTableRow.astro';
 import { cardClasses, emptyStateClasses, sectionTitleClasses } from '../../lib/layout-styles';
 import type { MessageRow } from '../../lib/messages';
@@ -28,6 +35,9 @@ interface Props {
 
 const { messages, currentUserId = null, isAdmin = false, redirectTo, scrollable = false, extraReserve } = Astro.props;
 
+const pinned = messages.filter((message) => message.pinnedAt);
+const feed = messages.filter((message) => !message.pinnedAt).reverse();
+
 const scrollStyle = scrollable && extraReserve ? `--board-extra:${extraReserve.base};--board-extra-sm:${extraReserve.sm}` : undefined;
 ---
 
@@ -37,26 +47,62 @@ const scrollStyle = scrollable && extraReserve ? `--board-extra:${extraReserve.b
 		<slot name="actions" />
 	</div>
 
-	<div
-		class:list={[cardClasses, scrollable && 'message-board-scroll']}
-		style={scrollStyle}
-		tabindex={scrollable ? 0 : undefined}
-		role={scrollable ? 'region' : undefined}
-		aria-label={scrollable ? 'Messages' : undefined}
-	>
+	<div class:list={[cardClasses, 'flex flex-col', scrollable && 'message-board-frame']} style={scrollStyle}>
 		{
 			messages.length === 0 ? (
 				<p class={emptyStateClasses}>No messages right now.</p>
 			) : (
-				<ul class="divide-y divide-border">
-					{messages.map((message) => (
-						<MessageTableRow message={message} currentUserId={currentUserId} isAdmin={isAdmin} redirectTo={redirectTo} />
-					))}
-				</ul>
+				<>
+					{pinned.length > 0 && (
+						<ul
+							class:list={['shrink-0 divide-y divide-border', feed.length > 0 && 'border-b border-border-strong']}
+							aria-label="Pinned messages"
+						>
+							{pinned.map((message) => (
+								<MessageTableRow message={message} currentUserId={currentUserId} isAdmin={isAdmin} redirectTo={redirectTo} />
+							))}
+						</ul>
+					)}
+					{feed.length > 0 && (
+						<div
+							class:list={['flex-1', scrollable && 'min-h-24 message-board-scroll']}
+							tabindex={scrollable ? 0 : undefined}
+							role={scrollable ? 'region' : undefined}
+							aria-label={scrollable ? 'Messages' : undefined}
+						>
+							<ul class="divide-y divide-border">
+								{feed.map((message) => (
+									<MessageTableRow message={message} currentUserId={currentUserId} isAdmin={isAdmin} redirectTo={redirectTo} />
+								))}
+							</ul>
+						</div>
+					)}
+				</>
 			)
 		}
 	</div>
 </div>
+
+<script>
+	// Start every scrollable feed at the bottom, where the newest messages are.
+	// Rows wrap, so the height can still grow after this first pass, once web
+	// fonts arrive (same reason as UnitNoteList.astro) — scroll down again
+	// then, unless the user has already started scrolling the feed themselves.
+	const feeds = [...document.querySelectorAll<HTMLElement>('.message-board-scroll')];
+	const touched = new WeakSet<HTMLElement>();
+	for (const feed of feeds) {
+		for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
+			feed.addEventListener(event, () => touched.add(feed), { once: true, passive: true });
+		}
+	}
+	const scrollToBottom = () => {
+		for (const feed of feeds) {
+			if (!touched.has(feed)) feed.scrollTop = feed.scrollHeight;
+		}
+	};
+	scrollToBottom();
+	document.fonts?.ready.then(scrollToBottom);
+</script>
 
 <style>
 	/*
@@ -69,7 +115,12 @@ const scrollStyle = scrollable && extraReserve ? `--board-extra:${extraReserve.b
 	 * one tile is kept in view; from `sm` all three. The 10rem floor keeps the
 	 * board usable on very short viewports.
 	 */
-	.message-board-scroll {
+	/*
+	 * The cap sits on the whole card; the feed below the pinned strip scrolls
+	 * inside what's left. Only if pinned messages alone overrun it (the feed
+	 * keeps a 6rem minimum) does the card itself scroll, so none get clipped.
+	 */
+	.message-board-frame {
 		overflow-y: auto;
 		max-height: max(
 			10rem,
@@ -82,7 +133,7 @@ const scrollStyle = scrollable && extraReserve ? `--board-extra:${extraReserve.b
 
 	/* Same breakpoint as the spacing tokens' wider values (40rem = Tailwind's `sm`). */
 	@media (min-width: 40rem) {
-		.message-board-scroll {
+		.message-board-frame {
 			max-height: max(
 				10rem,
 				calc(
@@ -91,6 +142,11 @@ const scrollStyle = scrollable && extraReserve ? `--board-extra:${extraReserve.b
 				)
 			);
 		}
+	}
+
+	/* The feed takes whatever the pinned strip leaves of the frame's cap. */
+	.message-board-scroll {
+		overflow-y: auto;
 	}
 
 	/*

@@ -534,7 +534,8 @@ export const pickupDays = sqliteTable('pickup_days', {
 
 // Admin- or moderator-authored messages shown on the moderator hub (see
 // src/components/messages/MessageTable.astro) — shift notes, stock issues,
-// closures, etc. A plain feed (newest first), no expiry or read-receipts:
+// closures, etc. A plain chat-style feed (pinned messages fixed on top,
+// the rest oldest to newest), no expiry or read-receipts:
 // those were open questions on issue #151, deliberately deferred rather than
 // guessed at. There's no editing (see issue #225) — a correction is just a
 // new message — so there's no updatedAt to track. authorName is a snapshot

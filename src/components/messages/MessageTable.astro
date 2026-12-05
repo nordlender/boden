@@ -5,6 +5,11 @@
 // each row so it can decide its own pin/delete affordances (admins may
 // pin/delete any message; moderators may delete only their own — see issue
 // #225 and MessageTableRow.astro).
+//
+// Chat-style: oldest at the top, newest at the bottom, and a scrollable board
+// opens scrolled to the bottom (script below). listMessages() returns the
+// board's priority order (pinned first, then newest first), so it's rendered
+// reversed — pinned messages land at the bottom, the end that's in view.
 import MessageTableRow from './MessageTableRow.astro';
 import { cardClasses, emptyStateClasses, sectionTitleClasses } from '../../lib/layout-styles';
 import type { MessageRow } from '../../lib/messages';
@@ -28,6 +33,8 @@ interface Props {
 
 const { messages, currentUserId = null, isAdmin = false, redirectTo, scrollable = false, extraReserve } = Astro.props;
 
+const chatOrder = [...messages].reverse();
+
 const scrollStyle = scrollable && extraReserve ? `--board-extra:${extraReserve.base};--board-extra-sm:${extraReserve.sm}` : undefined;
 ---
 
@@ -49,7 +56,7 @@ const scrollStyle = scrollable && extraReserve ? `--board-extra:${extraReserve.b
 				<p class={emptyStateClasses}>No messages right now.</p>
 			) : (
 				<ul class="divide-y divide-border">
-					{messages.map((message) => (
+					{chatOrder.map((message) => (
 						<MessageTableRow message={message} currentUserId={currentUserId} isAdmin={isAdmin} redirectTo={redirectTo} />
 					))}
 				</ul>
@@ -57,6 +64,13 @@ const scrollStyle = scrollable && extraReserve ? `--board-extra:${extraReserve.b
 		}
 	</div>
 </div>
+
+<script>
+	// Start every scrollable board at the bottom, where the newest messages are.
+	for (const board of document.querySelectorAll<HTMLElement>('.message-board-scroll')) {
+		board.scrollTop = board.scrollHeight;
+	}
+</script>
 
 <style>
 	/*

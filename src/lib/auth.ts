@@ -62,8 +62,19 @@ export function getRole(userId: string): Role {
 // stale dev-user `sub` (isStaleDevUserId), so a session can pass one and not
 // the other. Only validateSession decides route access (via the role);
 // readBlocSession is not an authorization check.
-export function readSessionToken(request: Request) {
-  return getToken({ req: request, secret: import.meta.env.AUTH_SECRET });
+//
+// getToken() also reads `Authorization: Bearer …` and, in @auth/core <=0.41.2
+// (GHSA-xmf8-cvqr-rfgj), throws URIError on a malformed one such as
+// `Bearer %`. auth-astro pins @auth/core ^0.37, so we can't take the fix yet:
+// treat an unreadable token as no session instead of letting the middleware
+// 500 on every route.
+export async function readSessionToken(request: Request) {
+  try {
+    return await getToken({ req: request, secret: import.meta.env.AUTH_SECRET });
+  } catch (err) {
+    if (err instanceof URIError) return null;
+    throw err;
+  }
 }
 
 export async function validateSession(request: Request): Promise<App.Locals['user']> {

@@ -1,0 +1,75 @@
+---
+// Order flow per period: one row per week/month/year, one column per order
+// step. Each cell prints its count over a thin bar on one scale shared by
+// the whole table, so a busy month and a heavy column both stand out
+// without a chart legend: the column header names the step, so colour
+// doesn't need to. The newest period is on top.
+import { emptyStateClasses } from '../../../lib/layout-styles';
+import { FLOW_EVENTS, FLOW_EVENT_LABELS, type FlowCounts, type FlowRow } from '../../../lib/stats';
+
+interface Props {
+	rows: FlowRow[];
+	totals: FlowCounts;
+	groupLabel: string;
+}
+
+const { rows, totals, groupLabel } = Astro.props;
+const max = Math.max(1, ...rows.flatMap((row) => FLOW_EVENTS.map((event) => row.counts[event])));
+const newestFirst = [...rows].reverse();
+const empty = FLOW_EVENTS.every((event) => totals[event] === 0);
+const cellClasses = 'px-3 py-2.5 align-top';
+---
+
+{
+	empty ? (
+		<p class:list={[emptyStateClasses, 'px-0']}>No order activity in this range.</p>
+	) : (
+		<div class="-mx-card max-h-[28rem] overflow-auto px-card" tabindex="0" role="region" aria-label="Order flow table">
+			<table class="w-full min-w-[34rem] border-collapse text-sm tabular-nums">
+				<caption class="sr-only">Order steps per {groupLabel.toLowerCase()}, newest first</caption>
+				<thead class="sticky top-0 bg-surface">
+					<tr class="border-b border-border text-xs text-text-muted">
+						<th scope="col" class:list={[cellClasses, 'pl-0 text-left font-medium']}>
+							{groupLabel}
+						</th>
+						{FLOW_EVENTS.map((event) => (
+							<th scope="col" class:list={[cellClasses, 'text-left font-medium']}>
+								{FLOW_EVENT_LABELS[event]}
+							</th>
+						))}
+					</tr>
+				</thead>
+				<tbody>
+					{newestFirst.map((row) => (
+						<tr class="border-b border-border">
+							<th scope="row" class:list={[cellClasses, 'pl-0 text-left font-normal whitespace-nowrap text-text']}>
+								{row.bucket.title}
+							</th>
+							{FLOW_EVENTS.map((event) => {
+								const n = row.counts[event];
+								return (
+									<td class={cellClasses}>
+										<span class:list={['block', n === 0 ? 'text-text-muted' : 'font-semibold text-text']}>{n}</span>
+										{n > 0 && (
+											<span class="mt-1 block h-1 rounded-full bg-accent" style={`width: ${Math.max(4, (n / max) * 100)}%`} aria-hidden="true" />
+										)}
+									</td>
+								);
+							})}
+						</tr>
+					))}
+				</tbody>
+				<tfoot class="sticky bottom-0 bg-surface">
+					<tr class="text-text">
+						<th scope="row" class:list={[cellClasses, 'pl-0 text-left font-semibold']}>
+							Total
+						</th>
+						{FLOW_EVENTS.map((event) => (
+							<td class:list={[cellClasses, 'font-semibold']}>{totals[event]}</td>
+						))}
+					</tr>
+				</tfoot>
+			</table>
+		</div>
+	)
+}

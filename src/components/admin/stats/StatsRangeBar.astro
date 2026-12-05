@@ -1,0 +1,72 @@
+---
+// The one filter row on /admin/stats: preset ranges as links, then a custom
+// from/to and the grouping. A plain GET form, so every view is a shareable
+// URL and works without JavaScript. Scopes every card below it; the member
+// figures above it are "today" and don't follow it.
+import Button from '../../ui/Button.astro';
+import { compactLabelClasses, inputSmClasses } from '../../../lib/form-styles';
+import { formatDateDisplay } from '../../../lib/dates';
+import { STATS_GROUPS, STATS_PRESETS, type StatsRange } from '../../../lib/stats';
+
+interface Props {
+	range: StatsRange;
+}
+
+const { range } = Astro.props;
+const groupLabels = { week: 'Week', month: 'Month', year: 'Year' } as const;
+---
+
+<div class="flex flex-col gap-stack">
+	<div class="flex flex-wrap items-end gap-x-region gap-y-stack" role="search" aria-label="Date range for the stats below">
+		<nav aria-label="Preset ranges">
+			<span class={compactLabelClasses}>Range</span>
+			<div class="inline-flex flex-wrap gap-1 rounded-lg border border-border bg-surface p-1">
+				{
+					STATS_PRESETS.map((preset) => {
+						const current = range.preset === preset.id;
+						return (
+							<a
+								href={`?range=${preset.id}`}
+								aria-current={current ? 'true' : undefined}
+								class:list={[
+									'rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
+									current ? 'bg-accent-subtle text-accent-text' : 'text-text-muted hover:bg-bg-subtle hover:text-text',
+								]}
+							>
+								{preset.label}
+							</a>
+						);
+					})
+				}
+			</div>
+		</nav>
+	
+		<form method="get" class="flex flex-wrap items-end gap-controls">
+			<label>
+				<span class={compactLabelClasses}>From</span>
+				<input type="date" name="from" value={range.from} required class:list={[inputSmClasses, 'tabular-nums']} />
+			</label>
+			<label>
+				<span class={compactLabelClasses}>To</span>
+				<input type="date" name="to" value={range.to} min={range.from} required class:list={[inputSmClasses, 'tabular-nums']} />
+			</label>
+			<label>
+				<span class={compactLabelClasses}>Group by</span>
+				<select name="group" class={inputSmClasses}>
+					{
+						STATS_GROUPS.map((group) => (
+							<option value={group} selected={group === range.group}>
+								{groupLabels[group]}
+							</option>
+						))
+					}
+				</select>
+			</label>
+			<Button type="submit" size="sm">Apply</Button>
+		</form>
+	</div>
+	<p class="text-sm text-text-muted">
+		Everything below covers <span class="font-medium text-text tabular-nums">{formatDateDisplay(range.from)} – {formatDateDisplay(range.to)}</span>, by
+		{groupLabels[range.group].toLowerCase()}.
+	</p>
+</div>

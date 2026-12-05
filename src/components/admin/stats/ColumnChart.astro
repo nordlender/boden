@@ -1,0 +1,135 @@
+---
+// A single-series column chart over the stats range (one column per
+// week/month/year). Columns use the accent, cap at 24px wide, round only at
+// the data end and sit on one baseline with a 2px gap between them. Each
+// column is focusable and shows its period and every value on hover or
+// focus; the same numbers are in the table view under the chart, so the
+// tooltip never gates them. X labels thin out so they never collide.
+export interface ColumnDatum {
+	key: string;
+	label: string;
+	title: string;
+	value: number;
+	/** Extra lines for the tooltip and the table: [label, value]. */
+	extra?: [string, number][];
+}
+
+interface Props {
+	data: ColumnDatum[];
+	/** What `value` is: "Views". */
+	valueLabel: string;
+	/** Accessible name of the chart. */
+	label: string;
+	/** First column header of the table view: "Month". */
+	groupLabel: string;
+}
+
+const { data, valueLabel, label, groupLabel } = Astro.props;
+
+// A clean top for the axis: 1, 2 or 5 times a power of ten, at or above the max.
+function niceMax(value: number): number {
+	if (value <= 4) return 4;
+	const power = 10 ** Math.floor(Math.log10(value));
+	const step = [1, 2, 5, 10].find((s) => s * power >= value)!;
+	return step * power;
+}
+const top = niceMax(Math.max(0, ...data.map((d) => d.value)));
+const ticks = [top, top / 2, 0];
+const labelEvery = Math.max(1, Math.ceil(data.length / 12));
+const extraLabels = data[0]?.extra?.map(([name]) => name) ?? [];
+---
+
+<figure class="m-0 flex flex-col gap-stack">
+	<div class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
+		<div class="flex h-44 flex-col justify-between text-right text-xs text-text-muted tabular-nums" aria-hidden="true">
+			{ticks.map((tick) => <span class="-my-2 leading-4">{tick.toLocaleString('en-GB')}</span>)}
+		</div>
+		<div class="relative h-44" role="list" aria-label={label}>
+			<div class="pointer-events-none absolute inset-0 flex flex-col justify-between" aria-hidden="true">
+				<span class="border-t border-border"></span>
+				<span class="border-t border-border"></span>
+				<span class="border-t border-border-strong"></span>
+			</div>
+			<div class="absolute inset-0 flex items-end gap-0.5">
+				{
+					data.map((d) => (
+						<div
+							class="stats-column group relative flex h-full min-w-0 flex-1 items-end justify-center outline-none"
+							role="listitem"
+							tabindex="0"
+							aria-label={`${d.title}: ${d.value} ${valueLabel.toLowerCase()}${(d.extra ?? []).map(([name, v]) => `, ${v} ${name.toLowerCase()}`).join('')}`}
+						>
+							<span
+								class="block w-full max-w-6 rounded-t-sm bg-accent transition-opacity group-hover:opacity-80 group-focus-visible:opacity-80"
+								style={`height: ${(d.value / top) * 100}%`}
+							/>
+							<span
+								class="pointer-events-none absolute bottom-[calc(100%+0.5rem)] left-1/2 z-10 hidden -translate-x-1/2 rounded-lg border border-border bg-surface px-3 py-2 text-xs whitespace-nowrap shadow-lg shadow-shadow/25 group-hover:block group-focus-visible:block"
+								aria-hidden="true"
+							>
+								<span class="block font-medium text-text-muted">{d.title}</span>
+								<span class="mt-1 flex items-baseline justify-between gap-4">
+									<span class="text-text-muted">{valueLabel}</span>
+									<strong class="font-semibold text-text tabular-nums">{d.value}</strong>
+								</span>
+								{(d.extra ?? []).map(([name, v]) => (
+									<span class="flex items-baseline justify-between gap-4">
+										<span class="text-text-muted">{name}</span>
+										<strong class="font-semibold text-text tabular-nums">{v}</strong>
+									</span>
+								))}
+							</span>
+						</div>
+					))
+				}
+			</div>
+		</div>
+		<span></span>
+		<div class="mt-2 flex gap-0.5 text-xs text-text-muted" aria-hidden="true">
+			{
+				data.map((d, i) => (
+					<span class="min-w-0 flex-1 overflow-visible text-center whitespace-nowrap">{i % labelEvery === 0 ? d.label : ''}</span>
+				))
+			}
+		</div>
+	</div>
+
+	<details class="group/table text-sm">
+		<summary class="w-fit cursor-pointer text-xs font-medium text-text-muted hover:text-text">Show as table</summary>
+		<div class="mt-stack max-h-72 overflow-auto">
+			<table class="w-full border-collapse tabular-nums">
+				<thead class="sticky top-0 bg-surface">
+					<tr class="border-b border-border text-xs text-text-muted">
+						<th scope="col" class="py-2 text-left font-medium">{groupLabel}</th>
+						<th scope="col" class="py-2 text-right font-medium">{valueLabel}</th>
+						{extraLabels.map((name) => <th scope="col" class="py-2 text-right font-medium">{name}</th>)}
+					</tr>
+				</thead>
+				<tbody>
+					{
+						[...data].reverse().map((d) => (
+							<tr class="border-b border-border last:border-0">
+								<th scope="row" class="py-2 text-left font-normal text-text">{d.title}</th>
+								<td class="py-2 text-right text-text">{d.value}</td>
+								{(d.extra ?? []).map(([, v]) => <td class="py-2 text-right text-text">{v}</td>)}
+							</tr>
+						))
+					}
+				</tbody>
+			</table>
+		</div>
+	</details>
+</figure>
+
+<style>
+	/* The first and last columns' tooltips would hang off the chart: pin them to that edge instead. */
+	.stats-column:first-child > span:last-child {
+		left: 0;
+		translate: 0;
+	}
+	.stats-column:last-child > span:last-child {
+		left: auto;
+		right: 0;
+		translate: 0;
+	}
+</style>

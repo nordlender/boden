@@ -1,0 +1,59 @@
+---
+// A ranked list drawn as bars: rank, name, a thin bar scaled to the top
+// value, and the value itself. Every value is printed, so the bar is only
+// the shape at a glance; one series, so no legend. Bars use the accent.
+import { emptyStateClasses } from '../../../lib/layout-styles';
+
+export interface RankedRow {
+	label: string;
+	href?: string;
+	value: number;
+	/** Shown after the value, muted: "days", "orders". */
+	unit: string;
+	/** Optional second line under the name. */
+	detail?: string;
+}
+
+interface Props {
+	rows: RankedRow[];
+	/** Accessible name of the list. */
+	label: string;
+	empty: string;
+}
+
+const { rows, label, empty } = Astro.props;
+const max = Math.max(1, ...rows.map((row) => row.value));
+---
+
+{
+	rows.length === 0 ? (
+		<p class:list={[emptyStateClasses, 'px-0']}>{empty}</p>
+	) : (
+		<ol class="flex flex-col gap-3" aria-label={label}>
+			{rows.map((row, i) => (
+				<li class="grid grid-cols-[1.25rem_minmax(0,1fr)_auto] items-baseline gap-x-2 gap-y-1.5">
+					<span class="text-xs text-text-muted tabular-nums">{i + 1}</span>
+					<span class="min-w-0 truncate text-sm text-text" title={row.label}>
+						{row.href ? (
+							<a href={row.href} class="underline-offset-2 hover:text-accent-text hover:underline">
+								{row.label}
+							</a>
+						) : (
+							row.label
+						)}
+						{row.detail && <span class="text-text-muted"> {row.detail}</span>}
+					</span>
+					<span class="text-sm font-semibold text-text tabular-nums">
+						{row.value}
+						<span class="font-normal text-text-muted"> {row.unit}</span>
+					</span>
+					<span
+						class="col-start-2 col-end-4 block h-1.5 rounded-full bg-accent"
+						style={`width: ${Math.max(2, (row.value / max) * 100)}%`}
+						aria-hidden="true"
+					/>
+				</li>
+			))}
+		</ol>
+	)
+}

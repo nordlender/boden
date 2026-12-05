@@ -1,0 +1,156 @@
+---
+// Admin stats (/admin/stats): how the gear is used and who we hold data on.
+// Gated by the /admin prefix in src/middleware/prefixes.ts.
+//
+// Top: "Members", today's figures and the GDPR check list. Then one range
+// bar (?range= preset, or ?from=&to=, plus ?group=) that scopes every card
+// under it: order flow per period, the most rented items by days and by
+// orders, shop grid views, and the items most often rented together.
+// Definitions live in src/lib/stats.ts.
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import Page from '../../components/ui/Page.astro';
+import Card from '../../components/ui/Card.astro';
+import MembersCard from '../../components/admin/stats/MembersCard.astro';
+import StatsRangeBar from '../../components/admin/stats/StatsRangeBar.astro';
+import OrderFlowTable from '../../components/admin/stats/OrderFlowTable.astro';
+import RankedBars from '../../components/admin/stats/RankedBars.astro';
+import ColumnChart from '../../components/admin/stats/ColumnChart.astro';
+import { emptyStateClasses } from '../../lib/layout-styles';
+import { todayIsoInOslo } from '../../lib/dates';
+import { listDailyPageViews, TRACKED_PATHS } from '../../lib/pageViews';
+import {
+	STATS_PRESETS,
+	bucketPageViews,
+	bucketSignUps,
+	buildBuckets,
+	countActiveUsers,
+	loadOrderEvents,
+	loadRentalLines,
+	loadUserActivity,
+	orderFlow,
+	parseStatsRange,
+	presetRange,
+	rankItems,
+	topItems,
+	topPairs,
+	usersToCheck,
+} from '../../lib/stats';
+
+const today = todayIsoInOslo();
+const range = parseStatsRange(Astro.url.searchParams, today);
+// A custom range that matches a preset (and its grouping) lights that preset up.
+if (range.preset === null) {
+	const match = STATS_PRESETS.find((p) => {
+		const r = presetRange(p.id, today);
+		return r.from === range.from && r.to === range.to && p.group === range.group;
+	});
+	if (match) range.preset = match.id;
+}
+const groupLabel = { week: 'Week', month: 'Month', year: 'Year' }[range.group];
+const buckets = buildBuckets(range);
+
+const userRows = loadUserActivity();
+const toCheck = usersToCheck(userRows, today);
+
+const flow = orderFlow(loadOrderEvents(range), buckets, range.group);
+
+const lines = loadRentalLines(range);
+const ranks = rankItems(lines, range);
+const byDays = topItems(ranks, 'days');
+const byOrders = topItems(ranks, 'orders');
+const pairs = topPairs(lines, range);
+const itemHref = (id: number) => `/admin/items/${id}`;
+
+const views = bucketPageViews(listDailyPageViews(TRACKED_PATHS.shopGrid, range.from, range.to), buckets, range.group);
+const signUps = bucketSignUps(
+	userRows.map((user) => user.createdAt),
+	buckets,
+	range.group,
+);
+const totalViews = views.reduce((sum, row) => sum + row.views, 0);
+const totalVisits = views.reduce((sum, row) => sum + row.visits, 0);
+const totalSignUps = signUps.reduce((sum, n) => sum + n, 0);
+const viewData = views.map((row, i) => ({
+	key: row.bucket.key,
+	label: row.bucket.label,
+	title: row.bucket.title,
+	value: row.views,
+	extra: [
+		['Visits', row.visits],
+		['New users', signUps[i]],
+	] as [string, number][],
+}));
+---
+
+<AdminLayout title="Stats">
+	<Page width="wide" title="Stats" description="How the gear is used, and who we hold data on.">
+		<MembersCard total={userRows.length} activeRecently={countActiveUsers(userRows, today)} toCheck={toCheck} />
+
+		<StatsRangeBar range={range} />
+
+		<Card title="Order flow">
+			<OrderFlowTable rows={flow.rows} totals={flow.totals} groupLabel={groupLabel} />
+			<p class="text-xs leading-relaxed text-text-muted">
+				Each order counts once for every step it reached in the period, on the day it happened. Scheduled means accepted by a moderator.
+			</p>
+		</Card>
+
+		<div class="grid items-start gap-region md:grid-cols-2">
+			<Card title="Most rented by days">
+				<RankedBars
+					label="Items by rental days"
+					empty="Nothing was handed out in this range."
+					rows={byDays.map((rank) => ({ label: rank.itemName, href: itemHref(rank.itemId), value: rank.days, unit: rank.days === 1 ? 'day' : 'days' }))}
+				/>
+				<p class="text-xs leading-relaxed text-text-muted">Quantity handed out × booked days inside the range.</p>
+			</Card>
+			<Card title="Most rented by orders">
+				<RankedBars
+					label="Items by number of orders"
+					empty="Nothing was handed out in this range."
+					rows={byOrders.map((rank) => ({ label: rank.itemName, href: itemHref(rank.itemId), value: rank.orders, unit: rank.orders === 1 ? 'order' : 'orders' }))}
+				/>
+				<p class="text-xs leading-relaxed text-text-muted">Handed-out orders holding the item, however many were taken.</p>
+			</Card>
+		</div>
+
+		<div class="grid items-start gap-region lg:grid-cols-5">
+			<Card title="Shop grid views" class="lg:col-span-3">
+				<dl class="flex flex-wrap gap-x-section gap-y-stack">
+					<div class="flex flex-col-reverse gap-0.5">
+						<dt class="text-sm text-text-muted">Views</dt>
+						<dd class="text-xl font-bold text-text">{totalViews}</dd>
+					</div>
+					<div class="flex flex-col-reverse gap-0.5">
+						<dt class="text-sm text-text-muted">Visits</dt>
+						<dd class="text-xl font-bold text-text">{totalVisits}</dd>
+					</div>
+					<div class="flex flex-col-reverse gap-0.5">
+						<dt class="text-sm text-text-muted">New users</dt>
+						<dd class="text-xl font-bold text-text">{totalSignUps}</dd>
+					</div>
+				</dl>
+				{
+					totalViews === 0 ? (
+						<p class:list={[emptyStateClasses, 'px-0']}>No views recorded in this range. Counting started with this page.</p>
+					) : (
+						<ColumnChart data={viewData} valueLabel="Views" label={`Shop grid views per ${groupLabel.toLowerCase()}`} groupLabel={groupLabel} />
+					)
+				}
+				<p class="text-xs leading-relaxed text-text-muted">
+					Counted on the server without cookies; nothing stored identifies a visitor. A visit is one visitor on one day, so a member who
+					comes back tomorrow counts twice. Moderators, admins and bots aren't counted.
+				</p>
+			</Card>
+
+			<Card title="Rented together" class="lg:col-span-2">
+				<RankedBars
+					label="Item pairs by orders holding both"
+					empty="No two items were handed out together more than once in this range."
+					rows={pairs.map((pair) => ({ label: `${pair.a.name} + ${pair.b.name}`, value: pair.orders, unit: 'orders' }))}
+				/>
+				<p class="text-xs leading-relaxed text-text-muted">Pairs of items handed out in the same order, at least twice.</p>
+			</Card>
+		</div>
+	</Page>
+</AdminLayout>

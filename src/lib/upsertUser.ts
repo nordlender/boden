@@ -103,10 +103,10 @@ function migrateStaleRowInPlace(tx: UsersTx, staleId: string, newId: string, ema
 
 function upsertUserRow(tx: UsersTx, user: SignInUser, name: string | null): void {
   tx.insert(users)
-    .values({ id: user.id, email: user.email, name })
+    .values({ id: user.id, email: user.email, name, lastSignInAt: sql`(unixepoch())` })
     .onConflictDoUpdate({
       target: users.id,
-      set: { email: user.email, name },
+      set: { email: user.email, name, lastSignInAt: sql`(unixepoch())` },
     })
     .run();
 }

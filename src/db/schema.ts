@@ -448,11 +448,14 @@ export const pickupRecurringRules = sqliteTable('pickup_recurring_rules', {
 //
 // - 'single': a moderator (or admin) registering their own ad-hoc
 //   availability via the calendar on /moderator/pickup-days or
-//   /admin/pickup-days — userId is whoever submitted it, recurringRuleId is
-//   null. Deletable only by its owner (see deleteSingleDay in
+//   /admin/pickup-days — userId is the moderator covering the day (usually
+//   whoever submitted it; the form's "For" field can name a colleague, see
+//   createdByUserId), recurringRuleId is null. A moderator can delete it
+//   when they cover it or registered it (see deleteSingleDay in
 //   src/lib/pickupDays.ts, which enforces that in the WHERE clause itself,
 //   not just a check before calling — a lesson carried over from the
-//   ownership bug flagged in the abandoned PR #112).
+//   ownership bug flagged in the abandoned PR #112); an admin can delete
+//   any row (deletePickupDayAsAdmin).
 // - 'recurring': one of the individual dates generated from a
 //   pickupRecurringRules row at creation time — userId is that rule's
 //   creator (an admin), recurringRuleId points back to it.
@@ -478,12 +481,18 @@ export const pickupDays = sqliteTable('pickup_days', {
   // this null (the recurring form never collects one).
   where: text('where'),
   userId: text('user_id').notNull().references(() => users.id),
+  // Who submitted a 'single' row when it differs from userId, i.e. someone
+  // registered the day on a colleague's behalf; null when the covering
+  // moderator submitted it themselves, and on 'recurring' rows. Lets the
+  // submitter take the day back down again (deleteSingleDay).
+  createdByUserId: text('created_by_user_id').references(() => users.id),
   kind: text('kind', { enum: ['single', 'recurring'] }).notNull().default('single'),
   recurringRuleId: integer('recurring_rule_id').references(() => pickupRecurringRules.id, { onDelete: 'cascade' }),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
 }, (table) => [
   index('pickup_days_date_idx').on(table.date),
   index('pickup_days_user_id_idx').on(table.userId),
+  index('pickup_days_created_by_user_id_idx').on(table.createdByUserId),
   index('pickup_days_recurring_rule_id_idx').on(table.recurringRuleId),
   // A moderator can offer more than one window on the same day (e.g.
   // 12:00-14:00 and 18:00-20:00) — so uniqueness is scoped to a distinct
@@ -683,6 +692,10 @@ export const pickupRecurringRulesRelations = relations(pickupRecurringRules, ({ 
 export const pickupDaysRelations = relations(pickupDays, ({ one, many }) => ({
   user: one(users, {
     fields: [pickupDays.userId],
+    references: [users.id],
+  }),
+  createdBy: one(users, {
+    fields: [pickupDays.createdByUserId],
     references: [users.id],
   }),
   recurringRule: one(pickupRecurringRules, {

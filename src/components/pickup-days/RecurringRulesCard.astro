@@ -1,0 +1,66 @@
+---
+// The recurring training rules themselves ("Every Monday, 18:00–20:00,
+// 21 Sep – 10 Dec"), under the agenda on PickupDaysPage.astro. The dates a
+// rule generated show in PickupAgenda.astro as "Training"; this lists the
+// rules. Read-only for moderators; admins delete rules here and add new ones
+// from the collapsed "Add a recurring day" panel.
+import Card from '../ui/Card.astro';
+import ExpandBox from '../ui/ExpandBox.astro';
+import PickupDayBubble from './PickupDayBubble.astro';
+import PickupDayDeleteButton from './PickupDayDeleteButton.astro';
+import RecurringPickupDayForm from './RecurringPickupDayForm.astro';
+import { emptyStateClasses } from '../../lib/layout-styles';
+import { formatDayMonth } from '../../lib/pickupAgenda';
+import { WEEKDAY_NAMES, type PickupRecurringRuleRow } from '../../lib/pickupDays';
+
+interface Props {
+	rules: PickupRecurringRuleRow[];
+	isAdmin: boolean;
+}
+
+const { rules, isAdmin } = Astro.props;
+---
+
+<Card padding="none" title="Recurring training days">
+	{
+		rules.length === 0 ? (
+			<p class={emptyStateClasses}>No recurring training days set up.</p>
+		) : (
+			<ul class="divide-y divide-border border-t border-border">
+				{rules.map((rule) => (
+					<li data-pickup-day-row class="grid min-h-8 grid-cols-[auto_1fr_auto] items-start gap-x-3 px-card py-4">
+						<PickupDayBubble kind="recurring" class="mt-1" />
+						<div class="min-w-0 text-sm">
+							<p class="font-semibold text-text">Every {WEEKDAY_NAMES[rule.weekday]}</p>
+							<p class="mt-0.5 text-text-muted tabular-nums">
+								{rule.startTime}–{rule.endTime} · {formatDayMonth(rule.startDate)} – {formatDayMonth(rule.endDate)}
+							</p>
+						</div>
+						{isAdmin ? (
+							<PickupDayDeleteButton
+								id={`rule-${rule.id}`}
+								endpoint={`/api/admin/pickup-days/recurring/${rule.id}`}
+								title={`Delete every ${WEEKDAY_NAMES[rule.weekday]}?`}
+								body="Every date this rule created goes from the pick-up calendar too. This can't be undone."
+							/>
+						) : (
+							<span />
+						)}
+					</li>
+				))}
+			</ul>
+		)
+	}
+	{
+		isAdmin && (
+			<div class="border-t border-border">
+				<ExpandBox id="add-recurring-pickup-day" triggerClass="px-card py-4" class="px-card pb-card">
+					<span slot="trigger">Add a recurring day</span>
+					<div class="pt-1">
+						<RecurringPickupDayForm />
+					</div>
+				</ExpandBox>
+			</div>
+		)
+	}
+</Card>

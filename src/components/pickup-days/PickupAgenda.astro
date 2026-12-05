@@ -1,0 +1,118 @@
+---
+// Every upcoming pick-up window in one list, the right column of
+// PickupDaysPage.astro: grouped by ISO week, then by day, each day led by a
+// heavy tabular date block (the page's take on the shop wall's row titles)
+// and each window naming who covers it and where. Replaces the old
+// "My / Other / All / Single" tables, which were filters over these rows.
+//
+// Delete: a moderator can remove a single day they cover or registered for
+// someone (/api/moderator/pickup-days/[id]); an admin can remove any day,
+// including one date of a recurring rule (/api/admin/pickup-days/[id]).
+// Both go through PickupDayDeleteButton's confirm popover.
+import Card from '../ui/Card.astro';
+import PickupDayBubble, { type PickupDayBubbleKind } from './PickupDayBubble.astro';
+import PickupDayDeleteButton from './PickupDayDeleteButton.astro';
+import { emptyStateClasses } from '../../lib/layout-styles';
+import { formatDayMonth, formatWeekRange, formatWeekdayShort, groupByWeek } from '../../lib/pickupAgenda';
+import type { PickupAgendaRow } from '../../lib/pickupDays';
+
+interface Props {
+	rows: PickupAgendaRow[];
+	currentUserId: string;
+	isAdmin: boolean;
+}
+
+const { rows, currentUserId, isAdmin } = Astro.props;
+const weeks = groupByWeek(rows);
+
+function kindOf(row: PickupAgendaRow): PickupDayBubbleKind {
+	if (row.kind === 'recurring') return 'recurring';
+	return row.userId === currentUserId ? 'mine' : 'other';
+}
+
+function whoOf(row: PickupAgendaRow): string {
+	if (row.kind === 'recurring') return 'Training';
+	return row.userId === currentUserId ? 'You' : row.userName;
+}
+
+function addedByOf(row: PickupAgendaRow): string | null {
+	if (!row.createdByUserId) return null;
+	return row.createdByUserId === currentUserId ? 'added by you' : `added by ${row.createdByName}`;
+}
+
+// Returns the DELETE endpoint plus popover copy, or null when the viewer
+// may not delete this row.
+function deleteFor(row: PickupAgendaRow): { endpoint: string; title: string; body: string } | null {
+	const day = `${formatWeekdayShort(row.date)} ${formatDayMonth(row.date)}`;
+	const window = `${row.startTime}–${row.endTime}`;
+	const ownsIt = row.kind === 'single' && (row.userId === currentUserId || row.createdByUserId === currentUserId);
+	if (!isAdmin && !ownsIt) return null;
+	const endpoint = isAdmin ? `/api/admin/pickup-days/${row.id}` : `/api/moderator/pickup-days/${row.id}`;
+	if (row.kind === 'recurring') {
+		return {
+			endpoint,
+			title: `Cancel training on ${day}?`,
+			body: 'Only this date goes. The recurring rule keeps its other days.',
+		};
+	}
+	if (row.userId !== currentUserId) {
+		return {
+			endpoint,
+			title: `Remove ${row.userName}'s ${window} on ${day}?`,
+			body: `Members can no longer pick it, and ${row.userName} is no longer listed for it. This can't be undone.`,
+		};
+	}
+	return { endpoint, title: `Remove your ${window} on ${day}?`, body: "Members can no longer pick it. This can't be undone." };
+}
+---
+
+<Card padding="none" title="Upcoming">
+	{
+		weeks.length === 0 ? (
+			<p class={emptyStateClasses}>No pickup days yet. Pick some on the calendar to offer the first ones.</p>
+		) : (
+			<div>
+				{weeks.map((week) => (
+					<section data-pickup-week-group aria-label={`Week ${week.week}`}>
+						<h3 class="flex items-baseline gap-2 border-y border-border bg-bg-subtle px-card py-2 text-sm font-semibold text-text tabular-nums">
+							Week {week.week}
+							<span class="font-normal text-text-muted">{formatWeekRange(week.start, week.end)}</span>
+						</h3>
+						<ol class="divide-y divide-border">
+							{week.days.map((day) => (
+								<li data-pickup-day-group class="grid grid-cols-[3rem_1fr] gap-x-4 px-card py-4 sm:grid-cols-[3.5rem_1fr]">
+									<time datetime={day.date} class="flex flex-col items-center leading-none tabular-nums">
+										<span class="text-xs font-medium text-text-muted">{formatWeekdayShort(day.date)}</span>
+										<span class="mt-1 text-3xl font-extrabold tracking-[-0.03em] text-text">{Number(day.date.slice(8))}</span>
+									</time>
+									<ul class="flex min-w-0 flex-col gap-3">
+										{day.rows.map((row) => {
+											const del = deleteFor(row);
+											const addedBy = addedByOf(row);
+											return (
+												<li data-pickup-day-row class="grid min-h-8 grid-cols-[auto_1fr_auto] items-start gap-x-3">
+													<PickupDayBubble kind={kindOf(row)} class="mt-1" />
+													<div class="min-w-0">
+														<p class="flex flex-wrap items-baseline gap-x-2 text-sm">
+															<span class="font-semibold text-text tabular-nums">
+																{row.startTime}–{row.endTime}
+															</span>
+															<span class="text-text">{whoOf(row)}</span>
+															{addedBy && <span class="text-xs text-text-muted">{addedBy}</span>}
+														</p>
+														{row.where && <p class="mt-0.5 text-sm break-words text-text-muted">{row.where}</p>}
+													</div>
+													{del ? <PickupDayDeleteButton id={String(row.id)} endpoint={del.endpoint} title={del.title} body={del.body} /> : <span />}
+												</li>
+											);
+										})}
+									</ul>
+								</li>
+							))}
+						</ol>
+					</section>
+				))}
+			</div>
+		)
+	}
+</Card>

@@ -1,0 +1,37 @@
+---
+// The body of /moderator/pickup-days and /admin/pickup-days, one layout for
+// both: a sticky "Offer pickup days" composer on the left, the agenda of
+// every upcoming window and the recurring rules on the right. Stacks
+// (composer first) below `lg`. `isAdmin` adds deleting any day and managing
+// recurring rules; everything else is the same for both roles.
+import Page from '../ui/Page.astro';
+import PickupAgenda from './PickupAgenda.astro';
+import PickupDayComposer from './PickupDayComposer.astro';
+import RecurringRulesCard from './RecurringRulesCard.astro';
+import { listPickupAgenda, listRecurringRules } from '../../lib/pickupDays';
+import { listStaffUsers } from '../../lib/staffUsers';
+import { todayIsoInOslo } from '../../lib/dates';
+
+interface Props {
+	currentUserId: string;
+	isAdmin: boolean;
+}
+
+const { currentUserId, isAdmin } = Astro.props;
+
+const [agenda, rules, staff] = await Promise.all([listPickupAgenda(todayIsoInOslo()), listRecurringRules(), listStaffUsers()]);
+
+const description = isAdmin
+	? 'Offer days for yourself or a colleague, remove any day, and run the recurring training days.'
+	: "Offer the days you can hand out gear. Everything already planned is listed beside the calendar, so you can see who's covering what.";
+---
+
+<Page width="wide" title="Pickup days" description={description}>
+	<div class="grid items-start gap-region lg:grid-cols-[22rem_minmax(0,1fr)]">
+		<PickupDayComposer rows={agenda} currentUserId={currentUserId} staff={staff} />
+		<div class="flex min-w-0 flex-col gap-region">
+			<PickupAgenda rows={agenda} currentUserId={currentUserId} isAdmin={isAdmin} />
+			<RecurringRulesCard rules={rules} isAdmin={isAdmin} />
+		</div>
+	</div>
+</Page>

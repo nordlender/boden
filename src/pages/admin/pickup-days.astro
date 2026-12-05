@@ -1,54 +1,14 @@
 ---
 // Gated by src/middleware/prefixes.ts (ROUTE_RULES via /admin) —
 // reached only when logged in with role === 'admin'.
+// Same page as /moderator/pickup-days (PickupDaysPage.astro) plus deleting
+// any day and managing the recurring training rules.
 import AdminLayout from '../../layouts/AdminLayout.astro';
-import Page from '../../components/ui/Page.astro';
-import { sectionTitleClasses } from '../../lib/layout-styles';
-import PickupDaysCalendar from '../../components/pickup-days/PickupDaysCalendar.astro';
-import SelectedPickupDaysForm from '../../components/pickup-days/SelectedPickupDaysForm.astro';
-import PickupDaysTable from '../../components/pickup-days/PickupDaysTable.astro';
-import RecurringPickupDaysTable from '../../components/pickup-days/RecurringPickupDaysTable.astro';
-import RecurringPickupDayForm from '../../components/pickup-days/RecurringPickupDayForm.astro';
-import { listUpcomingPickupDays, listRecurringRules } from '../../lib/pickupDays';
-import { todayIsoInOslo } from '../../lib/dates';
+import PickupDaysPage from '../../components/pickup-days/PickupDaysPage.astro';
 
 const currentUserId = Astro.locals.user!.id;
-const todayIso = todayIsoInOslo();
-
-const [pickupDays, recurringRules] = await Promise.all([listUpcomingPickupDays(todayIso), listRecurringRules()]);
-
-// "Single pickup days" is every moderator/admin ad-hoc submission, with no
-// userId filter — unlike /moderator/pickup-days's "Other pickup days"
-// (which is this exact same underlying data, just filtered away from the
-// viewer), an admin sees the full pool in one table since there's no "My
-// pickup days" table here to split it against.
-const singleDays = pickupDays.filter((day) => day.kind === 'single');
 ---
+
 <AdminLayout title="Pickup days">
-	<Page
-		width="medium"
-		title="Pickup days"
-		description="Set up recurring training days below, or select individual days on the calendar the same way a moderator would."
-	>
-
-		<PickupDaysCalendar rows={pickupDays} currentUserId={currentUserId} />
-
-		<SelectedPickupDaysForm />
-
-		<section class="flex flex-col gap-stack">
-			<h2 class={sectionTitleClasses}>All pickup days</h2>
-			<PickupDaysTable rows={pickupDays} currentUserId={currentUserId} emptyMessage="No upcoming pickup days yet." />
-		</section>
-
-		<section class="flex flex-col gap-stack">
-			<h2 class={sectionTitleClasses}>Recurring pickup days</h2>
-			<RecurringPickupDayForm />
-			<RecurringPickupDaysTable rules={recurringRules} deletable emptyMessage="No recurring training days set up yet." />
-		</section>
-
-		<section class="flex flex-col gap-stack">
-			<h2 class={sectionTitleClasses}>Single pickup days</h2>
-			<PickupDaysTable rows={singleDays} currentUserId={currentUserId} emptyMessage="No moderator has offered a pickup day yet." />
-		</section>
-	</Page>
+	<PickupDaysPage currentUserId={currentUserId} isAdmin={true} />
 </AdminLayout>

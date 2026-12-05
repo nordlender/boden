@@ -1,7 +1,8 @@
 import { and, asc, eq, gte, inArray, or, type SQL } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/sqlite-core';
 import { db, type Tx } from '../db/client';
 import { addDaysIso, isIsoDate, todayIsoInOslo } from './dates';
-import { orders, pickupDays, pickupRecurringRules } from '../db/schema';
+import { orders, pickupDays, pickupRecurringRules, users } from '../db/schema';
 import type { QueryExecutor } from './availability';
 import { PICKUP_WINDOW_HOLDING_STATUSES, RESERVING_STATUSES, RETURN_WINDOW_HOLDING_STATUSES, isPickupPending } from './orderStatus';
 import type { PickupWindowDisplay } from './pickupWindowFormat';
@@ -28,8 +29,17 @@ export interface PickupDayRow {
 	endTime: string;
 	where: string | null;
 	userId: string;
+	createdByUserId: string | null;
 	kind: PickupDayKind;
 	recurringRuleId: number | null;
+}
+
+// A PickupDayRow with the people behind it, for the moderator/admin agenda
+// (PickupAgenda.astro): who covers the day, and who registered it when that
+// was someone else. Names fall back to the email when bloc gave none.
+export interface PickupAgendaRow extends PickupDayRow {
+	userName: string;
+	createdByName: string | null;
 }
 
 export interface PickupRecurringRuleRow {
@@ -119,15 +129,38 @@ export function getOrderTimes(order: {
 	};
 }
 
-// Full rows (both kinds, every submitter) for the moderator/admin pages'
-// "All pickup days" table and for deriving "My"/"Other"/"Single" from —
-// those are all filters over this same result set, not separate queries.
+// Full rows (both kinds, every submitter) from `fromDate` on.
 export async function listUpcomingPickupDays(fromDate: string): Promise<PickupDayRow[]> {
 	return db
 		.select()
 		.from(pickupDays)
 		.where(gte(pickupDays.date, fromDate))
 		.orderBy(asc(pickupDays.date), asc(pickupDays.startTime));
+}
+
+// listUpcomingPickupDays plus the covering and registering users' names —
+// one agenda of every upcoming window for /moderator/pickup-days and
+// /admin/pickup-days.
+export async function listPickupAgenda(fromDate: string): Promise<PickupAgendaRow[]> {
+	const createdBy = alias(users, 'created_by');
+	const rows = await db
+		.select({
+			day: pickupDays,
+			userName: users.name,
+			userEmail: users.email,
+			createdByName: createdBy.name,
+			createdByEmail: createdBy.email,
+		})
+		.from(pickupDays)
+		.innerJoin(users, eq(users.id, pickupDays.userId))
+		.leftJoin(createdBy, eq(createdBy.id, pickupDays.createdByUserId))
+		.where(gte(pickupDays.date, fromDate))
+		.orderBy(asc(pickupDays.date), asc(pickupDays.startTime), asc(pickupDays.id));
+	return rows.map(({ day, userName, userEmail, createdByName, createdByEmail }) => ({
+		...day,
+		userName: userName || userEmail,
+		createdByName: day.createdByUserId ? createdByName || createdByEmail : null,
+	}));
 }
 
 // Every pick-up window on `date`, earliest first (then lowest id).
@@ -152,13 +185,15 @@ export interface NewSingleDay {
 	where: string | null;
 }
 
-// Inserts one row per selected day from the calendar's hidden "Selected
-// days" form. Malformed dates are dropped rather than throwing — the same
-// "silently ignore, don't 500 the whole submission over one bad row"
-// posture the old addAvailablePickupDate had. A moderator re-selecting a
-// date they already offered hits pickup_days_single_user_date_unique and is
-// silently ignored too (onConflictDoNothing), rather than erroring.
-export async function createSingleDays(userId: string, days: NewSingleDay[]): Promise<void> {
+// Inserts one row per day picked in PickupDayComposer.astro, covered by
+// `userId`. `createdByUserId` is whoever submitted them; it's stored only when
+// that's someone else (registering days on a colleague's behalf), see
+// pickupDays.createdByUserId. Malformed dates are dropped rather than
+// throwing — "silently ignore, don't 500 the whole submission over one bad
+// row". Offering the exact same window twice hits
+// pickup_days_single_user_date_time_unique and is silently ignored too
+// (onConflictDoNothing), rather than erroring.
+export async function createSingleDays(userId: string, days: NewSingleDay[], createdByUserId: string = userId): Promise<void> {
 	const valid = days.filter((day) => isValidDateString(day.date));
 	if (valid.length === 0) return;
 	await db
@@ -170,6 +205,7 @@ export async function createSingleDays(userId: string, days: NewSingleDay[]): Pr
 				endTime: day.endTime,
 				where: day.where,
 				userId,
+				createdByUserId: createdByUserId === userId ? null : createdByUserId,
 				kind: 'single' as const,
 			})),
 		)
@@ -226,15 +262,29 @@ function releaseNonBlockingReferences(tx: Tx, dayIds: number[]): void {
 	tx.update(orders).set({ returnDayId: null }).where(inArray(orders.returnDayId, dayIds)).run();
 }
 
-// Deletable only by the owning moderator, on a 'single' row — both checked
-// in the WHERE clause itself, not just before calling, so there's no gap
-// between "checked" and "deleted" to race or bypass. 'not_found' covers
-// someone else's id too, so the API route can 404 instead of silently
-// no-opping. Refuses with 'assigned' while an order still needs the window
-// as its confirmed time, checked in the same transaction as the delete.
+// Deletable by the moderator covering it or the one who registered it on
+// their behalf, on a 'single' row — all checked in the WHERE clause itself,
+// not just before calling, so there's no gap between "checked" and "deleted"
+// to race or bypass. 'not_found' covers anyone else's id too, so the API
+// route can 404 instead of silently no-opping. Refuses with 'assigned' while
+// an order still needs the window as its confirmed time, checked in the same
+// transaction as the delete.
 export function deleteSingleDay(id: number, userId: string): DeletePickupDayResult {
+	return deletePickupDayWhere(
+		and(eq(pickupDays.id, id), eq(pickupDays.kind, 'single'), or(eq(pickupDays.userId, userId), eq(pickupDays.createdByUserId, userId))),
+	);
+}
+
+// Admin-only: any pick-up day, of either kind — another moderator's single
+// day, or one date a recurring rule generated (cancelling one training
+// evening without touching the rule; the whole rule goes through
+// deleteRecurringRule). Same 'assigned' refusal as deleteSingleDay.
+export function deletePickupDayAsAdmin(id: number): DeletePickupDayResult {
+	return deletePickupDayWhere(eq(pickupDays.id, id));
+}
+
+function deletePickupDayWhere(ownRow: SQL | undefined): DeletePickupDayResult {
 	return db.transaction((tx): DeletePickupDayResult => {
-		const ownRow = and(eq(pickupDays.id, id), eq(pickupDays.userId, userId), eq(pickupDays.kind, 'single'));
 		const row = tx.select({ id: pickupDays.id }).from(pickupDays).where(ownRow).get();
 		if (!row) return { ok: false, error: 'not_found' };
 		const orderCodes = assignedOrderCodes([row.id], tx);

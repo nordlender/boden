@@ -1,7 +1,7 @@
 ---
-// Delete-with-confirm for a persisted pickup-days row (a moderator's own
-// single day, or — from RecurringPickupDaysTable — an admin's recurring
-// rule). Same ActionPopover + fetch flow as
+// Delete-with-confirm for a persisted pickup-days row: an agenda window
+// (PickupAgenda.astro — a moderator's own or registered day, or any day for
+// an admin) or an admin's recurring rule (RecurringRulesCard.astro). Same ActionPopover + fetch flow as
 // src/components/orders/MemberOrderActionButton.astro (both via
 // src/lib/action-popover-confirm.ts), except on success this
 // removes the row from the DOM in place instead of navigating away (the
@@ -24,7 +24,7 @@ const { id, endpoint, title, body = 'This cannot be undone.' } = Astro.props;
 const popoverId = `pickup-day-delete-${id}`;
 ---
 
-{/* justify-self-end: this is always the last cell of a row's CSS grid (PickupDaysTable.astro/RecurringPickupDaysTable.astro) — right-aligns the icon against the row's edge instead of sitting flush against "Where"/"Time". */}
+{/* justify-self-end: always the last cell of a row's grid (PickupAgenda.astro, RecurringRulesCard.astro), right-aligned against the row's edge. */}
 <div data-pickup-day-delete={endpoint} class="justify-self-end">
 	<ActionPopover id={popoverId} title={title} confirmLabel="Delete" confirmVariant="danger">
 		<Fragment slot="trigger">
@@ -44,7 +44,16 @@ const popoverId = `pickup-day-delete-${id}`;
 		wireActionPopoverConfirm(container, {
 			endpoint,
 			errorEl: container.querySelector<HTMLElement>('[data-pickup-day-delete-error]'),
-			onSuccess: () => container.closest<HTMLElement>('[data-pickup-day-row]')?.remove(),
+			onSuccess: () => {
+				// Drop the row, then any agenda day or week (PickupAgenda.astro) it
+				// leaves without a single window.
+				const row = container.closest<HTMLElement>('[data-pickup-day-row]');
+				const groups = [row?.closest<HTMLElement>('[data-pickup-day-group]'), row?.closest<HTMLElement>('[data-pickup-week-group]')];
+				row?.remove();
+				for (const group of groups) {
+					if (group && !group.querySelector('[data-pickup-day-row]')) group.remove();
+				}
+			},
 			formatError: (body, res) => {
 				// 409 'assigned' (#369): the window is the confirmed pick-up or
 				// return time of these orders.

@@ -1,10 +1,10 @@
 ---
-// A small colored circle, no text — same success/warning/error tokens as
-// OrderStatusBadge.astro's pill, just circular and label-less, and reused
-// across every pickup-days table so a row's origin reads at a glance
-// without a legend lookup once you already know the calendar's colors
-// (PickupDaysCalendar.astro's legend: red = training, green = me, yellow =
-// other).
+// A small colored circle, no text — the status tokens' subtle/border steps,
+// circular and label-less, so a pick-up window's origin reads at a glance in
+// PickupAgenda.astro once you know the calendar's legend
+// (PickupDaysCalendar.astro: info = training, success = you, warning =
+// another moderator). Training is info, not error: the page sits in
+// .accent-alt, where red means only "delete".
 export type PickupDayBubbleKind = 'mine' | 'other' | 'recurring';
 
 interface Props {
@@ -18,7 +18,7 @@ const { kind, class: className } = Astro.props;
 const bubbleClasses: Record<PickupDayBubbleKind, string> = {
 	mine: 'bg-success-subtle border-success-border',
 	other: 'bg-warning-subtle border-warning-border',
-	recurring: 'bg-error-subtle border-error-border',
+	recurring: 'bg-info-subtle border-info-border',
 };
 
 const labels: Record<PickupDayBubbleKind, string> = {

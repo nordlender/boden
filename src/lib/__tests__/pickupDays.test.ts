@@ -18,6 +18,8 @@ const {
 	listUpcomingPickupDays,
 	createSingleDays,
 	deleteSingleDay,
+	deletePickupDayAsAdmin,
+	listPickupAgenda,
 	listRecurringRules,
 	createRecurringRule,
 	deleteRecurringRule,
@@ -158,6 +160,50 @@ describe('single pickup days', () => {
 
 		expect(deleteSingleDay(row.id, MODERATOR_A)).toEqual({ ok: true });
 		expect(await listUpcomingPickupDays('2026-01-01')).toHaveLength(0);
+	});
+});
+
+describe('pickup days registered on someone else\'s behalf', () => {
+	it('stores the registrant only when it differs from the covering moderator', async () => {
+		await createSingleDays(MODERATOR_A, [{ date: '2026-09-10', startTime: '09:00', endTime: '10:00', where: null }]);
+		await createSingleDays(MODERATOR_B, [{ date: '2026-09-11', startTime: '09:00', endTime: '10:00', where: null }], MODERATOR_A);
+		const [own, onBehalf] = await listUpcomingPickupDays('2026-01-01');
+		expect(own).toMatchObject({ userId: MODERATOR_A, createdByUserId: null });
+		expect(onBehalf).toMatchObject({ userId: MODERATOR_B, createdByUserId: MODERATOR_A });
+	});
+
+	it('lets both the covering moderator and the registrant delete it, nobody else', async () => {
+		await createSingleDays(MODERATOR_B, [
+			{ date: '2026-09-10', startTime: '09:00', endTime: '10:00', where: null },
+			{ date: '2026-09-11', startTime: '09:00', endTime: '10:00', where: null },
+		], MODERATOR_A);
+		const [first, second] = await listUpcomingPickupDays('2026-01-01');
+		expect(deleteSingleDay(first.id, ADMIN)).toEqual({ ok: false, error: 'not_found' });
+		expect(deleteSingleDay(first.id, MODERATOR_A)).toEqual({ ok: true });
+		expect(deleteSingleDay(second.id, MODERATOR_B)).toEqual({ ok: true });
+		expect(await listUpcomingPickupDays('2026-01-01')).toHaveLength(0);
+	});
+
+	it('names the covering moderator and the registrant in the agenda', async () => {
+		await createSingleDays(MODERATOR_B, [{ date: '2026-09-11', startTime: '09:00', endTime: '10:00', where: 'At Vulkan' }], MODERATOR_A);
+		const [row] = await listPickupAgenda('2026-01-01');
+		expect(row).toMatchObject({ userName: MODERATOR_B, createdByName: MODERATOR_A, where: 'At Vulkan' });
+	});
+});
+
+describe('deletePickupDayAsAdmin', () => {
+	it("deletes another moderator's single day and one date of a recurring rule", async () => {
+		await createSingleDays(MODERATOR_A, [{ date: '2026-09-10', startTime: '09:00', endTime: '10:00', where: null }]);
+		await createRecurringRule({ createdByUserId: ADMIN, weekday: 1, startTime: '18:00', endTime: '20:00', startDate: '2026-09-07', endDate: '2026-09-14' });
+		const rows = await listUpcomingPickupDays('2026-01-01');
+		const single = rows.find((row) => row.kind === 'single')!;
+		const recurring = rows.find((row) => row.kind === 'recurring')!;
+
+		expect(deletePickupDayAsAdmin(single.id)).toEqual({ ok: true });
+		expect(deletePickupDayAsAdmin(recurring.id)).toEqual({ ok: true });
+		expect(await listUpcomingPickupDays('2026-01-01')).toHaveLength(1);
+		expect(await listRecurringRules()).toHaveLength(1);
+		expect(deletePickupDayAsAdmin(single.id)).toEqual({ ok: false, error: 'not_found' });
 	});
 });
 

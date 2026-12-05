@@ -4,7 +4,7 @@
 // leave the button disabled, so it can't be sent twice while the page
 // reloads or navigates. On failure, show the error and re-enable the button.
 // Callers: unit-forms.ts, action-popover-confirm.ts, ChangeOrderLink,
-// RecurringPickupDayForm and SelectedPickupDaysForm.
+// RecurringPickupDayForm and PickupDayComposer.
 
 /** Shows `message`, or clears the error when it's null. */
 export type ShowError = (message: string | null) => void;

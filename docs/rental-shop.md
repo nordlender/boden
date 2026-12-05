@@ -154,7 +154,7 @@ boden/
 │   │   │   ├── units.astro                  # Every unit of every item
 │   │   │   ├── sets.astro                   # Rentable bundles of items
 │   │   │   ├── orders.astro                 # All orders
-│   │   │   └── pickup-days.astro            # Single + recurring pick-up days
+│   │   │   └── pickup-days.astro            # Same page + delete any day, recurring rules
 │   │   ├── moderator/                       # Moderator and up
 │   │   │   ├── index.astro                  # Hub with the message board
 │   │   │   ├── requests.astro               # Orders awaiting review
@@ -163,7 +163,7 @@ boden/
 │   │   │   ├── retrieve/[id]/count.astro    # Blind count when handing out
 │   │   │   ├── review/[code].astro          # Accept / reject
 │   │   │   ├── return/[id].astro            # Blind count on return
-│   │   │   └── pickup-days.astro            # Own single pick-up days
+│   │   │   └── pickup-days.astro            # Offer days; agenda of all upcoming windows
 │   │   ├── media/[...path].ts               # Serves admin-uploaded images from data/uploads
 │   │   └── auth/login.astro                 # Redirect to bloc
 │   │
@@ -172,7 +172,7 @@ boden/
 │   │   ├── orders/                          # create.ts; [code].ts (DELETE); [code]/{reschedule (PATCH), cancel (POST)}.ts
 │   │   ├── reservation/availability.ts      # POST — live availability preview for chosen dates
 │   │   ├── moderator/                       # retrieve.ts, orders/[id]/{accept,reject,confirm,return}.ts, pickup-days/
-│   │   ├── admin/                           # images.ts (upload), pickup-days/recurring/
+│   │   ├── admin/                           # images.ts (upload), pickup-days/{[id].ts,recurring/}
 │   │   ├── messages/                        # add / delete (moderator), pin / unpin (admin)
 │   │   ├── products/                        # create / [id]/update — admin only
 │   │   ├── wizard/                          # items, sets, [kind]/{archive,set-image,set-product}, set-component-*, sets-label, units, attributes(/bulk) — admin only
@@ -516,7 +516,7 @@ A single blind-count page for an `active` order, with each line's `retrievedQuan
 
 ### Pick-up days (`/moderator/pickup-days`)
 
-A moderator registers their own single pick-up days (date, time window, optional meeting point). Admins additionally create recurring rules at `/admin/pickup-days`. See `docs/schema.md` (`pickupDays`).
+One layout for moderators and admins (`PickupDaysPage.astro`): an "Offer pickup days" composer (calendar, one time window and meeting point for every picked day, and a "For" field to register the days on a colleague's behalf) beside an agenda of every upcoming window, grouped by week, naming who covers each one. A moderator can remove a single day they cover or registered; an admin, at `/admin/pickup-days`, can remove any day (including one date of a recurring rule) and creates and deletes the recurring rules. Every delete asks for confirmation first. See `docs/schema.md` (`pickupDays`).
 
 ---
 

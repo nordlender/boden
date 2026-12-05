@@ -1,0 +1,139 @@
+---
+// "Offer pickup days" panel, the left column of PickupDaysPage.astro: pick
+// any number of days on the calendar, give them one time window and place,
+// optionally say who covers them, and offer them in one go. One window per
+// submission — for a second window on the same day, pick the day again
+// with the other time. Posts to /api/moderator/pickup-days (admins too).
+import Button from '../ui/Button.astro';
+import PickupDaysCalendar, { type PickupDaysCalendarEntry } from './PickupDaysCalendar.astro';
+import { cardClasses, sectionTitleClasses } from '../../lib/layout-styles';
+import { fieldClasses, formClasses, hintClasses, inlineErrorClasses, inputClasses, labelClasses } from '../../lib/form-styles';
+import type { StaffUser } from '../../lib/staffUsers';
+
+interface Props {
+	rows: PickupDaysCalendarEntry[];
+	currentUserId: string;
+	// People the days can be registered for (see listStaffUsers); the field
+	// only shows when there's someone besides the viewer.
+	staff: StaffUser[];
+}
+
+const { rows, currentUserId, staff } = Astro.props;
+const others = staff.filter((user) => user.id !== currentUserId);
+---
+
+<section
+	aria-labelledby="pickup-composer-title"
+	class:list={[cardClasses, 'cally-theme flex flex-col gap-stack p-card lg:sticky lg:top-24']}
+	data-pickup-composer
+>
+	<h2 id="pickup-composer-title" class={sectionTitleClasses}>Offer pickup days</h2>
+
+	<PickupDaysCalendar rows={rows} currentUserId={currentUserId} />
+
+	<p data-pickup-composer-picked class="text-sm text-text-muted tabular-nums" aria-live="polite">
+		Pick the days you can hand out gear. Click a day again to unpick it.
+	</p>
+
+	<form data-pickup-composer-form class:list={[formClasses, 'border-t border-border pt-stack']} novalidate>
+		{
+			others.length > 0 && (
+				<label class={fieldClasses}>
+					<span class={labelClasses}>For</span>
+					<select name="forUserId" class={inputClasses}>
+						<option value={currentUserId} selected>
+							You
+						</option>
+						{others.map((user) => (
+							<option value={user.id}>{user.name}</option>
+						))}
+					</select>
+				</label>
+			)
+		}
+
+		<div class="grid grid-cols-2 gap-controls">
+			{/* lang="en-GB" forces the native time picker to 24h; step is the 15-minute slot size (timeSlots.ts). */}
+			<label class={fieldClasses}>
+				<span class={labelClasses}>From</span>
+				<input name="startTime" type="time" lang="en-GB" step="900" required class:list={[inputClasses, 'tabular-nums']} />
+			</label>
+			<label class={fieldClasses}>
+				<span class={labelClasses}>To</span>
+				<input name="endTime" type="time" lang="en-GB" step="900" required class:list={[inputClasses, 'tabular-nums']} />
+			</label>
+		</div>
+
+		<label class={fieldClasses}>
+			<span class={labelClasses}>Where</span>
+			<input name="where" type="text" required maxlength="200" placeholder="At Vulkan, by the gear room" class={inputClasses} />
+			<span class={hintClasses}>Members see this with their pick-up time.</span>
+		</label>
+
+		<p data-pickup-composer-error hidden class={inlineErrorClasses} role="alert"></p>
+
+		<Button type="submit" variant="primary" class="w-full" disabled data-pickup-composer-submit>Offer days</Button>
+	</form>
+</section>
+
+<script>
+	import { formatDayMonth, formatWeekdayShort } from '../../lib/pickupAgenda';
+	import { hiddenAttributeError, submitRequest } from '../../lib/submit-request';
+
+	type MultiCalendar = HTMLElement & { value?: string };
+
+	const root = document.querySelector<HTMLElement>('[data-pickup-composer]');
+	const calendar = root?.querySelector<MultiCalendar>('[data-pickup-days-calendar]');
+	const form = root?.querySelector<HTMLFormElement>('[data-pickup-composer-form]');
+	const picked = root?.querySelector<HTMLElement>('[data-pickup-composer-picked]');
+	const submit = root?.querySelector<HTMLButtonElement>('[data-pickup-composer-submit]');
+
+	if (root && calendar && form && picked && submit) {
+		const showError = hiddenAttributeError(root.querySelector<HTMLElement>('[data-pickup-composer-error]'));
+		const emptyText = picked.textContent?.trim() ?? '';
+
+		const pickedDates = (): string[] => (calendar.value ?? '').split(/\s+/).filter(Boolean).sort();
+
+		const render = () => {
+			const dates = pickedDates();
+			const count = dates.length;
+			picked.textContent =
+				count === 0
+					? emptyText
+					: `${count} ${count === 1 ? 'day' : 'days'}: ${dates.map((date) => `${formatWeekdayShort(date)} ${formatDayMonth(date)}`).join(', ')}`;
+			picked.classList.toggle('text-text', count > 0);
+			picked.classList.toggle('text-text-muted', count === 0);
+			submit.disabled = count === 0;
+			submit.textContent = count === 0 ? 'Offer days' : `Offer ${count} ${count === 1 ? 'day' : 'days'}`;
+			showError(null);
+		};
+
+		calendar.addEventListener('change', render);
+
+		form.addEventListener('submit', async (event) => {
+			event.preventDefault();
+			const dates = pickedDates();
+			const data = new FormData(form);
+			const startTime = String(data.get('startTime') ?? '');
+			const endTime = String(data.get('endTime') ?? '');
+			const where = String(data.get('where') ?? '').trim();
+			const forUserId = data.get('forUserId');
+
+			if (dates.length === 0) return showError('Pick at least one day on the calendar.');
+			if (!startTime || !endTime) return showError('Set both a start and an end time.');
+			if (endTime <= startTime) return showError('The end time must be after the start time.');
+			if (!where) return showError('Say where you hand out the gear.');
+
+			await submitRequest({
+				url: '/api/moderator/pickup-days',
+				body: {
+					days: dates.map((date) => ({ date, startTime, endTime, where })),
+					...(typeof forUserId === 'string' ? { forUserId } : {}),
+				},
+				button: submit,
+				showError,
+				errorMessage: 'Those days could not be offered. Refresh the page and try again.',
+			});
+		});
+	}
+</script>

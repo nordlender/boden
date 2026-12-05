@@ -6,6 +6,7 @@
 
 import { createSingleDays, isValidDateString, isValidTimeString } from '../../../../lib/pickupDays';
 import { json, jsonError, readJson, withRole } from '../../../../lib/http';
+import { isStaffUser } from '../../../../lib/staffUsers';
 
 interface SelectedDayInput {
 	date: string;
@@ -39,9 +40,17 @@ export const POST = withRole('moderator', async ({ request }, user) => {
 		return jsonError('invalid_days', 400);
 	}
 
+	// Optional "For": register the days on a colleague's behalf. Must be
+	// someone who can cover a pick-up day (see listStaffUsers).
+	const forUserId = body.forUserId ?? user.id;
+	if (typeof forUserId !== 'string' || (forUserId !== user.id && !isStaffUser(forUserId))) {
+		return jsonError('invalid_user', 400);
+	}
+
 	await createSingleDays(
-		user.id,
+		forUserId,
 		days.map((day) => ({ date: day.date, startTime: day.startTime, endTime: day.endTime, where: day.where.trim() })),
+		user.id,
 	);
 
 	return json({ ok: true });

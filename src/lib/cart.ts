@@ -242,7 +242,7 @@ async function buildKitLines(entries: { kitId: number; quantity: number }[]): Pr
 	});
 
 	// Same visibility rule as items: dropped silently rather than erroring —
-	// see the precedent this file already kits for archived/unpublished items.
+	// see the precedent this file already sets for archived/unpublished items.
 	const visibleRows = rows.filter((row) => !row.archived && row.product?.status === 'published');
 	const rowsById = new Map(visibleRows.map((row) => [row.id, row]));
 

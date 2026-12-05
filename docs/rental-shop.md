@@ -175,7 +175,7 @@ boden/
 │   │   ├── admin/                           # images.ts (upload), pickup-days/recurring/
 │   │   ├── messages/                        # add / delete (moderator), pin / unpin (admin)
 │   │   ├── products/                        # create / [id]/update — admin only
-│   │   ├── wizard/                          # items, kits, [kind]/{archive,set-image,set-product}, kit-component-*, kits-label, units, attributes(/bulk) — admin only
+│   │   ├── wizard/                          # items, kits, [kind]/{archive,set-image,set-product}, units, attributes/bulk — admin only
 │   │   └── debug/                           # bloc API exploration endpoints, see docs/bloc-api.md
 │   │
 │   ├── db/

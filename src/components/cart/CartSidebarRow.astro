@@ -27,7 +27,7 @@ const inputKey = isKit ? `kit_${item.kitId}` : String(item.itemId);
 		thumbnailSize={48}
 		class="flex-wrap"
 	>
-		{isKit && <Badge class="mt-0.5 self-start">Set</Badge>}
+		{isKit && <Badge class="mt-0.5 self-start">Kit</Badge>}
 		<Fragment slot="action">
 			<label class="sr-only" for={`sidebar-quantity-${inputKey}`}>
 				Quantity for {item.productTitle} (0 removes it)

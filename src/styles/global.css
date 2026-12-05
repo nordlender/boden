@@ -374,7 +374,7 @@ h3 {
 	width: 100%;
 }
 
-/* Cally's calendar-month :host kits --color-accent: black (and white text on
+/* Cally's calendar-month :host sets --color-accent: black (and white text on
    it), which fills keyboard-focused days; a value set from outside on the
    element itself beats that. */
 :root .cally-theme calendar-month {

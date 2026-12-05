@@ -57,5 +57,5 @@ export const gridTableHeaderClasses =
 export const gridTableRowClasses = 'items-center gap-x-3 gap-y-2 px-card py-3 text-sm';
 
 // Toolbar strip between a panel's title and its table (bulk actions,
-// dropdowns) — see catalogue/SelectionBar.astro, wizard/kits/KitToolbar.astro.
+// dropdowns).
 export const tableToolbarClasses = 'flex flex-wrap items-center gap-controls border-b border-border bg-bg-subtle px-card py-3';

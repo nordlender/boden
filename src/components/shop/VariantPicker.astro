@@ -138,7 +138,7 @@ function optionLabel(variant: Variant): string {
 								aria-pressed={selected ? 'true' : 'false'}
 								data-variant-option
 								data-kind={variant.kind}
-								data-variant-key={articleKey(variant.kind, variant.id)}
+								data-article-key={articleKey(variant.kind, variant.id)}
 								data-id={variant.id}
 								data-image={variant.imageUrl ?? thumbnailImageUrl ?? ''}
 								data-stock={variant.inStock}

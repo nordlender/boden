@@ -1,4 +1,4 @@
-// Shared by Add item and Add set (/api/wizard/items, /api/wizard/kits): the
+// Shared by Add item and Add kit (/api/wizard/items, /api/wizard/kits): the
 // optional "Assign to product" choice, which is an existing product's id,
 // "new" with a title to create one on the spot, or nothing.
 import { createProduct } from './products';

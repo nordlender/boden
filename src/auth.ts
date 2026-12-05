@@ -159,7 +159,7 @@ export default defineConfig({
     // gives orders.userId a real row to reference once an order is placed.
     // Runs before jwt()/session(), keyed on bloc's own numeric userId rather
     // than `user.id` — Auth.js's oauth callback handler (getUserAndAccount in
-    // @auth/core) always overwrites the id our profile() kits with a fresh
+    // @auth/core) always overwrites the id our profile() sets with a fresh
     // crypto.randomUUID() (it reserves `user.id` for an adapter-assigned
     // identity and carries the provider's own id separately as
     // account.providerAccountId), so `user.id` here is never bloc's userId.

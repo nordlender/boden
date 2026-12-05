@@ -203,7 +203,7 @@ describe('requireUser', () => {
 });
 
 describe('json / jsonError', () => {
-  it('kits status 200 and a JSON Content-Type by default', async () => {
+  it('sets status 200 and a JSON Content-Type by default', async () => {
     const res = json({ ok: true });
     expect(res.status).toBe(200);
     expect(res.headers.get('Content-Type')).toBe('application/json');

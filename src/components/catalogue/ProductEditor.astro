@@ -222,7 +222,7 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 					<table class="w-full border-collapse text-sm">
 						<thead>
 							<tr class="border-b border-border text-left text-xs text-text-muted">
-								<th scope="col" class="min-w-64 py-2 pr-3 pl-card font-medium">Set</th>
+								<th scope="col" class="min-w-64 py-2 pr-3 pl-card font-medium">Kit</th>
 								<th scope="col" class="bg-selected-subtle px-3 py-2 font-semibold text-selected-text">Label</th>
 								<th scope="col" class="min-w-72 px-3 py-2 font-medium">Contents</th>
 								<th scope="col" class="w-px pr-card"><span class="sr-only">Remove</span></th>
@@ -239,7 +239,7 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 												<div class="flex min-w-0 flex-1 flex-col gap-1">
 													<input type="hidden" name="kitRef[]" value={ref} />
 													<input type="text" name="kitName[]" value={kitName(kit)} placeholder={autoArticleName(product.title, kit.label) || 'Name'} aria-label={`Name of kit #${kit.id}, blank for automatic`} class={nameInput} data-name-input />
-													<p class="text-xs tabular-nums text-text-muted">#{kit.id} · Set</p>
+													<p class="text-xs tabular-nums text-text-muted">#{kit.id} · Kit</p>
 												</div>
 											</div>
 										</td>

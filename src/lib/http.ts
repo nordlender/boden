@@ -31,8 +31,8 @@ export function isPositiveInteger(value: number): boolean {
  * Parses and validates a set of required positive-integer form fields in one
  * call — replaces each caller re-deriving the same `Number(form.get(...))` +
  * `isPositiveInteger` check (and usually the same error message) for its own
- * id/quantity fields, which had already drifted into copy-pasted duplicates
- * across a few src/pages/api/wizard/kit-component-*.ts routes.
+ * id/quantity fields, which had drifted into copy-pasted duplicates across
+ * the wizard routes.
  *
  * Returns `null` — not a partial object — the moment any named field is
  * missing or not a positive integer, so a caller only has one thing to check

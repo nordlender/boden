@@ -20,6 +20,7 @@
 import SelectIcon from '../wizard/SelectIcon.astro';
 import StockIndicator from '../wizard/StockIndicator.astro';
 import AppIcon from '../icons/AppIcon.astro';
+import { tableClasses, theadRowClasses, thClasses, tbodyRowClasses } from '../../lib/table-styles';
 import ArticleThumb from './ArticleThumb.astro';
 import { attributeValue, type ReadinessKey } from '../../lib/productReadiness';
 import type { WizardItem } from '../../lib/wizard';
@@ -48,7 +49,7 @@ const minWidth = 3 + 20 + keys.length * 9 + (kits.length > 0 && showLabel ? 9 : 
 const contentsOf = (kit: WizardKit) => (kit.components.length === 0 ? 'Nothing in it yet' : kit.components.map((c) => `${c.quantity}× ${c.name}`).join(', '));
 ---
 <div class="overflow-x-auto">
-	<table class="w-full table-fixed border-collapse text-sm" style={`min-width: ${minWidth}rem`}>
+	<table class:list={[tableClasses.list, 'table-fixed']} style={`min-width: ${minWidth}rem`}>
 		<colgroup>
 			<col class="w-12" />
 			<col class="w-80" />
@@ -59,11 +60,11 @@ const contentsOf = (kit: WizardKit) => (kit.components.length === 0 ? 'Nothing i
 			<col class="w-28" />
 		</colgroup>
 		<thead>
-			<tr class="border-b border-border text-left text-xs text-text-muted">
+			<tr class={theadRowClasses.list}>
 				<th scope="col" class="py-2 pl-card"><span class="sr-only">Select</span></th>
-				<th scope="col" class="px-3 py-2 font-medium">{mixed ? 'Item or kit' : kits.length > 0 ? 'Kit' : 'Item'}</th>
+				<th scope="col" class={thClasses.list}>{mixed ? 'Item or kit' : kits.length > 0 ? 'Kit' : 'Item'}</th>
 				{keys.map((key) => (
-					<th scope="col" class="truncate px-3 py-2 font-medium" title={key.isVariant ? `${key.name}: members choose by this` : key.name}>
+					<th scope="col" class:list={[thClasses.list, 'truncate']} title={key.isVariant ? `${key.name}: members choose by this` : key.name}>
 						<span class:list={['inline-flex max-w-full items-center gap-1', key.isVariant && 'font-semibold text-text']}>
 							{key.isVariant && <AppIcon name="variantOn" size={14} class="shrink-0 text-selected-text" />}
 							<span class="truncate">{key.name}</span>
@@ -71,18 +72,18 @@ const contentsOf = (kit: WizardKit) => (kit.components.length === 0 ? 'Nothing i
 					</th>
 				))}
 				{kits.length > 0 && showLabel && (
-					<th scope="col" class="px-3 py-2 font-semibold text-text" title="Members choose a kit by its label">
+					<th scope="col" class:list={[thClasses.list, 'font-semibold! text-text']} title="Members choose a kit by its label">
 						<span class="inline-flex items-center gap-1"><AppIcon name="variantOn" size={14} class="shrink-0 text-selected-text" />Label</span>
 					</th>
 				)}
-				{kits.length > 0 && <th scope="col" class="px-3 py-2 font-medium">Contents</th>}
+				{kits.length > 0 && <th scope="col" class={thClasses.list}>Contents</th>}
 				<td aria-hidden="true"></td>
 				<th scope="col" class="py-2 pr-card pl-3 text-right font-medium" title="On the shelf now / units owned">On shelf</th>
 			</tr>
 		</thead>
 		<tbody>
 			{items.map((item) => (
-				<tr class="border-b border-border last:border-0 hover:bg-bg-subtle has-[:checked]:bg-selected-subtle/60">
+				<tr class={`${tbodyRowClasses} hover:bg-bg-subtle has-[:checked]:bg-selected-subtle/60`}>
 					<td class="py-0.5 pl-card" data-select-kind="items" data-product-id={item.productId ?? ''}>
 						<SelectIcon itemId={item.id} formId={formId} label={`Select ${item.name}`} />
 					</td>
@@ -123,7 +124,7 @@ const contentsOf = (kit: WizardKit) => (kit.components.length === 0 ? 'Nothing i
 				</tr>
 			))}
 			{kits.map((kit) => (
-				<tr class="border-b border-border last:border-0 hover:bg-bg-subtle has-[:checked]:bg-selected-subtle/60">
+				<tr class={`${tbodyRowClasses} hover:bg-bg-subtle has-[:checked]:bg-selected-subtle/60`}>
 					<td class="py-0.5 pl-card" data-select-kind="kits" data-product-id={kit.productId ?? ''}>
 						<SelectIcon itemId={kit.id} formId={formId} name="kitIds" label={`Select ${kit.name}`} />
 					</td>

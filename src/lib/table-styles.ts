@@ -12,16 +12,21 @@
 // (VariantPicker.astro's kit breakdown) can import and reuse them too —
 // server-rendered and script-rendered copies of a table then always match.
 
-export type TableDensity = 'roomy' | 'dense';
+// `list` is the admin catalogue's product tables: sentence-case muted
+// heads and 12px/8px cells; the outer edges (pl-card / pr-card) are left
+// to the caller so the first and last columns line up with the panel.
+export type TableDensity = 'roomy' | 'dense' | 'list';
 
 export const tableClasses: Record<TableDensity, string> = {
 	roomy: 'w-full border-collapse text-sm',
 	dense: 'w-full border-collapse text-xs',
+	list: 'w-full border-collapse text-sm',
 };
 
 export const theadRowClasses: Record<TableDensity, string> = {
 	roomy: 'border-b border-border text-left text-xs uppercase tracking-wide text-text-muted',
 	dense: 'border-b border-border text-left text-text-muted',
+	list: 'border-b border-border text-left text-xs text-text-muted',
 };
 
 export const tbodyRowClasses = 'border-b border-border last:border-0';
@@ -29,11 +34,13 @@ export const tbodyRowClasses = 'border-b border-border last:border-0';
 export const thClasses: Record<TableDensity, string> = {
 	roomy: 'px-4 py-3 font-medium',
 	dense: 'py-2 pr-4 font-medium',
+	list: 'px-3 py-2 font-medium',
 };
 
 export const tdClasses: Record<TableDensity, string> = {
 	roomy: 'px-4 py-3',
 	dense: 'py-2 pr-4',
+	list: 'px-3 py-2',
 };
 
 // --- CSS-grid "tables" ---

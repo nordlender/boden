@@ -17,6 +17,7 @@
 // Leaving with unsaved changes asks first; Cancel just goes back.
 import AppIcon from '../icons/AppIcon.astro';
 import FloatingBar from '../ui/FloatingBar.astro';
+import { tableClasses, theadRowClasses, thClasses, tdClasses, tbodyRowClasses } from '../../lib/table-styles';
 import Callout from '../ui/Callout.astro';
 import TextMorphButton from '../ui/TextMorphButton.astro';
 import ArticleThumb from './ArticleThumb.astro';
@@ -67,7 +68,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const anchors = { contents: `#${pid}-contents`, details: `#${pid}-details` };
 const cellInput = `${inputSmClasses} w-full min-w-24 tabular-nums placeholder:text-warning-text`;
 const nameInput = `${inputSmClasses} w-full min-w-40`;
-const cell = 'px-3 py-2 align-top';
+const cell = `${tdClasses.list} align-top`;
 const removeButton = 'rounded-md px-2 py-1 text-xs text-text-muted hover:bg-bg-subtle hover:text-error-text focus-visible:outline-2 focus-visible:outline-focus-ring';
 const addButton = 'inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium text-accent-text hover:bg-accent-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring';
 const variantLabel =
@@ -117,15 +118,15 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 					<button type="button" class:list={[hintClasses, 'rounded-sm font-semibold text-accent-text underline-offset-4 hover:underline']} data-variant-clear hidden={!variant}>Clear</button>
 				</div>
 				<div class="overflow-x-auto">
-					<table class="w-full border-collapse text-sm">
+					<table class={tableClasses.list}>
 						<thead>
-							<tr class="border-b border-border text-left text-xs text-text-muted" data-head-row>
+							<tr class={theadRowClasses.list} data-head-row>
 								<th scope="col" class="min-w-64 py-2 pr-3 pl-card align-bottom font-medium">
 									Item
 									<input type="radio" name="variantKey" value="" checked={!variant} class="sr-only" aria-label="No variant" tabindex="-1" data-variant-none />
 								</th>
 								{product.keys.map((key, index) => (
-									<th scope="col" class:list={['px-3 py-2 align-bottom', key.isVariant && 'bg-selected-subtle']} data-col={`k${index}`}>
+									<th scope="col" class:list={[thClasses.list, 'align-bottom', key.isVariant && 'bg-selected-subtle']} data-col={`k${index}`}>
 										<label class={variantLabel} title="Members choose by the column you mark">
 											<input type="radio" name="variantKey" value={key.name} checked={key.isVariant} class="sr-only" aria-label={`Members choose by ${key.name}`} aria-describedby={`${pid}-variant-hint`} data-variant-radio />
 											<AppIcon name="variantOff" size={16} class="mt-0.5 shrink-0 text-text-muted group-hover/variant:text-selected-text group-has-[:checked]/variant:hidden" />
@@ -141,7 +142,7 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 							{product.items.map((item) => {
 								const ref = `i${item.id}`;
 								return (
-									<tr class="border-b border-border last:border-0" data-item-row>
+									<tr class={tbodyRowClasses} data-item-row>
 										<td class="py-2 pr-3 pl-card align-top">
 											<div class="flex items-start gap-3">
 												<ArticleThumb src={item.imageUrl} name={item.name} />
@@ -177,7 +178,7 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 				</div>
 
 				<template data-new-item-template>
-					<tr class="border-b border-border bg-accent-subtle/40 last:border-0" data-item-row data-new-row>
+					<tr class={`${tbodyRowClasses} bg-accent-subtle/40`} data-item-row data-new-row>
 						<td class="py-2 pr-3 pl-card align-top">
 							<div class="flex items-start gap-3">
 								<ArticleThumb src={null} name="New item" />
@@ -199,7 +200,7 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 					</td>
 				</template>
 				<template data-new-column-template>
-					<th scope="col" class="px-3 py-2 align-bottom" data-col="" data-new-col>
+					<th scope="col" class:list={[thClasses.list, 'align-bottom']} data-col="" data-new-col>
 						<div class="flex items-center gap-1">
 							<label class={variantLabel} title="Members choose by the column you mark">
 								<input type="radio" name="variantKey" value="" class="sr-only" aria-label="Members choose by the new column" aria-describedby={`${pid}-variant-hint`} data-variant-radio />
@@ -219,12 +220,12 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 			<div hidden={empty} data-kind-block="kits">
 				<p class:list={[hintClasses, 'px-card pt-4 pb-2']}>Members choose a kit by its <strong class="font-semibold text-selected-text">label</strong>.</p>
 				<div class="overflow-x-auto">
-					<table class="w-full border-collapse text-sm">
+					<table class={tableClasses.list}>
 						<thead>
-							<tr class="border-b border-border text-left text-xs text-text-muted">
+							<tr class={theadRowClasses.list}>
 								<th scope="col" class="min-w-64 py-2 pr-3 pl-card font-medium">Kit</th>
-								<th scope="col" class="bg-selected-subtle px-3 py-2 font-semibold text-selected-text">Label</th>
-								<th scope="col" class="min-w-72 px-3 py-2 font-medium">Contents</th>
+								<th scope="col" class:list={[thClasses.list, 'bg-selected-subtle font-semibold! text-selected-text']}>Label</th>
+								<th scope="col" class:list={[thClasses.list, 'min-w-72']}>Contents</th>
 								<th scope="col" class="w-px pr-card"><span class="sr-only">Remove</span></th>
 							</tr>
 						</thead>
@@ -232,7 +233,7 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 							{product.kits.map((kit) => {
 								const ref = `s${kit.id}`;
 								return (
-									<tr class="border-b border-border last:border-0" data-kit-row>
+									<tr class={tbodyRowClasses} data-kit-row>
 										<td class="py-2 pr-3 pl-card align-top">
 											<div class="flex items-start gap-3">
 												<ArticleThumb src={kit.imageUrl} name={kit.name} />
@@ -261,7 +262,7 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 				</div>
 
 				<template data-new-kit-template>
-					<tr class="border-b border-border bg-accent-subtle/40 last:border-0" data-kit-row data-new-row>
+					<tr class={`${tbodyRowClasses} bg-accent-subtle/40`} data-kit-row data-new-row>
 						<td class="py-2 pr-3 pl-card align-top">
 							<div class="flex items-start gap-3">
 								<ArticleThumb src={null} name="New kit" />

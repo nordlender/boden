@@ -35,7 +35,7 @@ const messages = await listMessages();
 // Row heights are the compact OrdersTableRow card (4.5rem in one line from
 // `sm`, 8.5rem in the stacked mobile layout) plus 0.75rem between rows; the
 // empty state is one framed message (~7.5rem). With a full preview the board
-// just sits at its 10rem floor and the page scrolls.
+// just sits at its 14rem floor and the page scrolls.
 const requestsBlockReserve = (rowRem: number, emptyRem: number) => {
 	const n = previewRequests.length;
 	const listRem = n === 0 ? emptyRem : n * rowRem + (n - 1) * 0.75;

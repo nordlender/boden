@@ -104,7 +104,7 @@ export const actionLabels: Record<ActionIconKey, string> = {
 	save: 'Save',
 	add: 'Add',
 	duplicate: 'Duplicate',
-	message: 'Message',
+	send: 'Send',
 	pin: 'Pin',
 	unpin: 'Pinned',
 };

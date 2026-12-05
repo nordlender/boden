@@ -32,10 +32,25 @@ See [`docs/schema.md`](docs/schema.md) for the full schema.
 Requires Node >= 22.12.
 
 ```sh
-npm install
+npm ci
 cp .env.example .env   # then fill in bloc credentials, see below
 npm run dev
 ```
+
+#### Keeping dependencies in sync across machines
+
+`package-lock.json` is the single source of truth: every machine installs
+exactly what it pins, so `npm audit` reports the same thing everywhere.
+
+- Install with `npm ci`, not `npm install`. `npm install` may rewrite the lockfile.
+- Change dependencies (including `npm audit fix`) on a branch, commit the
+  updated `package-lock.json` and merge it like any other PR. Don't run
+  `npm audit fix` locally without committing the result, or that machine drifts.
+- The husky `post-merge`, `post-rewrite` and `post-checkout` hooks run
+  `scripts/sync-deps.sh`, which runs `npm ci` whenever a pull or branch switch
+  changes `package-lock.json`. Set `SKIP_DEPS_SYNC=1` to skip it once.
+  The hooks are installed by `npm ci` (via `prepare`), so run it once after
+  cloning.
 
 The dev server binds to `localhost:4321` by default. Running inside a
 container and need it reachable from outside? See the Development section

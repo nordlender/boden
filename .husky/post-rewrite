@@ -1,0 +1,2 @@
+# $1 is "amend" or "rebase"; only a rebase (e.g. `git pull --rebase`) can pull in a new lockfile.
+[ "$1" = rebase ] && bash scripts/sync-deps.sh ORIG_HEAD HEAD || true

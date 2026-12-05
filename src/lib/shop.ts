@@ -335,6 +335,9 @@ export async function getShopProductBySlug(slug: string): Promise<ShopProduct | 
 
 	const visibleItems = product.items.filter((item) => !item.archived);
 	const visibleKits = product.kits.filter((kit) => !kit.archived);
+	// An empty product may stay Published (productReadiness.ts: not
+	// blocking); with nothing to rent it simply has no page, as it has no tile.
+	if (visibleItems.length === 0 && visibleKits.length === 0) return null;
 	const kitIds = visibleKits.map((kit) => kit.id);
 	const [childrenByKit, componentDisplayByKit] = await Promise.all([
 		getKitChildrenDetailedBulk(kitIds),

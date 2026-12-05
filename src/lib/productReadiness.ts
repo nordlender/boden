@@ -4,9 +4,11 @@
 // it's unit tested without a database; src/lib/productAdmin.ts feeds it.
 //
 // Two weights of issue:
-// - blocking: the product can't work in the shop as it stands (nothing to
-//   rent, members can't tell its items or kits apart, a kit with nothing
-//   in it). Publishing is refused until these are fixed.
+// - blocking: the product can't work in the shop as it stands (members
+//   can't tell its items or kits apart, a kit with nothing in it).
+//   Publishing is refused until these are fixed.
+// - empty: a product with no items or kits is fine to keep, even
+//   Published (the shop shows nothing for it), but it is always work.
 // - details: the listing would look unfinished (no photo, description or
 //   category). These never block, and only count as "needs work" once the
 //   product is published; while it's unpublished they're simply what's
@@ -72,7 +74,9 @@ export function listingIssues(input: ReadinessInput): ListingIssue[] {
 	const kitCount = input.kits.length;
 
 	if (itemCount === 0 && kitCount === 0) {
-		issues.push({ kind: 'empty', section: 'contents', label: 'Nothing to rent', detail: 'Add an item or a kit to it.', blocking: true });
+		// Allowed (the shop just has nothing to show for it), so it never
+		// blocks or unpublishes; it does count as work (workIssues).
+		issues.push({ kind: 'empty', section: 'contents', label: 'Product is empty', detail: 'Add an item or a kit to it.', blocking: false });
 	}
 
 	if (itemCount > 0 && input.keys.length === 0) {
@@ -162,8 +166,8 @@ export function blockingIssues(issues: ListingIssue[]): ListingIssue[] {
 }
 
 // The issues that make a product show up under Needs work and carry the
-// amber dot: anything blocking, and, once members can see it, anything
-// that makes the listing look unfinished.
+// amber stripe: anything blocking, an empty product, and, once members can
+// see it, anything that makes the listing look unfinished.
 export function workIssues(issues: ListingIssue[], status: 'hidden' | 'published'): ListingIssue[] {
-	return status === 'published' ? issues : blockingIssues(issues);
+	return status === 'published' ? issues : issues.filter((issue) => issue.blocking || issue.kind === 'empty');
 }

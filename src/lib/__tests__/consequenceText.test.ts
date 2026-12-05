@@ -35,6 +35,6 @@ describe('consequenceLines', () => {
 	});
 
 	it('only reports unpublishing for kits and Set product', () => {
-		expect(consequenceLines({ kits: [], unpublished: [{ title: 'Harness', reasons: ['Nothing to rent'] }] }, 'kit', 2)).toEqual(['Harness will be unpublished: Nothing to rent.']);
+		expect(consequenceLines({ kits: [], unpublished: [{ title: 'Harness', reasons: ['Labels repeat'] }] }, 'kit', 2)).toEqual(['Harness will be unpublished: Labels repeat.']);
 	});
 });

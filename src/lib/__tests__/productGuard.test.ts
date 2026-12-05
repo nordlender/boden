@@ -71,11 +71,10 @@ describe('productGuard', () => {
 			expect(archiveArticles('item', [m.id]).unpublished).toEqual([]);
 		});
 
-		it('unpublishes a product whose last kit is deleted', () => {
+		it('keeps a product published when its last kit is deleted: empty is work, not blocking', () => {
 			const { ropeKits, kitM, kitL } = seed();
-			expect(archiveArticles('kit', [kitM.id]).unpublished).toEqual([]);
-			expect(archiveArticles('kit', [kitL.id]).unpublished.map((p) => p.reasons)).toEqual([['Nothing to rent']]);
-			expect(statusOf(ropeKits.id)).toBe('hidden');
+			expect(archiveArticles('kit', [kitM.id, kitL.id]).unpublished).toEqual([]);
+			expect(statusOf(ropeKits.id)).toBe('published');
 		});
 	});
 
@@ -102,12 +101,13 @@ describe('productGuard', () => {
 			expect(statusOf(harness.id)).toBe('published');
 		});
 
-		it('Set product unpublishes the product the items leave when nothing is left to rent', async () => {
+		it('Set product leaves an emptied product published, and unpublishes the one joined with a blank value', async () => {
 			const { harness, s, m } = seed();
-			const other = testDb.insert(schema.products).values({ slug: 'other', title: 'Other' }).returning().get();
+			const other = testDb.insert(schema.products).values({ slug: 'other', title: 'Other', status: 'published' }).returning().get();
+			testDb.insert(schema.productAttributeKeys).values({ productId: other.id, name: 'Color', sortOrder: 0 }).run();
 			const result = await setItemsProduct([s.id, m.id], other.id);
-			expect(result.unpublished).toEqual([{ id: harness.id, title: 'Harness', reasons: ['Nothing to rent'] }]);
-			expect(statusOf(harness.id)).toBe('hidden');
+			expect(statusOf(harness.id)).toBe('published');
+			expect(result.unpublished).toEqual([{ id: other.id, title: 'Other', reasons: ['No variant chosen', '2 blank values'] }]);
 		});
 
 		it('Set product unpublishes a published product that gains a blank value', async () => {

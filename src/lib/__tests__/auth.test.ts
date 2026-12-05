@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { hasRole, ROLE_RANK } from '../auth';
+import { hasRole, readSessionToken, ROLE_RANK } from '../auth';
 
 describe('hasRole', () => {
   it('ranks member < moderator < board < admin', () => {
@@ -24,5 +24,12 @@ describe('hasRole', () => {
   it('rejects a missing role', () => {
     expect(hasRole(undefined, 'member')).toBe(false);
     expect(hasRole(null, 'member')).toBe(false);
+  });
+});
+
+describe('readSessionToken', () => {
+  it('treats a malformed Bearer header as no session instead of throwing', async () => {
+    const req = new Request('http://localhost/', { headers: { authorization: 'Bearer %' } });
+    await expect(readSessionToken(req)).resolves.toBeNull();
   });
 });

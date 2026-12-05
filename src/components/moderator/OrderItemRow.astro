@@ -1,10 +1,9 @@
 ---
-// A single order line's display — image, name, requested quantity, and the
-// optional per-line extras OrderItemsList toggles (availability reasons, an
-// editable reduced-target input for a flagged line, a retrieved-quantity
-// readout). Built on the shared ui/ItemLine primitive; kept separate from
-// OrderItemsList so one line's look can be tuned without touching the
-// list/loop logic around it.
+// One order line on the review page and the hub's pick list: a large photo
+// to find the item on the shelf by, the item's name, and the quantity set
+// large at the end of the row. Optional extras: availability badges, an
+// editable reduced-target input for a line flagged unavailable, and the
+// quantity actually handed out. Built on the shared ui/ItemLine primitive.
 import ItemLine from '../ui/ItemLine.astro';
 import { inputSmClasses } from '../../lib/form-styles';
 import Badge from '../ui/Badge.astro';
@@ -18,18 +17,12 @@ interface Props {
 	archived?: boolean;
 	doubleBooked?: boolean;
 	// Renders an editable target-quantity <input> in place of a hidden one,
-	// but only for a line that's actually flagged unavailable — see this
-	// PR's plan's "Shortfall handling" decision (the moderator sets an
-	// explicit reduced target before retrieval starts, rather than it
-	// defaulting silently).
+	// but only for a line that's actually flagged unavailable.
 	adjustableTargets?: boolean;
 	retrievedQuantity?: number | null;
-	// Id of an out-of-tree <form> (rendered elsewhere, e.g. a page's `actions`
-	// slot) that this row's target_<orderItemId> input should submit with,
-	// via the HTML5 `form="..."` attribute — needed because OrderDetailCard
-	// renders this list as a sibling of its `actions` slot, not nested inside
-	// it, so a literal wrapping <form> isn't possible. Optional/additive: a
-	// caller that doesn't pass it gets today's behavior unchanged.
+	// Id of an out-of-tree <form> (e.g. one in the page's action dock) that
+	// this row's target_<orderItemId> input submits with, via the HTML5
+	// `form="..."` attribute.
 	formId?: string;
 }
 
@@ -47,39 +40,47 @@ const {
 } = Astro.props;
 
 const unavailable = archived || doubleBooked;
+// Once handed out, the quantity that matters is what actually left the room.
+const shownQuantity = retrievedQuantity ?? requestedQuantity;
 ---
 
-<li class="py-3">
-	<ItemLine imageUrl={itemImageUrl} name={itemName} quantity={requestedQuantity} quantityStyle="inline">
+<li class="px-card py-3">
+	<ItemLine imageUrl={itemImageUrl} name={itemName} thumbnailSize={72}>
 		{
 			showAvailability && unavailable && (
-				<span class="flex flex-wrap gap-2 pt-1 text-xs">
-					{archived && <Badge tone="warning">Archived / unpublished</Badge>}
-					{doubleBooked && <Badge tone="warning">Fully booked elsewhere</Badge>}
+				<span class="flex flex-wrap gap-1.5 pt-0.5">
+					{archived && <Badge tone="warning" class="self-start">Archived / unpublished</Badge>}
+					{doubleBooked && <Badge tone="warning" class="self-start">Fully booked elsewhere</Badge>}
 				</span>
 			)
 		}
-		{retrievedQuantity !== null && <span class="text-xs text-text-muted">Retrieved: {retrievedQuantity}</span>}
+		{retrievedQuantity !== null && retrievedQuantity !== requestedQuantity && (
+			<span class="text-xs text-text-muted">Requested {requestedQuantity}</span>
+		)}
 		<Fragment slot="action">
 			{
-				adjustableTargets &&
-					(unavailable ? (
-						<label class="flex flex-col items-end gap-1 text-xs text-text-muted">
-							Target qty
-							<input
-								type="number"
-								name={`target_${orderItemId}`}
-								value={requestedQuantity}
-								min="0"
-								max={requestedQuantity}
-								required
-								form={formId}
-								class:list={['w-16', inputSmClasses]}
-							/>
-						</label>
-					) : (
-						<input type="hidden" name={`target_${orderItemId}`} value={requestedQuantity} form={formId} />
-					))
+				adjustableTargets && unavailable ? (
+					<label class="flex flex-col items-end gap-1 text-xs text-text-muted">
+						Target qty
+						<input
+							type="number"
+							name={`target_${orderItemId}`}
+							value={requestedQuantity}
+							min="0"
+							max={requestedQuantity}
+							required
+							form={formId}
+							class:list={['w-16', inputSmClasses]}
+						/>
+					</label>
+				) : (
+					<>
+						{adjustableTargets && <input type="hidden" name={`target_${orderItemId}`} value={requestedQuantity} form={formId} />}
+						<span class="shrink-0 text-right text-2xl font-semibold tabular-nums text-text" aria-label={`Quantity ${shownQuantity}`}>
+							<span class="text-base font-normal text-text-muted">&times;</span>{shownQuantity}
+						</span>
+					</>
+				)
 			}
 		</Fragment>
 	</ItemLine>

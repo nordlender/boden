@@ -55,6 +55,12 @@ export const icons = {
 	// Product page quantity stepper (VariantPicker.astro).
 	increment: 'tabler:plus',
 	decrement: 'tabler:minus',
+	// Moderator flows: row/check states (counted, needs attention, failed,
+	// unknown) in the blind count and the review page's member checks.
+	check: 'tabler:circle-check',
+	attention: 'tabler:alert-triangle',
+	cross: 'tabler:circle-x',
+	unknown: 'tabler:help-circle',
 } as const;
 
 export type IconName = keyof typeof icons;

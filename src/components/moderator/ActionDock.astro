@@ -1,0 +1,25 @@
+---
+// The flow's one primary action, pinned to the bottom of the screen where a
+// thumb rests on a phone. Renders a spacer in the page flow as well, so the
+// last row of content can always scroll clear of the dock.
+//
+// Buttons inside that submit a form elsewhere on the page use the HTML
+// `form="..."` attribute. Content is laid out as a row: a single child spans
+// the width; two children (e.g. Accept / Reject) split it.
+interface Props {
+	label?: string;
+}
+
+const { label = 'Actions' } = Astro.props;
+---
+
+<div aria-hidden="true" class="h-28"></div>
+<div role="region" aria-label={label} class="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface">
+	<div
+		data-popover-container
+		class="mx-auto grid w-full max-w-xl auto-cols-fr grid-flow-col gap-controls px-gutter pt-3"
+		style="padding-bottom: max(0.75rem, env(safe-area-inset-bottom));"
+	>
+		<slot />
+	</div>
+</div>

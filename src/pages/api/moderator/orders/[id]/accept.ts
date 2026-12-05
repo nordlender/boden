@@ -31,5 +31,8 @@ export const POST: APIRoute = async ({ params, request, locals, redirect }) => {
 		return redirect(orderCode ? `/moderator/review/${orderCode}?error=${error}` : '/moderator/requests', 303);
 	}
 
-	return redirect('/moderator/requests', 303);
+	// Back to the review page, which now shows the review flow as done and
+	// the decision; its dock leads on to the next request.
+	const decidedCode = await getOrderCodeById(orderId);
+	return redirect(decidedCode ? `/moderator/review/${decidedCode}` : '/moderator/requests', 303);
 };

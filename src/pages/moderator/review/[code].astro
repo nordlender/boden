@@ -1,17 +1,24 @@
 ---
-// Accept/reject an order still pending moderator review. Gated by
-// src/middleware/prefixes.ts (ROUTE_RULES via /moderator) — reached only
-// when logged in with role 'moderator' or 'admin'.
+// Review flow, step 2: accept or reject an order pending review. After a
+// decision the accept/reject routes land back here with ?decided=1, which
+// shows the flow as done. Gated by src/middleware/prefixes.ts (ROUTE_RULES
+// via /moderator), reached only when logged in with role 'moderator' or
+// 'admin'.
 import ModeratorLayout from '../../../layouts/ModeratorLayout.astro';
 import Page from '../../../components/ui/Page.astro';
+import Card from '../../../components/ui/Card.astro';
 import Callout from '../../../components/ui/Callout.astro';
-import { textareaClasses } from '../../../lib/form-styles';
-import OrderDetailCard from '../../../components/moderator/OrderDetailCard.astro';
-import BackLink from '../../../components/ui/BackLink.astro';
 import Button from '../../../components/ui/Button.astro';
 import ActionPopover from '../../../components/ui/ActionPopover.astro';
 import TextMorphButton from '../../../components/ui/TextMorphButton.astro';
+import OrderStatusBadge from '../../../components/orders/OrderStatusBadge.astro';
+import FlowHeader from '../../../components/moderator/FlowHeader.astro';
+import ActionDock from '../../../components/moderator/ActionDock.astro';
+import OrderFacts from '../../../components/moderator/OrderFacts.astro';
+import MemberChecks from '../../../components/moderator/MemberChecks.astro';
+import OrderItemsList from '../../../components/moderator/OrderItemsList.astro';
 import AcceptTimeChoice from '../../../components/moderator/AcceptTimeChoice.astro';
+import { textareaClasses } from '../../../lib/form-styles';
 import { getAcceptReadiness, getOrderDetailByCode, type AcceptBlocker } from '../../../lib/moderatorOrders';
 import { formatDateDisplay } from '../../../lib/dates';
 
@@ -24,9 +31,8 @@ if (!order) {
 	return Astro.redirect('/moderator/requests');
 }
 
-// Defensive against a stale bookmark/back-button after this order has
-// already been accepted or rejected (by this moderator or another one, in
-// another tab).
+// Also covers a stale bookmark/back-button after this order has already been
+// accepted or rejected (by this moderator or another one, in another tab).
 const alreadyReviewed = order.status !== 'requested';
 const error = Astro.url.searchParams.get('error');
 
@@ -58,91 +64,110 @@ const acceptErrors: Record<string, string> = {
 	return_window_ended: 'The order could not be accepted: the chosen return window has already ended. Choose a later one.',
 	return_before_pickup: 'The order could not be accepted: on a same-day rental the return window must end after the pick-up window starts. Choose again.',
 };
+const blocked = !readiness || readiness.blockers.length > 0;
 ---
 
 <ModeratorLayout title={`Review order #${order.orderCode} — Moderator`}>
 	<Page width="narrow">
-		<BackLink slot="before-title" href="/moderator/requests">Back to requests</BackLink>
+		<FlowHeader
+			flow="review"
+			step={alreadyReviewed ? 2 : 1}
+			title={`Review #${order.orderCode}`}
+			backHref="/moderator/requests"
+			backLabel="Back to requests"
+		>
+			<OrderStatusBadge slot="badge" status={order.status} />
+		</FlowHeader>
 
-		<OrderDetailCard order={order} showAvailability={true}>
-			<Fragment slot="actions">
-				{
-					alreadyReviewed ? (
-						// Accepted orders move on to the retrieval stage via order-code
-						// lookup (see requests.astro) — there's no per-id retrieval route
-						// to link to. Rejected orders have nothing further to review, so
-						// no link is shown for them at all.
-						order.status === 'scheduled' && (
-							<Button href="/moderator/retrieve">
-								Retrieve order
-							</Button>
-						)
-					) : (
-						<div class="flex w-full flex-col gap-stack">
-							{error && acceptErrors[error] && (
-								<Callout variant="error">
-									<p>{acceptErrors[error]}</p>
-								</Callout>
-							)}
-							{
-								error === 'blank_reason' && (
-									<Callout variant="error">
-										<p>Please provide a reason for rejecting this order.</p>
-									</Callout>
-								)
-							}
-							{/* The window radios sit outside the accept <form> (it only wraps
-							    its button in the grid below) and join it via form=. */}
-							{readiness && (
-								<>
-									<AcceptTimeChoice option={readiness.pickup} form={acceptFormId} />
-									<AcceptTimeChoice option={readiness.return} form={acceptFormId} />
-								</>
-							)}
-							{readiness && readiness.blockers.length > 0 && (
-								<Callout variant="warning" title="Can't accept yet" live={false}>
-									<ul class="flex flex-col gap-1">
-										{readiness.blockers.map((blocker) => <li>{blockerText(blocker)}</li>)}
-									</ul>
-								</Callout>
-							)}
-							{/* data-popover-container: the reason popover spans both buttons */}
-							<div data-popover-container class="grid grid-cols-2 gap-controls">
-								<form id={acceptFormId} method="post" action={`/api/moderator/orders/${order.id}/accept`} class="contents">
-									<TextMorphButton action="accept" type="submit" variant="primary" size="lg" class="w-full" disabled={!readiness || readiness.blockers.length > 0} />
-								</form>
+		{
+			order.status === 'scheduled' && (
+				<Callout variant="success" title="Accepted">
+					<p>The member can pick the order up in the confirmed window. Find it later by its code to hand it out.</p>
+				</Callout>
+			)
+		}
+		{
+			order.status === 'rejected' && (
+				<Callout variant="error" title="Rejected" live={false}>
+					<p>{order.rejectedReason ?? 'No reason was recorded.'}</p>
+				</Callout>
+			)
+		}
+		{
+			alreadyReviewed && order.status !== 'scheduled' && order.status !== 'rejected' && (
+				<Callout variant="info" title="Already past review" live={false}>
+					<p>This order is {order.status}. There is nothing left to decide here.</p>
+				</Callout>
+			)
+		}
+		{error && acceptErrors[error] && (
+			<Callout variant="error">
+				<p>{acceptErrors[error]}</p>
+			</Callout>
+		)}
+		{
+			error === 'blank_reason' && (
+				<Callout variant="error">
+					<p>Write a reason for rejecting this order.</p>
+				</Callout>
+			)
+		}
 
-								<ActionPopover
-									id="reject-order-reason"
-									title="Reject this order?"
-									confirmLabel="Reject"
-									placement="fill-parent"
-									formAction={`/api/moderator/orders/${order.id}/reject`}
-								>
-									<Fragment slot="trigger">
-										<TextMorphButton
-											action="reject"
-											variant="danger"
-											size="lg"
-											class="w-full"
-											popovertarget="reject-order-reason"
-										/>
-									</Fragment>
-									<textarea
-										name="reason"
-										required
-										aria-label="Reason for rejecting this order"
-										rows={3}
-										placeholder="Reason for rejecting this order"
-										class:list={['w-full', textareaClasses]}
-									></textarea>
-								</ActionPopover>
-							</div>
-						</div>
-					)
-				}
-			</Fragment>
-		</OrderDetailCard>
+		<OrderFacts order={order} />
+		<MemberChecks order={order} />
+		<OrderItemsList title="Gear" items={order.items} showAvailability={!alreadyReviewed} />
+
+		{
+			readiness && (
+				<Card title="Times">
+					{/* The window radios join the accept <form> in the dock via form=. */}
+					<AcceptTimeChoice option={readiness.pickup} form={acceptFormId} />
+					<AcceptTimeChoice option={readiness.return} form={acceptFormId} />
+				</Card>
+			)
+		}
+		{readiness && readiness.blockers.length > 0 && (
+			<Callout variant="warning" title="Can't accept yet" live={false}>
+				<ul class="flex flex-col gap-1">
+					{readiness.blockers.map((blocker) => <li>{blockerText(blocker)}</li>)}
+				</ul>
+			</Callout>
+		)}
+
+		{
+			alreadyReviewed ? (
+				<ActionDock>
+					<Button href="/moderator/requests" variant="primary" size="lg" class="w-full">
+						Next request
+					</Button>
+				</ActionDock>
+			) : (
+				<ActionDock label="Decide">
+					<form id={acceptFormId} method="post" action={`/api/moderator/orders/${order.id}/accept`} class="contents">
+						<TextMorphButton action="accept" type="submit" variant="primary" size="lg" class="w-full" disabled={blocked} />
+					</form>
+					<ActionPopover
+						id="reject-order-reason"
+						title="Reject this order?"
+						confirmLabel="Reject"
+						placement="fill-parent"
+						formAction={`/api/moderator/orders/${order.id}/reject`}
+					>
+						<Fragment slot="trigger">
+							<TextMorphButton action="reject" variant="danger" size="lg" class="w-full" popovertarget="reject-order-reason" />
+						</Fragment>
+						<textarea
+							name="reason"
+							required
+							aria-label="Reason for rejecting this order"
+							rows={3}
+							placeholder="Why can't this order go ahead?"
+							class:list={['w-full', textareaClasses]}
+						></textarea>
+					</ActionPopover>
+				</ActionDock>
+			)
+		}
 	</Page>
 </ModeratorLayout>
 

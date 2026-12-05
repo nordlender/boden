@@ -1,6 +1,6 @@
 // Shared class fragments for the Badge primitive (src/components/ui/Badge.astro)
 // — replaces the rounded-full-pill markup that used to be hand-rolled
-// independently in OrderStatusBadge, StatusChip, and the reservation/order
+// independently in OrderStatusBadge, MemberChecks, and the reservation/order
 // item rows' availability badges.
 export type BadgeTone = 'neutral' | 'success' | 'info' | 'warning' | 'error';
 

@@ -1,16 +1,28 @@
 ---
-// The moderator order hub — the most cross-cutting page in the flow:
-// everything else (review, the blind-count page, return) links back here,
-// and this is where the moderator lands to see availability/warnings and
-// kick off the next action for whatever state the order is in. Gated by
-// src/middleware/prefixes.ts (ROUTE_RULES via /moderator) — reached
+// The moderator order hub, reached by order-code lookup. What it shows
+// depends on where the order is:
+//   - requested: not reviewed yet, send the moderator to the review page;
+//   - scheduled: retrieve flow, "Pick" step: the pick list, then on to the
+//     blind count;
+//   - active, just confirmed (?confirmed=1): retrieve flow, done. Never offers
+//     Return here, so a second tap on the dock right after handing gear out
+//     can't start a return by accident;
+//   - active: return flow, first step, on to the return count;
+//   - returned: return flow, done.
+// Gated by src/middleware/prefixes.ts (ROUTE_RULES via /moderator), reached
 // only when logged in with role 'moderator' or 'admin'.
 import ModeratorLayout from '../../../layouts/ModeratorLayout.astro';
 import Page from '../../../components/ui/Page.astro';
-import OrderDetailCard from '../../../components/moderator/OrderDetailCard.astro';
 import Callout from '../../../components/ui/Callout.astro';
 import Button from '../../../components/ui/Button.astro';
+import OrderStatusBadge from '../../../components/orders/OrderStatusBadge.astro';
+import FlowHeader from '../../../components/moderator/FlowHeader.astro';
+import ActionDock from '../../../components/moderator/ActionDock.astro';
+import OrderFacts from '../../../components/moderator/OrderFacts.astro';
+import OrderItemsList from '../../../components/moderator/OrderItemsList.astro';
 import { getOrderDetail, getFollowingRentalWorries } from '../../../lib/moderatorOrders';
+import { formatDateDisplay } from '../../../lib/dates';
+import type { ModeratorFlow } from '../../../lib/moderatorFlows';
 
 const idParam = Number(Astro.params.id);
 const order = Number.isInteger(idParam) ? await getOrderDetail(idParam) : null;
@@ -21,79 +33,145 @@ if (!order) {
 	return Astro.redirect('/moderator/retrieve');
 }
 
-const notYetReviewed = order.status === 'requested';
-const acceptedNotRetrieved = order.status === 'scheduled';
+const justHandedOver = order.status === 'active' && Astro.url.searchParams.get('confirmed') === '1';
+const justReturned = order.status === 'returned' && Astro.url.searchParams.get('returned') === '1';
 
-// getFollowingRentalWorries does its own DB round-trips per item — only
-// worth calling in the one state where the warning is actionable (the
-// moderator is about to hand items out, so a late return breaking the next
-// rental is worth flagging now).
-const followingRentalWarnings = acceptedNotRetrieved ? await getFollowingRentalWorries(order.id) : [];
+type Stage = 'review' | 'pick' | 'handed-over' | 'out' | 'returned' | 'closed';
+const stage: Stage =
+	order.status === 'requested'
+		? 'review'
+		: order.status === 'scheduled'
+			? 'pick'
+			: order.status === 'active'
+				? justHandedOver
+					? 'handed-over'
+					: 'out'
+				: order.status === 'returned'
+					? 'returned'
+					: 'closed';
 
-const confirmed = Astro.url.searchParams.get('confirmed') === '1';
-const returned = Astro.url.searchParams.get('returned') === '1';
+const header: Record<Stage, { flow?: ModeratorFlow; step?: number; title: string; description?: string }> = {
+	review: { flow: 'review', step: 1, title: `Order #${order.orderCode}`, description: 'This order has not been reviewed yet.' },
+	pick: {
+		flow: 'retrieve',
+		step: 1,
+		title: `Pick #${order.orderCode}`,
+		description: 'Fetch these items from the shelves. You count them on the next step.',
+	},
+	'handed-over': { flow: 'retrieve', step: 3, title: `Handed over #${order.orderCode}` },
+	out: {
+		flow: 'return',
+		step: 0,
+		title: `Return #${order.orderCode}`,
+		description: `Due back ${formatDateDisplay(order.toDate, { weekday: true })}. Ask the member to set everything out, then count it.`,
+	},
+	returned: { flow: 'return', step: 2, title: `Returned #${order.orderCode}` },
+	closed: { title: `Order #${order.orderCode}` },
+};
 
-// OrderDetailCard renders the item list (and, when adjustableTargets is
-// true, each line's target_<orderItemId> input) as a sibling of the
-// `actions` slot below, not nested inside it — so a literal wrapping <form>
-// around both isn't possible. The HTML5 `form="..."` attribute lets an
-// <input> outside a <form> element still submit with it; OrderDetailCard's
-// (additive, optional) `formId` prop threads this id down to every target
-// input so they submit as query params with the "Confirm" form below.
+// getFollowingRentalWorries does its own DB round-trips per item, so it's
+// only called where the warning is actionable: the moderator is about to
+// hand items out, or has just done so and is talking to the member.
+const followingRentalWarnings = stage === 'pick' || stage === 'handed-over' ? await getFollowingRentalWorries(order.id) : [];
+
+// The pick list's target_<id> inputs (OrderItemsList) sit outside this form
+// and join it via the HTML `form` attribute.
 const RETRIEVE_FORM_ID = 'retrieve-items-form';
+const showRetrieved = stage === 'handed-over' || stage === 'out' || stage === 'returned';
 ---
 
 <ModeratorLayout title={`Order #${order.orderCode} — Moderator`}>
 	<Page width="narrow">
+		<FlowHeader {...header[stage]} backHref="/moderator/retrieve" backLabel="Find another order">
+			<OrderStatusBadge slot="badge" status={order.status} />
+		</FlowHeader>
+
 		{
-			confirmed && (
-				<Callout variant="success">
+			justHandedOver && (
+				<Callout variant="success" title="Gear handed over">
 					<p>
-						Order #{order.orderCode} confirmed — you can now hand over the gear to the member.
+						Give the gear to {order.contactName}. It is due back {formatDateDisplay(order.toDate, { weekday: true })}.
 					</p>
 				</Callout>
 			)
 		}
 		{
-			returned && (
-				<Callout variant="success">
-					<p>Order #{order.orderCode} marked returned.</p>
+			justReturned && (
+				<Callout variant="success" title="Return complete">
+					<p>Everything is back. Put the gear on its shelves.</p>
+				</Callout>
+			)
+		}
+		{
+			order.status === 'rejected' && (
+				<Callout variant="error" title="Rejected" live={false}>
+					<p>{order.rejectedReason ?? 'No reason was recorded.'}</p>
 				</Callout>
 			)
 		}
 
-		<OrderDetailCard
-			order={order}
-			showAvailability={acceptedNotRetrieved}
-			adjustableTargets={acceptedNotRetrieved}
-			followingRentalWarnings={followingRentalWarnings}
-			formId={acceptedNotRetrieved ? RETRIEVE_FORM_ID : undefined}
-		>
-			<Fragment slot="actions">
-				{
-					notYetReviewed && (
-						<Button href={`/moderator/review/${order.orderCode}`} variant="primary" size="lg">
-							Review order
+		{
+			followingRentalWarnings.length > 0 && (
+				<Callout variant="warning" title="Must be returned on time" live={false}>
+					<ul class="flex flex-col gap-1.5">
+						{followingRentalWarnings.map((warning) => (
+							<li>
+								{warning.itemName} is booked for order #{warning.followingOrderCode} from {warning.followingFromDate}. Make sure
+								the member knows to return it on time.
+							</li>
+						))}
+					</ul>
+				</Callout>
+			)
+		}
+
+		<OrderItemsList
+			title={stage === 'pick' ? 'Pick list' : showRetrieved ? 'Handed out' : 'Items'}
+			items={order.items.map((item) => ({ ...item, retrievedQuantity: showRetrieved ? item.retrievedQuantity : null }))}
+			showAvailability={stage === 'pick'}
+			adjustableTargets={stage === 'pick'}
+			formId={stage === 'pick' ? RETRIEVE_FORM_ID : undefined}
+		/>
+
+		<OrderFacts order={order} />
+
+		{
+			stage === 'review' && (
+				<ActionDock>
+					<Button href={`/moderator/review/${order.orderCode}`} variant="primary" size="lg" class="w-full">
+						Review order
+					</Button>
+				</ActionDock>
+			)
+		}
+		{
+			stage === 'pick' && (
+				<ActionDock>
+					<form id={RETRIEVE_FORM_ID} method="get" action={`/moderator/retrieve/${order.id}/count`} class="contents">
+						<Button type="submit" variant="primary" size="lg" class="w-full">
+							I have the items, count them
 						</Button>
-					)
-				}
-				{
-					acceptedNotRetrieved && (
-						<form id={RETRIEVE_FORM_ID} method="get" action={`/moderator/retrieve/${order.id}/count`}>
-							<Button type="submit" variant="primary" size="lg">
-								Confirm
-							</Button>
-						</form>
-					)
-				}
-				{
-					order.status === 'active' && (
-						<Button href={`/moderator/return/${order.id}`} variant="primary" size="lg">
-							Return items
-						</Button>
-					)
-				}
-			</Fragment>
-		</OrderDetailCard>
+					</form>
+				</ActionDock>
+			)
+		}
+		{
+			stage === 'out' && (
+				<ActionDock>
+					<Button href={`/moderator/return/${order.id}`} variant="primary" size="lg" class="w-full">
+						Count returned items
+					</Button>
+				</ActionDock>
+			)
+		}
+		{
+			(stage === 'handed-over' || stage === 'returned') && (
+				<ActionDock>
+					<Button href="/moderator/retrieve" variant="primary" size="lg" class="w-full">
+						Done, find next order
+					</Button>
+				</ActionDock>
+			)
+		}
 	</Page>
 </ModeratorLayout>

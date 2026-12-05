@@ -1,37 +1,44 @@
 ---
+// Retrieve flow, step 1, and the universal entry point for an order at the
+// counter: the member reads out their order code, and
+// src/pages/api/moderator/retrieve.ts looks it up and redirects to the hub at
+// /moderator/retrieve/[id], which picks the right flow for the order's state.
 import ModeratorLayout from '../../layouts/ModeratorLayout.astro';
 import Page from '../../components/ui/Page.astro';
 import Callout from '../../components/ui/Callout.astro';
-import { cardClasses } from '../../lib/layout-styles';
-import { fieldClasses, formClasses, inputClasses, labelClasses } from '../../lib/form-styles';
 import Button from '../../components/ui/Button.astro';
+import FlowHeader from '../../components/moderator/FlowHeader.astro';
+import ActionDock from '../../components/moderator/ActionDock.astro';
 
 // Allows an optional leading "#" (e.g. "#AB12CD") on top of the
 // ORDER_CODE_LENGTH-character code itself — stripped server-side in
 // src/pages/api/moderator/retrieve.ts before the lookup.
 const CODE_INPUT_MAX_LENGTH = 8;
+const FORM_ID = 'order-lookup-form';
 
-// Universal entry point for the moderator flow — reached by asking the
-// member to read out their order code, for either the review step or the
-// retrieval step (see src/pages/api/moderator/retrieve.ts, which looks the
-// code up and redirects to the hub at /moderator/retrieve/[id]).
 const error = Astro.url.searchParams.get('error');
 ---
 
-<ModeratorLayout title="Retrieve order — Boden Moderator">
-	<Page width="narrow" title="Retrieve order" description="Ask the member to read out their order code, then enter it below.">
+<ModeratorLayout title="Find order — Boden Moderator">
+	<Page width="narrow">
+		<FlowHeader
+			flow="retrieve"
+			step={0}
+			title="Find order"
+			description="Ask the member to read out their order code. The same code is used to hand gear out and to take it back."
+		/>
 
 		{
 			error === 'not_found' && (
 				<Callout variant="error">
-					<p>No order found with that code — check it and try again.</p>
+					<p>No order has that code. Check it with the member and try again.</p>
 				</Callout>
 			)
 		}
 
-		<form method="post" action="/api/moderator/retrieve" class:list={[cardClasses, 'p-card', formClasses]}>
-			<label class={fieldClasses}>
-				<span class={labelClasses}>Order code</span>
+		<form id={FORM_ID} method="post" action="/api/moderator/retrieve">
+			<label class="flex flex-col gap-snug">
+				<span class="text-sm font-medium text-text">Order code</span>
 				<input
 					type="text"
 					name="code"
@@ -39,13 +46,19 @@ const error = Astro.url.searchParams.get('error');
 					maxlength={CODE_INPUT_MAX_LENGTH}
 					autocomplete="off"
 					autocapitalize="characters"
-					class:list={[inputClasses, 'uppercase tracking-wide']}
-					placeholder="e.g. #AB12CD"
+					spellcheck="false"
+					enterkeyhint="go"
+					autofocus
+					class="h-16 rounded-lg border border-border-interactive bg-surface px-4 text-center text-3xl font-semibold uppercase tracking-[0.2em] text-text tabular-nums placeholder:text-xl placeholder:font-normal placeholder:normal-case placeholder:tracking-normal placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
+					placeholder="e.g. 52EFM"
 				/>
 			</label>
-			<Button type="submit" variant="primary" size="lg" class="self-start">
+		</form>
+
+		<ActionDock>
+			<Button type="submit" form={FORM_ID} variant="primary" size="lg" class="w-full">
 				Look up order
 			</Button>
-		</form>
+		</ActionDock>
 	</Page>
 </ModeratorLayout>

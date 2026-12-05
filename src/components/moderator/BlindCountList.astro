@@ -1,79 +1,173 @@
 ---
-// Shared "blind count" checklist — the header card, mismatch banner, and
-// per-line qty_<id> input form were near-identical copies between
-// retrieve/[id]/count.astro (retrieval) and return/[id].astro (return).
-// The moderator's count must always be blind, so `target` is only used
-// here to compute the correction message — it's never echoed into the
-// form as a hidden/pre-filled value.
+// Shared blind count for retrieval (retrieve/[id]/count.astro) and return
+// (return/[id].astro). One row per order line: a large photo to compare with
+// the object in hand, the item's name, and a −/value/+ stepper that starts
+// empty. The count must stay blind: `target` never reaches this component,
+// only the server-computed `correction` text after a mismatched submit.
+//
+// Rows with no count yet are highlighted ("Not counted"), and the dock's
+// submit button counts down the lines left, so none is skipped. Without
+// JavaScript the inputs still work as plain required number fields.
 import ItemLine from '../ui/ItemLine.astro';
 import Button from '../ui/Button.astro';
 import Callout from '../ui/Callout.astro';
-import Card from '../ui/Card.astro';
-import { cardTitleClasses } from '../../lib/layout-styles';
-import { formClasses, inputSmClasses } from '../../lib/form-styles';
+import AppIcon from '../icons/AppIcon.astro';
+import ActionDock from './ActionDock.astro';
 
 interface Line {
 	orderItemId: number;
 	itemName: string;
 	itemImageUrl?: string | null;
-	target: number;
 	enteredValue: number | null;
 	correction: string | null;
 }
 
 interface Props {
-	title: string;
-	description: string;
+	id: string;
+	instruction: string;
 	action: string;
 	mismatch?: boolean;
 	lines: Line[];
 	submitLabel?: string;
 }
 
-const { title, description, action, mismatch = false, lines, submitLabel = 'Complete' } = Astro.props;
+const { id, instruction, action, mismatch = false, lines, submitLabel = 'Confirm count' } = Astro.props;
+const remaining = lines.filter((line) => line.enteredValue === null).length;
+const stepButtonClasses =
+	'grid size-11 shrink-0 place-items-center rounded-lg border border-border-strong bg-surface text-text hover:bg-bg-subtle active:bg-bg-subtle';
 ---
 
-<Card as="div">
-	<div class="flex flex-col gap-snug">
-		<h1 class={cardTitleClasses}>{title}</h1>
-		<p class="text-sm leading-relaxed text-text-muted">{description}</p>
-	</div>
-
+<div class="flex flex-col gap-stack" data-blind-count>
 	{
-		mismatch && (
-			<Callout variant="warning">
-				<p>Some counts don't match yet — see the notes below and adjust.</p>
+		mismatch ? (
+			<Callout variant="error" title="Some counts don't match">
+				<p>Follow the note on each red line, count those lines again, then confirm.</p>
 			</Callout>
+		) : (
+			<p class="text-sm leading-relaxed text-text-muted">{instruction}</p>
 		)
 	}
 
-	<form method="post" action={action} class={formClasses}>
-		<ul class="flex flex-col divide-y divide-border">
+	<form id={id} method="post" action={action}>
+		<ul class="flex flex-col gap-controls">
 			{
-				lines.map((line) => (
-					<li class="py-3">
-						<ItemLine imageUrl={line.itemImageUrl} name={line.itemName}>
-							{line.correction && <span class="text-xs font-medium text-warning-text">{line.correction}</span>}
-							<Fragment slot="action">
-								<input
-									type="number"
-									inputmode="numeric"
-									aria-label={`Counted quantity for ${line.itemName}`}
-									name={`qty_${line.orderItemId}`}
-									min="0"
-									value={line.enteredValue ?? undefined}
-									required
-									class:list={['w-20', inputSmClasses]}
-								/>
-							</Fragment>
-						</ItemLine>
-					</li>
-				))
+				lines.map((line) => {
+					const initial = line.correction ? 'mismatch' : line.enteredValue === null ? 'empty' : 'counted';
+					return (
+						<li
+							data-count-row
+							data-state={initial}
+							class="rounded-xl border p-3 transition-colors duration-200 data-[state=counted]:border-border data-[state=counted]:bg-surface data-[state=empty]:border-warning-border data-[state=empty]:bg-warning-subtle data-[state=mismatch]:border-error-border data-[state=mismatch]:bg-error-subtle"
+						>
+							<ItemLine imageUrl={line.itemImageUrl} name={line.itemName} thumbnailSize={80}>
+								<span data-status="empty" class="flex items-center gap-1 text-xs font-medium text-warning-text" hidden={initial !== 'empty'}>
+									<AppIcon name="attention" size={14} />
+									Not counted
+								</span>
+								<span data-status="counted" class="flex items-center gap-1 text-xs font-medium text-success-text" hidden={initial !== 'counted'}>
+									<AppIcon name="check" size={14} />
+									Counted
+								</span>
+								{line.correction && (
+									<span data-status="mismatch" class="flex items-center gap-1 text-xs font-semibold text-error-text">
+										<AppIcon name="cross" size={14} />
+										{line.correction}
+									</span>
+								)}
+								<div class="flex items-center gap-snug pt-1.5">
+									<button type="button" data-step="-1" class={stepButtonClasses} aria-label={`One fewer ${line.itemName}`}>
+										<AppIcon name="decrement" size={20} />
+									</button>
+									<input
+										type="number"
+										inputmode="numeric"
+										name={`qty_${line.orderItemId}`}
+										aria-label={`Counted quantity of ${line.itemName}`}
+										min="0"
+										step="1"
+										required
+										placeholder="–"
+										value={line.enteredValue ?? undefined}
+										class="h-11 w-16 rounded-lg border border-border-strong bg-surface text-center text-lg font-semibold tabular-nums text-text placeholder:text-text-muted focus:border-accent focus:outline-none focus:ring-2 focus:ring-focus-ring [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+									/>
+									<button type="button" data-step="1" class={stepButtonClasses} aria-label={`One more ${line.itemName}`}>
+										<AppIcon name="increment" size={20} />
+									</button>
+								</div>
+							</ItemLine>
+						</li>
+					);
+				})
 			}
 		</ul>
-
-		<Button type="submit" variant="primary" size="lg" class="self-start">
-			{submitLabel}
-		</Button>
 	</form>
-</Card>
+</div>
+
+<ActionDock label={submitLabel}>
+	<Button type="submit" form={id} variant="primary" size="lg" class="w-full">
+		{submitLabel}
+		<span data-remaining class="font-normal opacity-80" hidden={remaining === 0}>
+			· <span data-remaining-count>{remaining}</span> left
+		</span>
+	</Button>
+</ActionDock>
+
+<script>
+	// Progressive enhancement: −/+ buttons, live row states, and the dock's
+	// "N left" countdown. A mismatched row keeps its red state until the next
+	// submit, since only the server knows the target.
+	document.querySelectorAll<HTMLElement>('[data-blind-count]').forEach((root) => {
+		const form = root.querySelector('form');
+		if (!form) return;
+		const rows = [...root.querySelectorAll<HTMLElement>('[data-count-row]')];
+		const dockCount = document.querySelector<HTMLElement>(`button[form="${form.id}"] [data-remaining-count]`);
+		const dockRemaining = dockCount?.closest<HTMLElement>('[data-remaining]');
+
+		function refresh() {
+			let left = 0;
+			for (const row of rows) {
+				const input = row.querySelector('input')!;
+				const empty = input.value.trim() === '';
+				if (empty) left++;
+				if (row.dataset.state !== 'mismatch') row.dataset.state = empty ? 'empty' : 'counted';
+				const state = row.dataset.state;
+				row.querySelectorAll<HTMLElement>('[data-status]').forEach((el) => {
+					el.hidden = el.dataset.status === 'mismatch' ? false : el.dataset.status !== state;
+				});
+			}
+			if (dockCount && dockRemaining) {
+				dockCount.textContent = String(left);
+				dockRemaining.hidden = left === 0;
+			}
+		}
+
+		for (const row of rows) {
+			const input = row.querySelector('input')!;
+			input.addEventListener('input', refresh);
+			row.querySelectorAll<HTMLButtonElement>('[data-step]').forEach((button) => {
+				button.addEventListener('click', () => {
+					const step = Number(button.dataset.step);
+					const current = input.value.trim() === '' ? null : Number(input.value);
+					const next = current === null ? Math.max(0, step) : Math.max(0, current + step);
+					input.value = String(next);
+					refresh();
+				});
+			});
+		}
+
+		// An empty line blocks submit: bring the first one into view and focus
+		// it, rather than relying on the browser's own validation bubble (which
+		// would fire before this handler, hence noValidate; without JS the
+		// inputs' `required` still applies).
+		form.noValidate = true;
+		form.addEventListener('submit', (event) => {
+			const firstEmpty = rows.find((row) => row.querySelector('input')!.value.trim() === '');
+			if (!firstEmpty) return;
+			event.preventDefault();
+			firstEmpty.scrollIntoView({ block: 'center', behavior: 'smooth' });
+			firstEmpty.querySelector('input')!.focus({ preventScroll: true });
+		});
+
+		refresh();
+	});
+</script>

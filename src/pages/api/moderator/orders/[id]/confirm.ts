@@ -38,7 +38,8 @@ export const POST: APIRoute = async ({ params, request, locals, redirect }) => {
 		if (!Number.isFinite(qty) || qty !== target) {
 			allMatch = false;
 		}
-		redirectParams.set(`target_${item.orderItemId}`, String(target));
+		// Only what was entered goes back in the URL, never the target: the
+		// address bar is on screen, and the count has to stay blind.
 		redirectParams.set(`entered_${item.orderItemId}`, String(Number.isFinite(qty) ? qty : 0));
 		retrieved.push({ orderItemId: item.orderItemId, quantity: Number.isFinite(qty) ? qty : 0 });
 	}

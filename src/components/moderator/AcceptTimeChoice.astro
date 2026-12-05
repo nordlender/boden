@@ -5,8 +5,9 @@
 // is pre-selected (largest overlap; on a same-day rental, a return window
 // that follows the pre-selected pick-up — see getAcceptReadiness); the
 // moderator can pick another. Windows that already ended aren't offered.
+// Each window is a full-width tappable row, sized for a phone.
+import AppIcon from '../icons/AppIcon.astro';
 import { formatDateDisplay } from '../../lib/dates';
-import { labelClasses } from '../../lib/form-styles';
 import type { AcceptTimeOption } from '../../lib/moderatorOrders';
 
 interface Props {
@@ -22,33 +23,36 @@ const formatMinutes = (minutes: number) => (minutes % 60 === 0 ? `${minutes / 60
 ---
 
 <fieldset class="flex flex-col gap-snug">
-	<legend class:list={['mb-snug', labelClasses]}>
-		{title} <span class="font-normal text-text-muted">· {formatDateDisplay(option.date, { weekday: true })}</span>
+	<legend class="mb-snug flex w-full flex-wrap items-baseline justify-between gap-x-3 text-sm">
+		<span class="font-semibold text-text">{title} · {formatDateDisplay(option.date, { weekday: true })}</span>
+		<span class="text-text-muted">
+			Member can do {option.ranges.length > 0 ? option.ranges.map((r) => `${r.from}–${r.to}`).join(', ') : 'no time given'}
+		</span>
 	</legend>
-	<p class="text-sm text-text">
-		<span class="text-text-muted">Member can do:</span>
-		{option.ranges.length > 0 ? option.ranges.map((r) => `${r.from}–${r.to}`).join(', ') : 'no time ranges given'}
-	</p>
 	{
 		option.windows.length > 0 ? (
-			<ul class="flex flex-col gap-1">
+			<ul class="flex flex-col gap-snug">
 				{option.windows.map((window, index) => (
 					<li>
-						<label class="flex flex-wrap items-center gap-snug text-sm text-text">
-							<input type="radio" name={name} value={window.id} checked={index === 0} required form={form} class="size-4 accent-accent" />
-							<span class="font-medium">
-								{window.startTime}–{window.endTime}
+						<label class="flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border border-border px-3 py-2 text-sm hover:bg-bg-subtle has-checked:border-selected-border has-checked:bg-selected-subtle">
+							<input type="radio" name={name} value={window.id} checked={index === 0} required form={form} class="size-5 shrink-0 accent-accent" />
+							<span class="flex min-w-0 flex-1 flex-col">
+								<span class="font-semibold tabular-nums text-text">
+									{window.startTime}–{window.endTime}
+								</span>
+								<span class="text-xs text-text-muted">
+									{window.where ? `${window.where} · ` : ''}overlaps {formatMinutes(window.overlapMinutes)}
+								</span>
 							</span>
-							{window.where && <span class="text-text-muted">· {window.where}</span>}
-							<span class="text-text-muted">· overlaps {formatMinutes(window.overlapMinutes)}</span>
-							{index === 0 && <span class="text-xs font-medium text-success-text">Best match</span>}
+							{index === 0 && <span class="shrink-0 text-xs font-medium text-success-text">Best match</span>}
 						</label>
 					</li>
 				))}
 			</ul>
 		) : (
 			option.ranges.length > 0 && (
-				<p class="text-sm text-warning-text">
+				<p class="flex items-start gap-2 rounded-lg border border-warning-border bg-warning-subtle px-3 py-2.5 text-sm text-warning-text">
+					<AppIcon name="attention" size={18} class="mt-px shrink-0" />
 					{option.endedWindowCount > 0
 						? 'Every window on this day that overlaps the member\'s time ranges has already ended.'
 						: 'No pick-up window on this day overlaps the member\'s time ranges.'}

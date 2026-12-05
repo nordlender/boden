@@ -1,0 +1,48 @@
+---
+// Segmented step bar for one moderator flow (see lib/moderatorFlows.ts).
+// Done steps fill green, the current step fills with the accent, upcoming
+// steps stay as a faint track. On the flow's last step the whole bar is done.
+// Each segment also carries its label, so state never rests on colour alone.
+import { flowLabels, flowSteps, type ModeratorFlow } from '../../lib/moderatorFlows';
+
+interface Props {
+	flow: ModeratorFlow;
+	// 0-based index into flowSteps[flow].
+	current: number;
+}
+
+const { flow, current } = Astro.props;
+const steps = flowSteps[flow];
+const finished = current >= steps.length - 1;
+const state = (index: number) => (finished || index < current ? 'done' : index === current ? 'current' : 'upcoming');
+---
+
+<nav aria-label={`${flowLabels[flow]} progress`}>
+	<p class="sr-only">
+		{flowLabels[flow]}: step {Math.min(current, steps.length - 1) + 1} of {steps.length}, {steps[Math.min(current, steps.length - 1)]}
+	</p>
+	<ol class="grid gap-1.5" style={`grid-template-columns: repeat(${steps.length}, minmax(0, 1fr));`} aria-hidden="true">
+		{
+			steps.map((step, index) => (
+				<li class="flex min-w-0 flex-col gap-1.5" data-state={state(index)}>
+					<span
+						class:list={[
+							'h-1.5 rounded-full',
+							state(index) === 'done' && 'bg-success',
+							state(index) === 'current' && 'bg-accent',
+							state(index) === 'upcoming' && 'bg-border',
+						]}
+					/>
+					<span
+						class:list={[
+							'truncate text-xs',
+							state(index) === 'current' ? 'font-semibold text-accent-text' : state(index) === 'done' ? 'text-success-text' : 'text-text-muted',
+						]}
+					>
+						{step}
+					</span>
+				</li>
+			))
+		}
+	</ol>
+</nav>

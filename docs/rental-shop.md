@@ -78,10 +78,13 @@ code at /moderator/retrieve, which lands on the order hub
   → status: scheduled (accept — acceptedAt stamped, proceeds to retrieval below)
   → status: rejected  (reject — moved to archive, rejectedReason recorded)
 
-moderator fetches items from storage, then on the hub clicks "Confirm"
+moderator fetches items from storage using the hub's pick list, then clicks
+"I have the items, count them"
   → blind-count page (/moderator/retrieve/[id]/count): enters actual
-    quantity handed out per item
+    quantity handed out per item (the target never reaches the client, not
+    even in the mismatch redirect's URL)
   → status: active  (rental is now live; activatedAt + confirmedByUserId stamped)
+  → hub with ?confirmed=1: "handed over", and deliberately no Return action
 
 member returns items on-site
   → moderator blind-counts them at /moderator/return/[id]

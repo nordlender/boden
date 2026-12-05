@@ -1,10 +1,7 @@
 ---
-// Shared item-list display used by both /moderator/review/[code] and the
-// /moderator/orders/[id] hub. Follows the existing
-// OrdersTableRowDetailed.astro/OrderContents.astro <ul>/<li> markup and
-// token-styling convention rather than embedding OrdersTableRow directly
-// (that component is shaped for a multi-order table row, not one order's
-// detail view). Renders each line via OrderItemRow.
+// An order's lines as a card list, used by the review page and the hub's
+// pick list. Renders each line via OrderItemRow.
+import Card from '../ui/Card.astro';
 import OrderItemRow from './OrderItemRow.astro';
 
 export interface OrderItemListEntry {
@@ -18,34 +15,38 @@ export interface OrderItemListEntry {
 }
 
 interface Props {
+	title: string;
 	items: OrderItemListEntry[];
 	showAvailability?: boolean;
 	adjustableTargets?: boolean;
-	// Forwarded straight through to each OrderItemRow — see its own comment
-	// for why this exists (an out-of-tree <form> target for target_* inputs
-	// when this list renders as a sibling of the page's action buttons, not
-	// nested inside them). Optional/additive.
+	// Forwarded to each OrderItemRow; see its own comment.
 	formId?: string;
 }
 
-const { items, showAvailability = false, adjustableTargets = false, formId } = Astro.props;
+const { title, items, showAvailability = false, adjustableTargets = false, formId } = Astro.props;
+const total = items.reduce((sum, item) => sum + (item.retrievedQuantity ?? item.requestedQuantity), 0);
 ---
 
-<ul class="flex flex-col divide-y divide-border">
-	{
-		items.map((item) => (
-			<OrderItemRow
-				orderItemId={item.orderItemId}
-				itemName={item.itemName}
-				itemImageUrl={item.itemImageUrl}
-				requestedQuantity={item.requestedQuantity}
-				showAvailability={showAvailability}
-				archived={item.archived}
-				doubleBooked={item.doubleBooked}
-				adjustableTargets={adjustableTargets}
-				retrievedQuantity={item.retrievedQuantity}
-				formId={formId}
-			/>
-		))
-	}
-</ul>
+<Card title={title} padding="none">
+	<span slot="actions" class="text-sm text-text-muted">
+		{items.length} {items.length === 1 ? 'line' : 'lines'} · {total} {total === 1 ? 'item' : 'items'}
+	</span>
+	<ul class="flex flex-col divide-y divide-border border-t border-border">
+		{
+			items.map((item) => (
+				<OrderItemRow
+					orderItemId={item.orderItemId}
+					itemName={item.itemName}
+					itemImageUrl={item.itemImageUrl}
+					requestedQuantity={item.requestedQuantity}
+					showAvailability={showAvailability}
+					archived={item.archived}
+					doubleBooked={item.doubleBooked}
+					adjustableTargets={adjustableTargets}
+					retrievedQuantity={item.retrievedQuantity}
+					formId={formId}
+				/>
+			))
+		}
+	</ul>
+</Card>

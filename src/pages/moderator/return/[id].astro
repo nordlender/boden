@@ -1,13 +1,13 @@
 ---
-// Blind-count return confirmation — reached from the hub's "Return items"
-// link once an order is active. Single page (unlike the retrieval flow's
-// checklist-then-count split): the member has already brought the items
-// back and set them in front of the moderator, so there's no "go fetch from
-// storage" step to separate out. Gated by src/middleware/prefixes.ts
-// (ROUTE_RULES via /moderator).
+// Return flow, step 2: blind count of what the member hands back. Reached
+// from the hub's "Count returned items" button once an order is active. A
+// single page (unlike retrieval's pick-then-count split): the member has
+// already set the items in front of the moderator, so there's no "go fetch
+// from storage" step. Gated by src/middleware/prefixes.ts (ROUTE_RULES via
+// /moderator).
 import ModeratorLayout from '../../../layouts/ModeratorLayout.astro';
 import Page from '../../../components/ui/Page.astro';
-import BackLink from '../../../components/ui/BackLink.astro';
+import FlowHeader from '../../../components/moderator/FlowHeader.astro';
 import BlindCountList from '../../../components/moderator/BlindCountList.astro';
 import { getOrderDetail } from '../../../lib/moderatorOrders';
 
@@ -23,11 +23,9 @@ if (order.status !== 'active') {
 
 const mismatch = Astro.url.searchParams.get('mismatch') === '1';
 
-// Target for a return is each line's retrievedQuantity — what was actually
-// handed out at pickup — never requestedQuantity, and there's no
-// unavailable-line/adjusted-target concept on a return the way there is on
-// retrieval, so this reads straight from the order rather than being
-// threaded through query params from a prior page.
+// Target for a return is each line's retrievedQuantity (what was actually
+// handed out at pick-up), never requestedQuantity. Used server-side only, to
+// word the correction after a mismatched submit.
 const lines = order.items.map((item) => {
 	const target = item.retrievedQuantity ?? 0;
 	const enteredRaw = Astro.url.searchParams.get(`entered_${item.orderItemId}`);
@@ -35,24 +33,32 @@ const lines = order.items.map((item) => {
 	const entered = mismatch && Number.isFinite(enteredParsed) ? enteredParsed : null;
 	const isMismatched = mismatch && entered !== null && entered !== target;
 	return {
-		...item,
-		target,
+		orderItemId: item.orderItemId,
+		itemName: item.itemName,
+		itemImageUrl: item.itemImageUrl,
 		enteredValue: entered,
-		correction: !isMismatched ? null : entered! < target ? `Collect ${target - entered!} more` : `${entered! - target} too many — double check`,
+		correction: !isMismatched ? null : entered! < target ? `Collect ${target - entered!} more` : `${entered! - target} too many, count again`,
 	};
 });
 ---
 
 <ModeratorLayout title={`Return order #${order.orderCode} — Moderator`}>
 	<Page width="narrow">
-		<BackLink slot="before-title" href={`/moderator/retrieve/${order.id}`}>Back to order</BackLink>
+		<FlowHeader
+			flow="return"
+			step={1}
+			title={`Return #${order.orderCode}`}
+			backHref={`/moderator/retrieve/${order.id}`}
+			backLabel="Back to order"
+		/>
 
 		<BlindCountList
-			title={`Return order #${order.orderCode}`}
-			description="Count each item as the member hands it back, then enter what you counted below — not what the order expects."
+			id="return-count-form"
+			instruction="Count each item as the member hands it back, not what the order says. Check each one against its photo."
 			action={`/api/moderator/orders/${order.id}/return`}
 			mismatch={mismatch}
 			lines={lines}
+			submitLabel="Confirm return"
 		/>
 	</Page>
 </ModeratorLayout>

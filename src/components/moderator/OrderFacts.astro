@@ -1,0 +1,35 @@
+---
+// The plain facts of an order at the top of a moderator page: rental dates,
+// who submitted it, and the member's note. A two-column definition list so
+// a volunteer can read it at a glance on a phone.
+import { cardClasses } from '../../lib/layout-styles';
+import { formatDateDisplay } from '../../lib/dates';
+import type { OrderDetail } from '../../lib/moderatorOrders';
+
+interface Props {
+	order: OrderDetail;
+}
+
+const { order } = Astro.props;
+const termClasses = 'text-text-muted';
+const valueClasses = 'min-w-0 font-medium text-text';
+---
+
+<section aria-label="Order details" class:list={[cardClasses, 'p-card']}>
+	<dl class="grid grid-cols-[auto_1fr] gap-x-stack gap-y-snug text-sm">
+		<dt class={termClasses}>Pick-up</dt>
+		<dd class={valueClasses}>{formatDateDisplay(order.fromDate, { weekday: true })}</dd>
+		<dt class={termClasses}>Return</dt>
+		<dd class={valueClasses}>{formatDateDisplay(order.toDate, { weekday: true })}</dd>
+		<dt class={termClasses}>Member</dt>
+		<dd class={valueClasses}>{order.contactName}</dd>
+		{
+			order.note && (
+				<>
+					<dt class={termClasses}>Note</dt>
+					<dd class="min-w-0 text-text">{order.note}</dd>
+				</>
+			)
+		}
+	</dl>
+</section>

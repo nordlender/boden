@@ -1,0 +1,55 @@
+---
+// The review page's member checks: membership, unpaid fees and the
+// liability disclaimer, as one row each with an icon, the check, and its
+// answer in words. Good/bad is carried by icon and text as well as colour.
+// hasUnpaidFees/userIsMember are snapshotted on the order at submit time
+// (docs/moderator-review.md); null means bloc couldn't be reached then.
+import AppIcon from '../icons/AppIcon.astro';
+import Card from '../ui/Card.astro';
+import type { OrderDetail } from '../../lib/moderatorOrders';
+
+interface Props {
+	order: OrderDetail;
+}
+
+const { order } = Astro.props;
+
+type Verdict = 'good' | 'bad' | 'unknown';
+const verdict = (value: boolean | null, goodValue: boolean): Verdict =>
+	value === null ? 'unknown' : value === goodValue ? 'good' : 'bad';
+
+const checks: { label: string; verdict: Verdict; answer: string }[] = [
+	{
+		label: 'Club member',
+		verdict: verdict(order.userIsMember, true),
+		answer: order.userIsMember === null ? 'Unknown' : order.userIsMember ? 'Yes' : 'No',
+	},
+	{
+		label: 'Unpaid fees',
+		verdict: verdict(order.hasUnpaidFees, false),
+		answer: order.hasUnpaidFees === null ? 'Unknown' : order.hasUnpaidFees ? 'Yes' : 'None',
+	},
+	{
+		label: 'Liability disclaimer',
+		verdict: order.disclaimerAcceptedAt ? 'good' : 'bad',
+		answer: order.disclaimerAcceptedAt ? 'Accepted' : 'Not accepted',
+	},
+];
+
+const icon = { good: 'check', bad: 'cross', unknown: 'unknown' } as const;
+const tone = { good: 'text-success-text', bad: 'text-error-text', unknown: 'text-text-muted' } as const;
+---
+
+<Card title="Member" padding="none">
+	<ul class="flex flex-col divide-y divide-border">
+		{
+			checks.map((check) => (
+				<li class="flex min-h-12 items-center gap-3 px-card py-2.5 text-sm">
+					<AppIcon name={icon[check.verdict]} size={20} class={tone[check.verdict]} />
+					<span class="flex-1 text-text">{check.label}</span>
+					<span class:list={['font-semibold', tone[check.verdict]]}>{check.answer}</span>
+				</li>
+			))
+		}
+	</ul>
+</Card>

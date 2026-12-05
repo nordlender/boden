@@ -68,3 +68,23 @@ the member accepted the liability disclaimer (`orders.disclaimerAcceptedAt`).
   step ahead of retrieval.
 - `rejectedAt` / `rejectedReason` come from `docs/schema-legacy-fixes.md`
   item #9 (originally a TODO-only instruction, since added).
+
+## Flow layout (#431)
+
+Every moderator page in the review, retrieve and return flows uses the same
+frame (`src/components/moderator/`):
+
+- **`FlowHeader` / `FlowProgress`**: a segmented step bar per flow, with the
+  steps defined in `src/lib/moderatorFlows.ts`. Review: Requests · Review ·
+  Decided. Retrieve: Look up · Pick · Count · Handed over. Return: Order ·
+  Count · Returned.
+- **`ActionDock`**: the page's one primary action, pinned to the bottom of the
+  screen for one-handed phone use. On the review page it holds Accept and
+  Reject side by side.
+- **Blind count (`BlindCountList`)**: 80px photos so the moderator can compare
+  each item in hand with its picture, −/+ steppers that start empty, lines
+  without a count highlighted as "Not counted", and a "N left" countdown on
+  the dock button.
+- After accept or reject, the routes redirect back to the review page, which
+  then shows the flow as done and offers "Next request".
+- The hub never offers Return right after a hand-over (`?confirmed=1`).

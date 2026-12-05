@@ -1,11 +1,10 @@
 ---
 // The listing details in the product editor: what members read on the shop
-// page (title, description, category, photo, links). Fields only, inside
-// ProductEditor's one form (lib/productSaveForm.ts); shop visibility sits
-// by Save, next to what blocks publishing.
+// page (title, description, category, links). Fields only, inside
+// ProductEditor's one form (lib/productSaveForm.ts); the photo sits in the
+// editor's right column, shop visibility by Save.
 import TextMorphButton from '../ui/TextMorphButton.astro';
 import MorphButton from '../ui/MorphButton.astro';
-import Thumbnail from '../ui/Thumbnail.astro';
 import { compactLabelClasses, hintClasses, inputClasses, textareaClasses } from '../../lib/form-styles';
 import { sectionTitleClasses } from '../../lib/layout-styles';
 import type { CategoryOption, SubcategoryOption } from '../../lib/products';
@@ -60,23 +59,6 @@ const id = `product-${product.id}`;
 		</div>
 	</div>
 
-	<div>
-		<label class={compactLabelClasses} for={`${id}-thumbnail`}>Photo</label>
-		<div class="flex items-center gap-3">
-			<span data-thumbnail-preview class="shrink-0"><Thumbnail src={product.thumbnailImageUrl} alt="" size={40} /></span>
-			<input
-				id={`${id}-thumbnail`}
-				name="thumbnailImageUrl"
-				type="text"
-				placeholder="/uploads/… or https://…"
-				value={product.thumbnailImageUrl ?? ''}
-				class:list={['min-w-0 flex-1', inputClasses]}
-				data-thumbnail-input
-			/>
-		</div>
-		<p class:list={[hintClasses, 'mt-snug']}>The plate the shop shows for this product. Paste a link, or copy an item's photo path.</p>
-	</div>
-
 	<div class="flex flex-col gap-controls">
 		<div class="flex items-center justify-between gap-controls">
 			<h4 class="text-sm font-bold text-text">Links</h4>
@@ -116,24 +98,6 @@ const id = `product-${product.id}`;
 			if (!remove) return;
 			remove.closest('[data-link-row]')?.remove();
 			fields.dispatchEvent(new Event('input', { bubbles: true }));
-		});
-
-		// The photo preview follows the field.
-		const input = fields.querySelector<HTMLInputElement>('[data-thumbnail-input]')!;
-		const preview = fields.querySelector<HTMLElement>('[data-thumbnail-preview]')!;
-		const placeholder = preview.innerHTML;
-		input.addEventListener('change', () => {
-			const url = input.value.trim();
-			if (!url) {
-				preview.innerHTML = placeholder;
-				return;
-			}
-			const img = document.createElement('img');
-			img.src = url;
-			img.alt = '';
-			img.className = 'size-10 rounded-lg bg-plate object-cover';
-			img.addEventListener('error', () => (preview.innerHTML = placeholder));
-			preview.replaceChildren(img);
 		});
 
 		// Sub-categories follow the category. Rebuilt from a snapshot rather

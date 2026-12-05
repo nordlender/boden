@@ -26,9 +26,14 @@ interface Props {
 	// bar). Off when the menu is one field of a bigger form, e.g. Add item,
 	// whose own Save sends `imageUrl`.
 	apply?: boolean;
+	// The field it submits (default `imageUrl`), e.g. the product editor's
+	// `thumbnailImageUrl`.
+	name?: string;
+	// The image it starts with (e.g. a product's current photo).
+	value?: string | null;
 }
 
-const { formId, apply = true } = Astro.props;
+const { formId, apply = true, name = 'imageUrl', value = null } = Astro.props;
 const accept = Object.values(IMAGE_CONTENT_TYPES).join(',');
 ---
 <div class="flex flex-col gap-3" data-image-menu data-max-bytes={MAX_UPLOAD_BYTES}>
@@ -47,11 +52,12 @@ const accept = Object.values(IMAGE_CONTENT_TYPES).join(',');
 
 	<div class="flex items-center gap-2">
 		<div class="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-bg-subtle">
-			<img data-image-preview alt="" class="size-full object-cover" hidden />
+			<img data-image-preview alt="" class="size-full object-cover" src={value ?? undefined} hidden={!value} />
 		</div>
 		<input
 			type="text"
-			name="imageUrl"
+			name={name}
+			value={value ?? ''}
 			form={formId}
 			placeholder="Pick an image or paste a link"
 			aria-label="Image URL"
@@ -90,10 +96,14 @@ const accept = Object.values(IMAGE_CONTENT_TYPES).join(',');
 		function select(url: string) {
 			urlInput.value = url;
 			showPreview(url);
+			// Same as typing, so a surrounding form can follow it.
+			urlInput.dispatchEvent(new Event('input', { bubbles: true }));
 		}
 
 		preview.addEventListener('error', () => (preview.hidden = true));
 		urlInput.addEventListener('input', () => showPreview(urlInput.value.trim()));
+		// Marks the starting file (`value`) as the chosen one.
+		showPreview(urlInput.value.trim());
 
 		// Delegated: file rows inside lazily loaded folders are added later.
 		menu.addEventListener('click', (event) => {

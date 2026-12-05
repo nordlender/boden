@@ -16,6 +16,7 @@
 //
 // Leaving with unsaved changes asks first; Cancel just goes back.
 import AppIcon from '../icons/AppIcon.astro';
+import ImageMenu from '../wizard/ImageMenu.astro';
 import FloatingBar from '../ui/FloatingBar.astro';
 import { tableClasses, theadRowClasses, thClasses, tdClasses, tbodyRowClasses } from '../../lib/table-styles';
 import Callout from '../ui/Callout.astro';
@@ -26,6 +27,7 @@ import ProductDetailsFields from './ProductDetailsFields.astro';
 import { attributeValue, type ListingIssue } from '../../lib/productReadiness';
 import { autoArticleName, isAutoName } from '../../lib/articleNames';
 import { hintClasses, inputSmClasses } from '../../lib/form-styles';
+import { sectionTitleClasses } from '../../lib/layout-styles';
 import type { ProductOverview } from '../../lib/productAdmin';
 import type { CategoryOption, SubcategoryOption } from '../../lib/products';
 
@@ -65,6 +67,7 @@ const options = contentsOptions;
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const anchors = { contents: `#${pid}-contents`, details: `#${pid}-details` };
+const anchorOf = (issue: ListingIssue) => (issue.kind === 'no_photo' ? `#${pid}-photo` : anchors[issue.section]);
 const cellInput = `${inputSmClasses} w-full min-w-24 tabular-nums placeholder:text-warning-text`;
 const nameInput = `${inputSmClasses} w-full min-w-40`;
 const cell = `${tdClasses.list} align-top`;
@@ -286,13 +289,14 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 	<div class="grid gap-region border-t border-border px-card py-card lg:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)]">
 		<ProductDetailsFields product={product} categories={categories} subcategories={subcategories} />
 
-		<aside class="flex flex-col gap-snug lg:order-last" aria-label="What this product still needs">
+		<div class="flex flex-col gap-region lg:order-last">
+		<aside class="flex flex-col gap-snug" aria-label="What this product still needs">
 			<div hidden={product.issues.length === 0} data-issues-open>
 				<Callout variant="warning" title={issueTitle(product.issues)} titleId={`${pid}-issues-title`} live={false}>
 					<ul class="flex flex-col gap-1.5" data-issue-list>
 						{product.issues.map((issue) => (
 							<li>
-								<a href={anchors[issue.section]} class="font-semibold underline decoration-warning-border underline-offset-4 hover:decoration-current">{issue.label}</a>
+								<a href={anchorOf(issue)} class="font-semibold underline decoration-warning-border underline-offset-4 hover:decoration-current">{issue.label}</a>
 								{issue.blocking && <strong class="font-semibold"> · blocks publishing</strong>}
 								<span class="text-text-muted"> · {issue.detail}</span>
 							</li>
@@ -306,6 +310,18 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 				</Callout>
 			</div>
 		</aside>
+
+		{/* The product's photo, big, with the same image menu as items. */}
+		<section id={`${pid}-photo`} class="flex scroll-mt-24 flex-col gap-snug" aria-labelledby={`${pid}-photo-title`}>
+			<h3 id={`${pid}-photo-title`} class={sectionTitleClasses}>Photo</h3>
+			<div class="relative aspect-square overflow-hidden rounded-xl border border-border bg-plate">
+				<img src={product.thumbnailImageUrl ?? undefined} alt={`Photo of ${product.title}`} class="size-full object-cover" hidden={!product.thumbnailImageUrl} data-product-photo />
+				<p class="absolute inset-0 flex items-center justify-center text-sm text-text-muted" hidden={Boolean(product.thumbnailImageUrl)} data-product-photo-empty>No photo yet</p>
+			</div>
+			<p class={hintClasses}>The plate the shop shows for this product, and for items and kits without their own photo.</p>
+			<ImageMenu formId={formId} apply={false} name="thumbnailImageUrl" value={product.thumbnailImageUrl} />
+		</section>
+		</div>
 	</div>
 
 	<FloatingBar label="Save product" open>
@@ -336,6 +352,7 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 		const productId = form.action.match(/products\/(\d+)\/save/)?.[1];
 		const pid = `product-${productId}`;
 		const anchors: Record<ListingIssue['section'], string> = { contents: `#${pid}-contents`, details: `#${pid}-details` };
+		const anchorOf = (issue: ListingIssue) => (issue.kind === 'no_photo' ? `#${pid}-photo` : anchors[issue.section]);
 		const q = <T extends Element = HTMLElement>(selector: string, root: ParentNode = form) => root.querySelector<T>(selector);
 		const qa = <T extends Element = HTMLElement>(selector: string, root: ParentNode = form) => [...root.querySelectorAll<T>(selector)];
 		const itemsBlock = q('[data-kind-block="items"]');
@@ -375,8 +392,18 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 			changed();
 		});
 
+		const photo = q<HTMLImageElement>('[data-product-photo]')!;
+		const photoEmpty = q('[data-product-photo-empty]')!;
+		const showPhoto = (url: string) => {
+			photo.hidden = !url;
+			photoEmpty.hidden = Boolean(url);
+			if (url) photo.src = url;
+		};
+		photo.addEventListener('error', () => showPhoto(''));
+
 		form.addEventListener('input', (event) => {
 			const input = event.target as HTMLElement;
+			if (input.matches('[data-image-url-input]')) showPhoto((input as HTMLInputElement).value.trim());
 			if (input.matches('[data-new-key]')) {
 				const th = input.closest<HTMLElement>('[data-col]')!;
 				const name = (input as HTMLInputElement).value.trim();
@@ -496,7 +523,7 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 				? qa('[data-kit-row]').map((row) => ({ label: q<HTMLInputElement>('[data-label-input]', row)!.value.trim() || null, componentCount: qa('input[name="compItem[]"]', row).length }))
 				: [];
 			return listingIssues({
-				thumbnailImageUrl: q<HTMLInputElement>('[data-thumbnail-input]')!.value,
+				thumbnailImageUrl: q<HTMLInputElement>('[data-image-url-input]')!.value,
 				description: q<HTMLTextAreaElement>('[data-description-input]')!.value,
 				categoryId: q<HTMLSelectElement>('[data-category-select]')!.value ? 1 : null,
 				keys,
@@ -514,7 +541,7 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 				...issues.map((issue) => {
 					const li = document.createElement('li');
 					const link = document.createElement('a');
-					link.href = anchors[issue.section];
+					link.href = anchorOf(issue);
 					link.className = 'font-semibold underline decoration-warning-border underline-offset-4 hover:decoration-current';
 					link.textContent = issue.label;
 					li.append(link);

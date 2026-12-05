@@ -14,9 +14,11 @@ export interface MessageRow {
 	unitId: number | null;
 }
 
-// The hub board: every message that isn't a unit note. Pinned messages first
-// (most recently pinned on top), then the rest newest first — the message
-// board is otherwise a plain feed (see src/db/schema.ts's `messages` table
+// The hub board: every message that isn't a unit note. Query order: pinned
+// messages first (most recently pinned first), then the rest newest first.
+// That isn't the display order — MessageTable.astro shows the pinned group
+// in a fixed strip on top and the rest chat-style, oldest to newest, opened
+// scrolled to the bottom. The board is otherwise a plain feed (see src/db/schema.ts's `messages` table
 // comment for the open questions this deliberately punts on: expiry, read
 // receipts). No pagination: admins are expected to only ever post a modest
 // number of these, same assumption as listAvailablePickupDates in

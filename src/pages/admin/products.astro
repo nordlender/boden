@@ -29,14 +29,21 @@ import { getCatalogue, type ProductOverview } from '../../lib/productAdmin';
 import { listProductOptions, type WizardItem } from '../../lib/wizard';
 import { listComponentItemOptions, type WizardKit } from '../../lib/kitWizard';
 import { listCategoryOptions, listSubcategoryOptions } from '../../lib/products';
-import { matchesSearch, readSearchQuery } from '../../lib/catalogue';
+import { matchesProductFilters, matchesSearch, readCategoryFilter, readSearchQuery, readStatusFilter } from '../../lib/catalogue';
 import { chipBaseClasses } from '../../lib/button-styles';
 import { cardClasses, emptyStateFramedClasses } from '../../lib/layout-styles';
+import { inputSmClasses } from '../../lib/form-styles';
 
 const url = Astro.url;
 const q = readSearchQuery(url);
 const showParam = url.searchParams.get('show');
 const show = showParam === 'needs-work' || showParam === 'unassigned' ? showParam : null;
+// Category / sub-category and Published / Unpublished: selects beside the
+// chips, combined with the search and the chip.
+const categoryFilter = readCategoryFilter(url);
+const statusFilter = readStatusFilter(url);
+const catParam = categoryFilter ? `${categoryFilter.kind === 'category' ? 'c' : 's'}${categoryFilter.id}` : '';
+const faceted = Boolean(categoryFilter || statusFilter);
 const editId = Number(url.searchParams.get('edit')) || null;
 const publishBlocked = url.searchParams.get('notice') === 'publish_blocked';
 const saveError = url.searchParams.get('error');
@@ -76,6 +83,7 @@ interface Visible {
 	kits: WizardKit[];
 }
 const searched: Visible[] = products.flatMap((product) => {
+	if (!matchesProductFilters(product, categoryFilter, statusFilter)) return [];
 	if (!q || matchesSearch(q, productFields(product))) return [{ product, items: product.items, kits: product.kits }];
 	const items = product.items.filter((item) => matchesSearch(q, [...productFields(product), ...itemFields(item)]));
 	const kits = product.kits.filter((kit) => matchesSearch(q, [...productFields(product), ...kitFields(kit)]));
@@ -83,7 +91,9 @@ const searched: Visible[] = products.flatMap((product) => {
 });
 const looseItems = unassignedItems.filter((item) => matchesSearch(q, itemFields(item)));
 const looseKits = unassignedKits.filter((kit) => matchesSearch(q, kitFields(kit)));
-const looseCount = looseItems.length + looseKits.length;
+// Rows without a product have no category or status, so a category or
+// status filter leaves them out.
+const looseCount = faceted ? 0 : looseItems.length + looseKits.length;
 const needsWorkCount = searched.filter(({ product }) => product.workIssues.length > 0).length;
 
 const visible = editing
@@ -101,6 +111,8 @@ const showLoose = looseCount > 0 && show !== 'needs-work';
 const chipHref = (value: string | null) => {
 	const params = new URLSearchParams();
 	if (q) params.set('q', q);
+	if (catParam) params.set('cat', catParam);
+	if (statusFilter) params.set('status', statusFilter);
 	if (value) params.set('show', value);
 	const query = params.toString();
 	return query ? `/admin/products?${query}` : '/admin/products';
@@ -116,14 +128,27 @@ const chipClass = (active: boolean) => [
 	active ? 'border-border-strong bg-surface text-text' : 'border-border text-text-muted hover:bg-bg-subtle hover:text-text',
 ];
 
-const filtered = Boolean(q) || show !== null;
+const filtered = Boolean(q) || show !== null || faceted;
+
+// Category select: each category, then its sub-categories indented under it.
+const categoryChoices = categories.flatMap((category) => [
+	{ value: `c${category.id}`, label: category.name },
+	...subcategories.filter((sub) => sub.categoryId === category.id).map((sub) => ({ value: `s${sub.id}`, label: `\u00a0\u00a0\u00a0${sub.name}` })),
+]);
+const keepParams = Object.fromEntries(
+	[
+		['show', show],
+		['cat', catParam],
+		['status', statusFilter],
+	].filter((entry): entry is [string, string] => Boolean(entry[1])),
+);
 const resultSummary = filtered ? `${visible.length} of ${products.length} products${showLoose ? `, ${looseCount} without one` : ''}` : undefined;
 
 // Set attributes: each item product's columns.
 const attributeKeysByProduct = new Map(products.filter((product) => product.kind === 'items').map((product) => [product.id, product.keys.map((key) => key.name)]));
 const formId = 'catalogue-selection';
 ---
-<CatalogueShell tab="products" width="full" searchPlaceholder="Search products, items, sizes…" resultSummary={resultSummary} keepParams={show ? { show } : {}} locked={Boolean(editing)}>
+<CatalogueShell tab="products" width="full" searchPlaceholder="Search products, items, sizes…" resultSummary={resultSummary} keepParams={keepParams} locked={Boolean(editing)}>
 	<div slot="filters" class="flex flex-1 flex-wrap items-center gap-controls">
 		<nav aria-label="Filter products" class="flex flex-wrap gap-2">
 			{chips.map((chip) => (
@@ -133,6 +158,22 @@ const formId = 'catalogue-selection';
 				</a>
 			))}
 		</nav>
+		<form method="get" action="/admin/products" class="flex flex-wrap items-center gap-2" data-facet-form>
+			{q && <input type="hidden" name="q" value={q} />}
+			{show && <input type="hidden" name="show" value={show} />}
+			<label class="sr-only" for="filter-category">Category</label>
+			<select id="filter-category" name="cat" class:list={[inputSmClasses, 'max-w-56']}>
+				<option value="" selected={!catParam}>All categories</option>
+				{categoryChoices.map((choice) => <option value={choice.value} selected={choice.value === catParam}>{choice.label}</option>)}
+			</select>
+			<label class="sr-only" for="filter-status">Status</label>
+			<select id="filter-status" name="status" class={inputSmClasses}>
+				<option value="" selected={!statusFilter}>Any status</option>
+				<option value="published" selected={statusFilter === 'published'}>Published</option>
+				<option value="hidden" selected={statusFilter === 'hidden'}>Unpublished</option>
+			</select>
+			<noscript><button type="submit" class="text-sm text-accent-text underline-offset-4 hover:underline">Apply</button></noscript>
+		</form>
 		<div class="flex items-center gap-controls sm:ml-auto">
 			{!editing && products.length > 1 && (
 				<Button size="sm" aria-controls="catalogue-rows" data-toggle-all>Collapse all</Button>
@@ -198,7 +239,9 @@ const formId = 'catalogue-selection';
 						? 'Nothing in the catalogue yet. Use Add → Product to start one.'
 						: show === 'needs-work'
 							? 'Nothing needs work. Every product is ready for what it is.'
-							: 'Nothing matches. Try fewer words, or show all.'}
+							: faceted && !q
+								? 'No products in that category or status.'
+								: 'Nothing matches. Try fewer words, or show all.'}
 				</p>
 			)
 		)}
@@ -235,6 +278,18 @@ const formId = 'catalogue-selection';
 		if ((event.target as Element | null)?.closest('[data-section-toggle]')) queueMicrotask(syncToggleAll);
 	});
 	syncToggleAll();
+
+	// Category / status selects apply as soon as they change.
+	document.querySelector<HTMLFormElement>('[data-facet-form]')?.addEventListener('change', (event) => {
+		const form = event.currentTarget as HTMLFormElement;
+		// "All categories" / "Any status" send nothing, keeping the URL clean.
+		form.querySelectorAll('select').forEach((select) => (select.disabled = select.value === ''));
+		form.requestSubmit();
+	});
+	// Back/forward cache can restore them still disabled.
+	window.addEventListener('pageshow', () => {
+		document.querySelectorAll<HTMLSelectElement>('[data-facet-form] select').forEach((select) => (select.disabled = false));
+	});
 
 	// One-off notices: drop their params so a reload doesn't repeat them.
 	const url = new URL(location.href);

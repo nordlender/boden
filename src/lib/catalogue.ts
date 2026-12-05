@@ -59,3 +59,32 @@ export async function getItemProductTitles(): Promise<Map<number, string>> {
 	const rows = await db.query.items.findMany({ columns: { id: true }, with: { product: { columns: { title: true } } } });
 	return new Map(rows.filter((row) => row.product).map((row) => [row.id, row.product!.title]));
 }
+
+// --- Products tab filters (`?cat=` and `?status=`) ----------------------
+// `cat` is `c<id>` for a whole category or `s<id>` for one sub-category;
+// `status` is `published` or `hidden` (the stored value for Unpublished).
+// Anything else reads as "no filter".
+export type CategoryFilter = { kind: 'category' | 'subcategory'; id: number } | null;
+export type StatusFilter = 'published' | 'hidden' | null;
+
+export function readCategoryFilter(url: URL): CategoryFilter {
+	const match = /^([cs])(\d+)$/.exec(url.searchParams.get('cat') ?? '');
+	if (!match) return null;
+	return { kind: match[1] === 'c' ? 'category' : 'subcategory', id: Number(match[2]) };
+}
+
+export function readStatusFilter(url: URL): StatusFilter {
+	const value = url.searchParams.get('status');
+	return value === 'published' || value === 'hidden' ? value : null;
+}
+
+export function matchesProductFilters(
+	product: { categoryId: number | null; subcategoryId: number | null; status: 'hidden' | 'published' },
+	category: CategoryFilter,
+	status: StatusFilter,
+): boolean {
+	if (status && product.status !== status) return false;
+	if (category?.kind === 'category' && product.categoryId !== category.id) return false;
+	if (category?.kind === 'subcategory' && product.subcategoryId !== category.id) return false;
+	return true;
+}

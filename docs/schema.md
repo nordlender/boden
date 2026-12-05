@@ -32,7 +32,7 @@ What's new here relative to that terminology note:
 ```ts
 import { sql } from 'drizzle-orm';
 import { relations } from 'drizzle-orm';
-import { sqliteTable, text, integer, index, uniqueIndex, check } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, index, uniqueIndex, check, primaryKey } from 'drizzle-orm/sqlite-core';
 
 // ---------------------------------------------------------------------------
 // Categories (unchanged from v1/v2)
@@ -319,6 +319,10 @@ export const users = sqliteTable('users', {
   name: text('name'),
   // Role is NOT stored here — it is fetched live from the external API on every request
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
+  // Set on every sign-in (src/lib/upsertUser.ts). /admin/stats flags members
+  // who haven't signed in for 12 months for a GDPR check (src/lib/stats.ts).
+  // NULL for rows from before the column existed: read as createdAt.
+  lastSignInAt: integer('last_sign_in_at', { mode: 'timestamp' }),
 });
 
 // No `sessions` table: Auth.js (src/auth.ts) manages its own signed JWT
@@ -525,6 +529,32 @@ export const messages = sqliteTable('messages', {
   unitId: integer('unit_id').references(() => units.id),
 }, (table) => [
   index('messages_unit_id_idx').on(table.unitId),
+]);
+
+// Cookieless page-view counts (src/lib/pageViews.ts), one row per page per
+// Oslo day: no user id, IP or cookie, so nothing here identifies a visitor.
+// `visitors` counts each visitor once per day, so summing it over a week
+// counts visits, not unique people (a visitor's daily hash can't be linked
+// across days by design).
+export const pageViews = sqliteTable('page_views', {
+  day: text('day').notNull(), // YYYY-MM-DD, Oslo
+  path: text('path').notNull(),
+  views: integer('views').notNull().default(0),
+  visitors: integer('visitors').notNull().default(0),
+}, (table) => [
+  primaryKey({ columns: [table.day, table.path] }),
+]);
+
+// Today's visitor hashes, kept only to count `pageViews.visitors` once per
+// visitor: sha256 of a random salt that lives in server memory and changes
+// every day, plus IP and user agent. Earlier days' rows are deleted on the
+// first view of a new day, so no hash outlives its salt.
+export const pageViewVisitors = sqliteTable('page_view_visitors', {
+  day: text('day').notNull(),
+  path: text('path').notNull(),
+  hash: text('hash').notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.day, table.path, table.hash] }),
 ]);
 
 export const categoriesRelations = relations(categories, ({ many }) => ({

@@ -1,0 +1,111 @@
+---
+// "Members" on /admin/stats: how many user rows we hold today, and which
+// ones to check we still need under GDPR (rules in src/lib/stats.ts's
+// usersToCheck). Sits above the range bar because these are today's
+// numbers, not the range's. The first VISIBLE flagged members show; the rest
+// fold into "Show N more", like the hub's warning panel.
+import Card from '../../ui/Card.astro';
+import Badge from '../../ui/Badge.astro';
+import { formatDateDdMmYy } from '../../../lib/dates';
+import { CHECK_REASON_LABELS, INACTIVE_MONTHS, NEVER_ORDERED_MONTHS, type UserToCheck } from '../../../lib/stats';
+
+interface Props {
+	total: number;
+	activeRecently: number;
+	toCheck: UserToCheck[];
+}
+
+const { total, activeRecently, toCheck } = Astro.props;
+const VISIBLE = 7;
+const groups = [toCheck.slice(0, VISIBLE), toCheck.slice(VISIBLE)];
+const cell = 'px-3 py-2.5 align-top';
+---
+
+<Card title="Members">
+	<p slot="actions" class="text-xs text-text-muted">As of today</p>
+
+	<dl class="flex flex-wrap gap-x-section gap-y-stack">
+		<div class="flex flex-col-reverse gap-0.5">
+			<dt class="text-sm text-text-muted">Users</dt>
+			<dd class="text-2xl font-bold tracking-[-0.01em] text-text">{total}</dd>
+		</div>
+		<div class="flex flex-col-reverse gap-0.5">
+			<dt class="text-sm text-text-muted">Active in the last {INACTIVE_MONTHS} months</dt>
+			<dd class="text-2xl font-bold tracking-[-0.01em] text-text">{activeRecently}</dd>
+		</div>
+		<div class="flex flex-col-reverse gap-0.5">
+			<dt class="text-sm text-text-muted">To check (GDPR)</dt>
+			<dd class="flex items-center gap-2 text-2xl font-bold tracking-[-0.01em] text-text">
+				{toCheck.length}
+				{toCheck.length > 0 && <Badge tone="warning">Review</Badge>}
+			</dd>
+		</div>
+	</dl>
+
+	<p class="max-w-prose text-sm leading-relaxed text-text-muted">
+		We should only keep members' details while we need them. A member is flagged when they joined {NEVER_ORDERED_MONTHS}+ months ago and
+		never ordered, or haven't signed in or ordered for {INACTIVE_MONTHS}+ months. Members with an open order are never flagged.
+	</p>
+
+	{
+		toCheck.length > 0 && (
+			<div class="-mx-card overflow-x-auto border-t border-border px-card">
+				<table class="w-full min-w-[40rem] border-collapse text-sm">
+					<caption class="sr-only">Members to check</caption>
+					<thead>
+						<tr class="border-b border-border text-xs text-text-muted">
+							<th scope="col" class:list={[cell, 'pl-0 text-left font-medium']}>Member</th>
+							<th scope="col" class:list={[cell, 'text-left font-medium']}>Joined</th>
+							<th scope="col" class:list={[cell, 'text-left font-medium']}>Last sign-in</th>
+							<th scope="col" class:list={[cell, 'text-right font-medium']}>Orders</th>
+							<th scope="col" class:list={[cell, 'pr-0 text-left font-medium']}>Why</th>
+						</tr>
+					</thead>
+					{groups.map((rows, i) =>
+						rows.length === 0 ? null : (
+							<tbody data-folded={i === 1 ? '' : undefined} hidden={i === 1}>
+								{rows.map((user) => (
+									<tr class="border-b border-border last:border-0">
+										<th scope="row" class:list={[cell, 'pl-0 text-left font-normal']}>
+											<span class="block text-text">{user.name ?? 'No name'}</span>
+											<span class="block text-xs break-all text-text-muted">{user.email}</span>
+										</th>
+										<td class:list={[cell, 'text-text tabular-nums']}>{formatDateDdMmYy(user.createdAt)}</td>
+										<td class:list={[cell, 'tabular-nums', user.lastSignInAt ? 'text-text' : 'text-text-muted']}>
+											{user.lastSignInAt ? formatDateDdMmYy(user.lastSignInAt) : 'Not recorded'}
+										</td>
+										<td class:list={[cell, 'text-right text-text tabular-nums']}>{user.orderCount}</td>
+										<td class:list={[cell, 'pr-0 text-text-muted']}>
+											{user.reasons.map((reason) => (
+												<span class="block">{CHECK_REASON_LABELS[reason]}</span>
+											))}
+										</td>
+									</tr>
+								))}
+							</tbody>
+						),
+					)}
+				</table>
+				{groups[1].length > 0 && (
+					<button
+						type="button"
+						class="my-stack text-sm font-medium text-accent-text underline-offset-2 hover:underline"
+						data-show-folded
+					>
+						Show {groups[1].length} more
+					</button>
+				)}
+			</div>
+		)
+	}
+</Card>
+
+<script>
+	// "Show N more": reveals the folded rows once; the button then goes away.
+	document.addEventListener('click', (event) => {
+		const button = (event.target as Element | null)?.closest<HTMLButtonElement>('[data-show-folded]');
+		if (!button) return;
+		button.parentElement?.querySelector<HTMLElement>('[data-folded]')?.removeAttribute('hidden');
+		button.remove();
+	});
+</script>

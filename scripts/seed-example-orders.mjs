@@ -34,6 +34,10 @@ const users = [
   { id: 'example-member-2', email: 'magnus.example@example.com', name: 'Magnus Example' },
   { id: 'example-member-3', email: 'sigrid.example@example.com', name: 'Sigrid Example' },
   { id: 'example-moderator', email: 'ola.moderator@example.com', name: 'Ola Moderator' },
+  // Dormant members for /admin/stats's GDPR check: one joined 8 months ago
+  // and never ordered; one hasn't signed in for 14 months.
+  { id: 'example-member-4', email: 'eirik.example@example.com', name: 'Eirik Example', createdDaysAgo: 240, lastSignInDaysAgo: 240 },
+  { id: 'example-member-5', email: 'ingrid.example@example.com', name: 'Ingrid Example', createdDaysAgo: 760, lastSignInDaysAgo: 430 },
 ];
 
 // Orders. `code` is fixed so the seed is idempotent (NNAAX: last letter M =
@@ -160,9 +164,25 @@ const db = new Database(dbPath);
 db.pragma('foreign_keys = ON');
 
 const upsertUser = db.prepare(
-  `INSERT INTO users (id, email, name) VALUES (@id, @email, @name)
-   ON CONFLICT(id) DO UPDATE SET email = excluded.email, name = excluded.name`,
+  `INSERT INTO users (id, email, name, created_at, last_sign_in_at)
+   VALUES (@id, @email, @name, coalesce(@createdAt, unixepoch()), @lastSignInAt)
+   ON CONFLICT(id) DO UPDATE SET email = excluded.email, name = excluded.name,
+     created_at = coalesce(@createdAt, users.created_at), last_sign_in_at = coalesce(@lastSignInAt, users.last_sign_in_at)`,
 );
+const daysAgoToUnix = (days) => (days == null ? null : Math.floor(Date.now() / 1000) - days * 86400);
+
+// Shop grid views for /admin/stats: 120 days of made-up daily counts,
+// busier on weekends. INSERT OR IGNORE leaves days the app really counted.
+const insertPageView = db.prepare('INSERT OR IGNORE INTO page_views (day, path, views, visitors) VALUES (?, ?, ?, ?)');
+function seedPageViews() {
+  for (let ago = 120; ago >= 1; ago--) {
+    const d = new Date(Date.now() - ago * 86400000);
+    const weekend = d.getUTCDay() === 0 || d.getUTCDay() === 6;
+    const wave = Math.round(6 * Math.sin(ago / 9) + ((ago * 7919) % 11));
+    const visitors = Math.max(2, (weekend ? 18 : 10) + wave);
+    insertPageView.run(d.toISOString().slice(0, 10), '/', visitors + Math.round(visitors * 0.6), visitors);
+  }
+}
 
 const getItemBySlug = db.prepare('SELECT id FROM items WHERE slug = ?');
 const getOrderByCode = db.prepare('SELECT id FROM orders WHERE order_code = ?');
@@ -272,7 +292,10 @@ function datesOnWeekday({ weekday, startDate, endDate }) {
 }
 
 const seed = db.transaction(() => {
-  for (const u of users) upsertUser.run(u);
+  for (const { createdDaysAgo, lastSignInDaysAgo, ...u } of users) {
+    upsertUser.run({ ...u, createdAt: daysAgoToUnix(createdDaysAgo), lastSignInAt: daysAgoToUnix(lastSignInDaysAgo) });
+  }
+  seedPageViews();
 
   let newOrders = 0;
   for (const o of orders) if (seedOrder(o)) newOrders++;

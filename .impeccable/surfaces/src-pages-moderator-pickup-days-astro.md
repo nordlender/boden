@@ -19,7 +19,7 @@ OWN-WORLD: Graphite ground, surface cards with hairlines, no shadows at rest. Az
 
 STORY: A moderator sees who already covers which day, picks dates, sets one time and place (and, if needed, who it is for), offers them, and removes their own days. An admin does the same for anyone, and manages recurring training rules.
 
-FIRST VIEWPORT: Desktop (wide page): page title left; left column (~22rem) sticky composer card: one-month calendar with legend, "For" select, From/To times, Where input with recent places, picked-days chips, azure "Offer N days" button. Right column: agenda card grouped by ISO week: big tabular day number + weekday, each window as a line (time, who, where, delete). Phones: composer first, agenda below.
+FIRST VIEWPORT: Desktop (wide page): page title left; left column (~22rem) composer card, sticky on screens tall enough to show it whole: one-month calendar with legend, removable picked-days chips, "For" select, From/To times, Where input (no remembered places: the user declined "remember last where/time"), azure "Offer N days" button. Right column: agenda card grouped by ISO week: big tabular day number + weekday, each window as a line (time, who, where, delete). Phones: composer first, agenda below.
 
 FORM: Composer beside agenda, #1 of 7 on my ordered list; seed:013658df4b2a7d11. Signature move: the agenda's day rows, with a heavy tabular date block that reads like the shop wall's row titles.
 

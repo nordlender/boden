@@ -4,7 +4,9 @@
 // optionally say who covers them, and offer them in one go. One window per
 // submission — for a second window on the same day, pick the day again
 // with the other time. Posts to /api/moderator/pickup-days (admins too).
+import AppIcon from '../icons/AppIcon.astro';
 import Button from '../ui/Button.astro';
+import { chipBaseClasses } from '../../lib/button-styles';
 import PickupDaysCalendar, { type PickupDaysCalendarEntry } from './PickupDaysCalendar.astro';
 import { cardClasses, sectionTitleClasses } from '../../lib/layout-styles';
 import { fieldClasses, formClasses, hintClasses, inlineErrorClasses, inputClasses, labelClasses } from '../../lib/form-styles';
@@ -24,16 +26,32 @@ const others = staff.filter((user) => user.id !== currentUserId);
 
 <section
 	aria-labelledby="pickup-composer-title"
-	class:list={[cardClasses, 'cally-theme flex flex-col gap-stack p-card lg:sticky lg:top-24']}
+	class:list={[cardClasses, 'pickup-composer cally-theme flex flex-col gap-stack p-card']}
 	data-pickup-composer
 >
 	<h2 id="pickup-composer-title" class={sectionTitleClasses}>Offer pickup days</h2>
 
 	<PickupDaysCalendar rows={rows} currentUserId={currentUserId} />
 
-	<p data-pickup-composer-picked class="text-sm text-text-muted tabular-nums" aria-live="polite">
-		Pick the days you can hand out gear. Click a day again to unpick it.
-	</p>
+	<div class="flex flex-col gap-snug">
+		<p data-pickup-composer-picked class="text-sm text-text-muted" aria-live="polite">Pick the days you can hand out gear.</p>
+		<ul data-pickup-composer-chips class="flex flex-wrap gap-2" hidden></ul>
+	</div>
+
+	<template data-pickup-composer-chip>
+		<li>
+			<button
+				type="button"
+				class:list={[
+					chipBaseClasses,
+					'gap-1.5 border-selected-border bg-selected-subtle pr-2.5 pl-3 text-selected-text tabular-nums hover:bg-selected hover:text-on-selected',
+				]}
+			>
+				<span data-chip-label></span>
+				<AppIcon name="unpick" size={14} />
+			</button>
+		</li>
+	</template>
 
 	<form data-pickup-composer-form class:list={[formClasses, 'border-t border-border pt-stack']} novalidate>
 		{
@@ -76,6 +94,18 @@ const others = staff.filter((user) => user.id !== currentUserId);
 	</form>
 </section>
 
+<style>
+	/* Sticks beside the agenda only where the whole card (about 56rem tall
+	   with two fields rows and the button) fits under the 4rem navbar;
+	   on shorter screens a stuck card would hide its own Offer button. */
+	@media (min-width: 64rem) and (min-height: 62rem) {
+		.pickup-composer {
+			position: sticky;
+			top: 6rem;
+		}
+	}
+</style>
+
 <script>
 	import { formatDayMonth, formatWeekdayShort } from '../../lib/pickupAgenda';
 	import { hiddenAttributeError, submitRequest } from '../../lib/submit-request';
@@ -86,23 +116,44 @@ const others = staff.filter((user) => user.id !== currentUserId);
 	const calendar = root?.querySelector<MultiCalendar>('[data-pickup-days-calendar]');
 	const form = root?.querySelector<HTMLFormElement>('[data-pickup-composer-form]');
 	const picked = root?.querySelector<HTMLElement>('[data-pickup-composer-picked]');
+	const chips = root?.querySelector<HTMLElement>('[data-pickup-composer-chips]');
+	const chipTemplate = root?.querySelector<HTMLTemplateElement>('[data-pickup-composer-chip]');
 	const submit = root?.querySelector<HTMLButtonElement>('[data-pickup-composer-submit]');
 
-	if (root && calendar && form && picked && submit) {
+	if (root && calendar && form && picked && chips && chipTemplate && submit) {
 		const showError = hiddenAttributeError(root.querySelector<HTMLElement>('[data-pickup-composer-error]'));
 		const emptyText = picked.textContent?.trim() ?? '';
 
 		const pickedDates = (): string[] => (calendar.value ?? '').split(/\s+/).filter(Boolean).sort();
+		const dayLabel = (date: string) => `${formatWeekdayShort(date)} ${formatDayMonth(date)}`;
+
+		// One chip per picked day; clicking it unpicks the day, which also
+		// works for a day in a month the calendar isn't showing right now.
+		// Setting `value` doesn't fire Cally's change event, so re-render here.
+		const unpick = (date: string) => {
+			calendar.value = pickedDates()
+				.filter((other) => other !== date)
+				.join(' ');
+			render();
+			// The clicked chip is gone; keep keyboard focus in the chip row.
+			chips.querySelector<HTMLButtonElement>('button')?.focus();
+		};
 
 		const render = () => {
 			const dates = pickedDates();
 			const count = dates.length;
-			picked.textContent =
-				count === 0
-					? emptyText
-					: `${count} ${count === 1 ? 'day' : 'days'}: ${dates.map((date) => `${formatWeekdayShort(date)} ${formatDayMonth(date)}`).join(', ')}`;
-			picked.classList.toggle('text-text', count > 0);
-			picked.classList.toggle('text-text-muted', count === 0);
+			picked.textContent = count === 0 ? emptyText : `${count} ${count === 1 ? 'day' : 'days'} picked. Click a day to unpick it.`;
+			chips.replaceChildren(
+				...dates.map((date) => {
+					const chip = chipTemplate.content.firstElementChild!.cloneNode(true) as HTMLElement;
+					const button = chip.querySelector('button')!;
+					chip.querySelector('[data-chip-label]')!.textContent = dayLabel(date);
+					button.setAttribute('aria-label', `Unpick ${dayLabel(date)}`);
+					button.addEventListener('click', () => unpick(date));
+					return chip;
+				}),
+			);
+			chips.hidden = count === 0;
 			submit.disabled = count === 0;
 			submit.textContent = count === 0 ? 'Offer days' : `Offer ${count} ${count === 1 ? 'day' : 'days'}`;
 			showError(null);

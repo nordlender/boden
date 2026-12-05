@@ -53,6 +53,9 @@ export const icons = {
 	// Product page quantity stepper (VariantPicker.astro).
 	increment: 'tabler:plus',
 	decrement: 'tabler:minus',
+	// Small "remove this" mark inside a chip (picked days in
+	// PickupDayComposer.astro).
+	unpick: 'tabler:x',
 } as const;
 
 export type IconName = keyof typeof icons;

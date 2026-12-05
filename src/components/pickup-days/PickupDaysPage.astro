@@ -23,7 +23,7 @@ const [agenda, rules, staff] = await Promise.all([listPickupAgenda(todayIsoInOsl
 
 const description = isAdmin
 	? 'Offer days for yourself or a colleague, remove any day, and run the recurring training days.'
-	: "Offer the days you can hand out gear. Everything already planned is listed beside the calendar, so you can see who's covering what.";
+	: 'Offer the days you can hand out gear. Everything already planned is listed with who covers it.';
 ---
 
 <Page width="wide" title="Pickup days" description={description}>

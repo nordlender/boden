@@ -66,11 +66,13 @@ function deleteFor(row: PickupAgendaRow): { endpoint: string; title: string; bod
 }
 ---
 
-<Card padding="none" title="Upcoming">
+<Card padding="none" title="Upcoming" data-pickup-agenda>
+	{/* Always rendered: PickupDayDeleteButton unhides it when the last window is deleted. */}
+	<p data-pickup-agenda-empty hidden={weeks.length > 0} class={emptyStateClasses}>
+		No pickup days yet. Pick some on the calendar to offer the first ones.
+	</p>
 	{
-		weeks.length === 0 ? (
-			<p class={emptyStateClasses}>No pickup days yet. Pick some on the calendar to offer the first ones.</p>
-		) : (
+		weeks.length > 0 && (
 			<div>
 				{weeks.map((week) => (
 					<section data-pickup-week-group aria-label={`Week ${week.week}`}>

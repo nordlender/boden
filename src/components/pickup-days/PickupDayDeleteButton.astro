@@ -24,15 +24,22 @@ const { id, endpoint, title, body = 'This cannot be undone.' } = Astro.props;
 const popoverId = `pickup-day-delete-${id}`;
 ---
 
-{/* justify-self-end: always the last cell of a row's grid (PickupAgenda.astro, RecurringRulesCard.astro), right-aligned against the row's edge. */}
-<div data-pickup-day-delete={endpoint} class="justify-self-end">
+{/*
+	`contents`: the wrapper adds no box, so its children sit directly in the
+	row's 3-column grid (PickupAgenda.astro, RecurringRulesCard.astro) — the
+	trigger in the last column, right-aligned, and the error on its own line
+	across the whole row instead of squeezed into the button's column. The
+	closed popover is display:none and, open, lives in the top layer, so it
+	never takes a grid cell.
+*/}
+<div data-pickup-day-delete={endpoint} class="contents">
 	<ActionPopover id={popoverId} title={title} confirmLabel="Delete" confirmVariant="danger">
 		<Fragment slot="trigger">
-			<MorphButton action="delete" variant="danger" size="sm" label={title} popovertarget={popoverId} />
+			<MorphButton action="delete" variant="danger" size="sm" label={title} popovertarget={popoverId} class="justify-self-end" />
 		</Fragment>
 		<p class="text-sm text-text-muted">{body}</p>
 	</ActionPopover>
-	<p data-pickup-day-delete-error hidden class:list={['mt-2', inlineErrorClasses]} />
+	<p data-pickup-day-delete-error hidden class:list={['col-span-full mt-2', inlineErrorClasses]} role="alert" />
 </div>
 
 <script>
@@ -48,10 +55,15 @@ const popoverId = `pickup-day-delete-${id}`;
 				// Drop the row, then any agenda day or week (PickupAgenda.astro) it
 				// leaves without a single window.
 				const row = container.closest<HTMLElement>('[data-pickup-day-row]');
+				const agenda = row?.closest<HTMLElement>('[data-pickup-agenda]');
 				const groups = [row?.closest<HTMLElement>('[data-pickup-day-group]'), row?.closest<HTMLElement>('[data-pickup-week-group]')];
 				row?.remove();
 				for (const group of groups) {
 					if (group && !group.querySelector('[data-pickup-day-row]')) group.remove();
+				}
+				// Last window gone: show the agenda's empty state again.
+				if (agenda && !agenda.querySelector('[data-pickup-week-group]')) {
+					agenda.querySelector('[data-pickup-agenda-empty]')?.removeAttribute('hidden');
 				}
 			},
 			formatError: (body, res) => {

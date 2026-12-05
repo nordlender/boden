@@ -4,7 +4,9 @@
 // layouts (see issue #151). `isAdmin` and `currentUserId` are forwarded to
 // each row so it can decide its own pin/delete affordances (admins may
 // pin/delete any message; moderators may delete only their own — see issue
-// #225 and MessageTableRow.astro).
+// #225 and MessageTableRow.astro). The `composer` slot sits along the
+// bottom of the card, outside the scrolling list, so the message bar stays
+// put while the list scrolls (MessageBoard.astro fills it).
 import MessageTableRow from './MessageTableRow.astro';
 import { cardClasses, emptyStateClasses, sectionTitleClasses } from '../../lib/layout-styles';
 import type { MessageRow } from '../../lib/messages';
@@ -15,8 +17,9 @@ interface Props {
 	isAdmin?: boolean;
 	redirectTo?: string;
 	/**
-	 * Cap the list's height to the viewport and scroll inside it (hub pages),
-	 * leaving room for the page chrome and the hub's action tiles below.
+	 * Cap the board's height to the viewport and scroll the list inside it
+	 * (hub pages), leaving room for the page chrome and the hub's action tiles
+	 * below. The composer slot is inside the cap but never scrolls.
 	 */
 	scrollable?: boolean;
 	/**
@@ -32,29 +35,32 @@ const scrollStyle = scrollable && extraReserve ? `--board-extra:${extraReserve.b
 ---
 
 <div class="flex flex-col gap-stack">
-	<div class="flex items-center justify-between gap-stack">
-		<h2 class={sectionTitleClasses}>Messages</h2>
-		<slot name="actions" />
-	</div>
+	<h2 class={sectionTitleClasses}>Messages</h2>
 
-	<div
-		class:list={[cardClasses, scrollable && 'message-board-scroll']}
-		style={scrollStyle}
-		tabindex={scrollable ? 0 : undefined}
-		role={scrollable ? 'region' : undefined}
-		aria-label={scrollable ? 'Messages' : undefined}
-	>
-		{
-			messages.length === 0 ? (
-				<p class={emptyStateClasses}>No messages right now.</p>
-			) : (
-				<ul class="divide-y divide-border">
-					{messages.map((message) => (
-						<MessageTableRow message={message} currentUserId={currentUserId} isAdmin={isAdmin} redirectTo={redirectTo} />
-					))}
-				</ul>
-			)
-		}
+	<div class:list={[cardClasses, 'flex flex-col overflow-hidden', scrollable && 'message-board-capped']} style={scrollStyle}>
+		<div
+			class:list={['min-h-0 flex-1', scrollable && 'message-board-scroll']}
+			tabindex={scrollable ? 0 : undefined}
+			role={scrollable ? 'region' : undefined}
+			aria-label={scrollable ? 'Messages' : undefined}
+		>
+			{
+				messages.length === 0 ? (
+					<p class={emptyStateClasses}>No messages right now.</p>
+				) : (
+					<ul class="divide-y divide-border">
+						{messages.map((message) => (
+							<MessageTableRow message={message} currentUserId={currentUserId} isAdmin={isAdmin} redirectTo={redirectTo} />
+						))}
+					</ul>
+				)
+			}
+		</div>
+		{Astro.slots.has('composer') && (
+			<div class="shrink-0 border-t border-border p-controls">
+				<slot name="composer" />
+			</div>
+		)}
 	</div>
 </div>
 
@@ -62,19 +68,20 @@ const scrollStyle = scrollable && extraReserve ? `--board-extra:${extraReserve.b
 	/*
 	 * Viewport minus everything else on a hub page, from the spacing tokens in
 	 * global.css plus the fixed heights of the parts that don't use them:
-	 * navbar 4.5rem, page title 2rem, this board's header row 2.5rem, the
+	 * navbar 4.5rem, page title 2rem, this board's heading 1.75rem, the
 	 * action tiles (tallest case, descriptions wrapped) 13rem stacked / 13.5rem
 	 * in a row. Token terms: page top + title gap + page bottom (3 × section),
 	 * header row gap (stack) and the gap to the tiles (region). Below `sm` only
-	 * one tile is kept in view; from `sm` all three. The 10rem floor keeps the
-	 * board usable on very short viewports.
+	 * one tile is kept in view; from `sm` all three. The cap is on the whole
+	 * card (list + composer bar); the list takes what the bar leaves. The
+	 * 14rem floor keeps a few rows visible above the bar on very short
+	 * viewports.
 	 */
-	.message-board-scroll {
-		overflow-y: auto;
+	.message-board-capped {
 		max-height: max(
-			10rem,
+			14rem,
 			calc(
-				100dvh - 22rem - 3 * var(--ui-space-section) - var(--ui-space-stack) - var(--ui-space-region) -
+				100dvh - 21.25rem - 3 * var(--ui-space-section) - var(--ui-space-stack) - var(--ui-space-region) -
 					var(--board-extra, 0rem)
 			)
 		);
@@ -82,11 +89,11 @@ const scrollStyle = scrollable && extraReserve ? `--board-extra:${extraReserve.b
 
 	/* Same breakpoint as the spacing tokens' wider values (40rem = Tailwind's `sm`). */
 	@media (min-width: 40rem) {
-		.message-board-scroll {
+		.message-board-capped {
 			max-height: max(
-				10rem,
+				14rem,
 				calc(
-					100dvh - 22.5rem - 3 * var(--ui-space-section) - var(--ui-space-stack) - var(--ui-space-region) -
+					100dvh - 21.75rem - 3 * var(--ui-space-section) - var(--ui-space-stack) - var(--ui-space-region) -
 						var(--board-extra-sm, 0rem)
 				)
 			);
@@ -101,6 +108,7 @@ const scrollStyle = scrollable && extraReserve ? `--board-extra:${extraReserve.b
 	 * box). Colours come from theme tokens so it works in light and dark.
 	 */
 	.message-board-scroll {
+		overflow-y: auto;
 		--board-shadow: color-mix(in srgb, var(--color-text) 16%, transparent);
 		background-image:
 			linear-gradient(var(--color-surface) 30%, transparent),
@@ -123,6 +131,7 @@ const scrollStyle = scrollable && extraReserve ? `--board-extra:${extraReserve.b
 
 	.message-board-scroll:focus-visible {
 		outline: 2px solid var(--color-border-interactive);
-		outline-offset: 1px;
+		/* Inset: the card's overflow-hidden would clip an outside ring. */
+		outline-offset: -2px;
 	}
 </style>

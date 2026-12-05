@@ -167,19 +167,14 @@ const duplicateIcon = {
 	hover: [['path', { d: 'M5 12l5 5l10-10' }]] satisfies IconNode,
 };
 
-// message-plus -> plus: the admin hub's "New message" trigger.
-const messageIcon = {
+// tabler's "send" -> check on hover, same hover cue as `add`: the hub
+// message board's send button (MessageBoard.astro).
+const sendIcon = {
 	default: [
-		['path', { d: 'M8 9h8' }],
-		['path', { d: 'M8 13h6' }],
-		['path', { d: 'M12.01 18.594l-4.01 2.406v-3h-2a3 3 0 0 1-3-3v-8a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v5.5' }],
-		['path', { d: 'M16 19h6' }],
-		['path', { d: 'M19 16v6' }],
+		['path', { d: 'M10 14l11 -11' }],
+		['path', { d: 'M21 3l-6.5 18a.55 .55 0 0 1 -1 0l-3.5 -7l-7 -3.5a.55 .55 0 0 1 0 -1l18 -6.5' }],
 	] satisfies IconNode,
-	hover: [
-		['path', { d: 'M12 5l0 14' }],
-		['path', { d: 'M5 12l14 0' }],
-	] satisfies IconNode,
+	hover: [['path', { d: 'M5 12l5 5l10-10' }]] satisfies IconNode,
 };
 
 // Unpinned message row's pin hint: pin outline morphs to a checkmark on
@@ -220,7 +215,7 @@ export const actionIcons = {
 	save: saveIcon,
 	add: addIcon,
 	duplicate: duplicateIcon,
-	message: messageIcon,
+	send: sendIcon,
 	pin: pinIcon,
 	unpin: unpinIcon,
 } as const;

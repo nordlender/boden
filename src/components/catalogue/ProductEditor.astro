@@ -20,6 +20,7 @@ import ImageMenu from '../wizard/ImageMenu.astro';
 import FloatingBar from '../ui/FloatingBar.astro';
 import { tableClasses, theadRowClasses, thClasses, tdClasses, tbodyRowClasses } from '../../lib/table-styles';
 import Callout from '../ui/Callout.astro';
+import Dropdown from '../ui/Dropdown.astro';
 import TextMorphButton from '../ui/TextMorphButton.astro';
 import ArticleThumb from './ArticleThumb.astro';
 import KitContentsField, { type ContentsOption } from './KitContentsField.astro';
@@ -27,7 +28,7 @@ import ProductDetailsFields from './ProductDetailsFields.astro';
 import { attributeValue, type ListingIssue } from '../../lib/productReadiness';
 import { autoArticleName, isAutoName } from '../../lib/articleNames';
 import { hintClasses, inputSmClasses } from '../../lib/form-styles';
-import { sectionTitleClasses } from '../../lib/layout-styles';
+import { eyebrowClasses, sectionTitleClasses } from '../../lib/layout-styles';
 import type { ProductOverview } from '../../lib/productAdmin';
 import type { CategoryOption, SubcategoryOption } from '../../lib/products';
 
@@ -84,6 +85,7 @@ const itemPlaceholder = (item: ProductOverview['items'][number]) => autoArticleN
 const kitName = (kit: ProductOverview['kits'][number]) => (isAutoName(kit.name, product.title, kit.label) ? '' : kit.name);
 
 const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to fix', 'things to fix');
+const issueCount = (issues: ListingIssue[]) => plural(issues.length, 'issue', 'issues');
 ---
 <form id={formId} method="post" action={`/api/products/${product.id}/save`} class="flex flex-col" data-product-editor data-kind={product.kind}>
 	<input type="hidden" name="redirectTo" value={listUrl} />
@@ -289,42 +291,46 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 	<div class="grid gap-region border-t border-border px-card py-card lg:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)]">
 		<ProductDetailsFields product={product} categories={categories} subcategories={subcategories} />
 
-		<div class="flex flex-col gap-region lg:order-last">
-		<aside class="flex flex-col gap-snug" aria-label="What this product still needs">
-			<div hidden={product.issues.length === 0} data-issues-open>
-				<Callout variant="warning" title={issueTitle(product.issues)} titleId={`${pid}-issues-title`} live={false}>
-					<ul class="flex flex-col gap-1.5" data-issue-list>
-						{product.issues.map((issue) => (
-							<li>
-								<a href={anchorOf(issue)} class="font-semibold underline decoration-warning-border underline-offset-4 hover:decoration-current">{issue.label}</a>
-								{issue.blocking && <strong class="font-semibold"> · blocks publishing</strong>}
-								<span class="text-text-muted"> · {issue.detail}</span>
-							</li>
-						))}
-					</ul>
-				</Callout>
-			</div>
-			<div hidden={product.issues.length > 0} data-issues-none>
-				<Callout variant="success" title="Nothing to fix" live={false}>
-					<p class="text-text-muted">Ready for the shop once it's Published.</p>
-				</Callout>
-			</div>
-		</aside>
-
 		{/* The product's photo, big, with the same image menu as items. */}
-		<section id={`${pid}-photo`} class="flex scroll-mt-24 flex-col gap-snug" aria-labelledby={`${pid}-photo-title`}>
+		<section id={`${pid}-photo`} class="flex scroll-mt-24 flex-col gap-snug lg:order-last" aria-labelledby={`${pid}-photo-title`}>
 			<h3 id={`${pid}-photo-title`} class={sectionTitleClasses}>Photo</h3>
 			<div class="relative aspect-square overflow-hidden rounded-xl border border-border bg-plate">
 				<img src={product.thumbnailImageUrl ?? undefined} alt={`Photo of ${product.title}`} class="size-full object-cover" hidden={!product.thumbnailImageUrl} data-product-photo />
 				<p class="absolute inset-0 flex items-center justify-center text-sm text-text-muted" hidden={Boolean(product.thumbnailImageUrl)} data-product-photo-empty>No photo yet</p>
 			</div>
 			<p class={hintClasses}>The plate the shop shows for this product, and for items and kits without their own photo.</p>
-			<ImageMenu formId={formId} apply={false} name="thumbnailImageUrl" value={product.thumbnailImageUrl} />
+			{/* Same popover as the selection bar's Set image. Its field stays in
+			    the form while closed, so Save sends it. */}
+			<Dropdown triggerLabel="Change photo" align="right" panel="floating" panelClass="mt-2 w-[min(28rem,calc(100vw-2rem))]">
+				<ImageMenu formId={formId} apply={false} name="thumbnailImageUrl" value={product.thumbnailImageUrl} />
+			</Dropdown>
 		</section>
-		</div>
 	</div>
 
 	<FloatingBar label="Save product" open>
+		{/* The live To fix list, behind "n issues". Hovering opens it (script);
+		    a click pins it open, which is also how touch and keyboard reach it. */}
+		<Dropdown panel="floating" panelClass="bottom-full mb-3 w-[min(26rem,calc(100vw-2rem))]" class="max-sm:static" hidden={product.issues.length === 0} data-issues-open>
+			<span slot="trigger" class="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm font-semibold text-warning-text hover:bg-warning-subtle">
+				<AppIcon name="warning" size={16} />
+				<span class="tabular-nums" data-issue-count>{issueCount(product.issues)}</span>
+			</span>
+			<div class="flex flex-col gap-snug">
+				<p class={eyebrowClasses} id={`${pid}-issues-title`}>{issueTitle(product.issues)}</p>
+				<ul class="flex flex-col gap-1.5 text-sm" aria-labelledby={`${pid}-issues-title`} data-issue-list>
+					{product.issues.map((issue) => (
+						<li>
+							<a href={anchorOf(issue)} class="font-semibold text-text underline decoration-warning-border underline-offset-4 hover:decoration-current">{issue.label}</a>
+							{issue.blocking && <strong class="font-semibold text-warning-text"> · blocks publishing</strong>}
+							<span class="text-text-muted"> · {issue.detail}</span>
+						</li>
+					))}
+				</ul>
+			</div>
+		</Dropdown>
+		<p class="inline-flex items-center gap-1.5 px-2 text-sm font-medium text-success-text" hidden={product.issues.length > 0} data-issues-none>
+			<span class="size-2 rounded-full bg-success" aria-hidden="true"></span>Nothing to fix
+		</p>
 		<fieldset class="inline-flex gap-1 rounded-lg border border-border p-1">
 			<legend class="sr-only">Shop visibility</legend>
 			<label class="cursor-pointer rounded-md px-3 py-1.5 text-sm font-medium text-text-muted hover:text-text has-[:checked]:bg-bg-subtle has-[:checked]:text-text has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus-ring">
@@ -532,22 +538,52 @@ const issueTitle = (issues: ListingIssue[]) => plural(issues.length, 'thing to f
 			});
 		}
 
+		// "n issues" opens on hover and closes shortly after the pointer
+		// leaves (the delay bridges the gap to the panel). A click while it is
+		// hover-open pins it instead of closing it; picking an issue closes it.
+		const issuesMenu = q<HTMLDetailsElement>('details[data-issues-open]')!;
+		let pinned = false;
+		let closeTimer: number | undefined;
+		issuesMenu.addEventListener('pointerenter', (event) => {
+			if (event.pointerType !== 'mouse') return;
+			window.clearTimeout(closeTimer);
+			issuesMenu.open = true;
+		});
+		issuesMenu.addEventListener('pointerleave', (event) => {
+			if (event.pointerType !== 'mouse' || pinned) return;
+			closeTimer = window.setTimeout(() => (issuesMenu.open = false), 200);
+		});
+		issuesMenu.querySelector('summary')!.addEventListener('click', (event) => {
+			if (issuesMenu.open && !pinned && issuesMenu.matches(':hover')) {
+				event.preventDefault();
+				pinned = true;
+			}
+		});
+		issuesMenu.addEventListener('toggle', () => {
+			if (!issuesMenu.open) pinned = false;
+		});
+		q('[data-issue-list]')!.addEventListener('click', (event) => {
+			if ((event.target as Element).closest('a')) issuesMenu.open = false;
+		});
+
 		function renderIssues(issues: ListingIssue[]) {
 			q('[data-issues-open]')!.hidden = issues.length === 0;
 			q('[data-issues-none]')!.hidden = issues.length > 0;
 			const heading = document.getElementById(`${pid}-issues-title`);
 			if (heading) heading.textContent = `${issues.length} ${issues.length === 1 ? 'thing' : 'things'} to fix`;
+			q('[data-issue-count]')!.textContent = `${issues.length} ${issues.length === 1 ? 'issue' : 'issues'}`;
+			if (issues.length === 0) issuesMenu.open = false;
 			q('[data-issue-list]')!.replaceChildren(
 				...issues.map((issue) => {
 					const li = document.createElement('li');
 					const link = document.createElement('a');
 					link.href = anchorOf(issue);
-					link.className = 'font-semibold underline decoration-warning-border underline-offset-4 hover:decoration-current';
+					link.className = 'font-semibold text-text underline decoration-warning-border underline-offset-4 hover:decoration-current';
 					link.textContent = issue.label;
 					li.append(link);
 					if (issue.blocking) {
 						const strong = document.createElement('strong');
-						strong.className = 'font-semibold';
+						strong.className = 'font-semibold text-warning-text';
 						strong.textContent = ' · blocks publishing';
 						li.append(strong);
 					}

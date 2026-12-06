@@ -65,6 +65,8 @@ export const icons = {
 	// mark on each key name, filled on the one members choose by.
 	variantOn: 'tabler:circle-dot',
 	variantOff: 'tabler:circle',
+	// The editor's Save bar: "n issues" the product still has.
+	warning: 'tabler:alert-triangle',
 } as const;
 
 export type IconName = keyof typeof icons;

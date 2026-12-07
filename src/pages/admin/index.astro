@@ -5,6 +5,12 @@
 // board here is the same shared MessageTable moderators also post to and
 // see (see issue #151, #225) — this page adds `isAdmin` (pin/delete any
 // message) plus its own "Message" trigger + modal for posting.
+//
+// Also the admin dashboard: big tiles to the most used sections (each with a
+// live line of what's waiting), the "Needs attention" warnings
+// (src/lib/warnings.ts) and the week/month rental dials
+// (src/lib/rentalActivity.ts). Desktop lays warnings beside activity and
+// messages; phones stack tiles, warnings, activity, messages.
 import AdminLayout from '../../layouts/AdminLayout.astro';
 import Page from '../../components/ui/Page.astro';
 import Callout from '../../components/ui/Callout.astro';
@@ -15,12 +21,40 @@ import Modal from '../../components/ui/Modal.astro';
 import Button from '../../components/ui/Button.astro';
 import TextMorphButton from '../../components/ui/TextMorphButton.astro';
 import ActionButton from '../../components/admin/ActionButton.astro';
+import RentalActivity from '../../components/admin/RentalActivity.astro';
+import WarningPanel from '../../components/admin/WarningPanel.astro';
 import { listMessages } from '../../lib/messages';
+import { getRentalActivity } from '../../lib/rentalActivity';
+import { listWarnings } from '../../lib/warnings';
+import { getCatalogueCounts } from '../../lib/catalogue';
+import { listUpcomingPickupDays } from '../../lib/pickupDays';
+import { formatDateShort, nowInOslo } from '../../lib/dates';
+import { countOrdersWithStatus } from '../../lib/orders';
 
 const redirectTo = Astro.url.pathname;
 const error = Astro.url.searchParams.get('error');
-const messages = await listMessages();
 const modalId = 'add-message-modal';
+const now = nowInOslo();
+
+const [messages, activity, warnings, upcomingPickups] = await Promise.all([
+	listMessages(),
+	getRentalActivity(now.date),
+	listWarnings(now.date),
+	listUpcomingPickupDays(now.date),
+]);
+const catalogue = getCatalogueCounts();
+const toReview = countOrdersWithStatus('requested');
+const outNow = countOrdersWithStatus('active');
+
+// The tiles' live line: what's waiting behind each one.
+const ordersMeta = `${toReview} to review · ${outNow} out now`;
+const catalogueMeta = `${catalogue.items} items · ${catalogue.units} units`;
+// Today's windows that already ended don't count as "next".
+const nextPickup = upcomingPickups.find((day) => day.date > now.date || day.endTime > now.time);
+const weekday = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' });
+const pickupMeta = nextPickup
+	? `Next: ${nextPickup.date === now.date ? 'today' : `${weekday(nextPickup.date)} ${formatDateShort(nextPickup.date)}`}, ${nextPickup.startTime}–${nextPickup.endTime}`
+	: 'None coming up';
 ---
 
 <AdminLayout title="Admin">
@@ -32,6 +66,27 @@ const modalId = 'add-message-modal';
 					</Callout>
 				)
 			}
+			<nav aria-label="Admin sections" class="grid gap-stack sm:grid-cols-3">
+				<ActionButton
+					href="/admin/orders"
+					iconKey="orders"
+					label="Orders"
+					meta={ordersMeta}
+				/>
+				<ActionButton
+					href="/admin/items"
+					iconKey="items"
+					label="Catalogue"
+					meta={catalogueMeta}
+				/>
+				<ActionButton
+					href="/admin/pickup-days"
+					iconKey="pickupDays"
+					label="Pickup days"
+					meta={pickupMeta}
+				/>
+			</nav>
+
 			<MessageTable messages={messages} currentUserId={Astro.locals.user?.id ?? null} isAdmin redirectTo={redirectTo} scrollable>
 				<TextMorphButton
 					slot="actions"
@@ -42,19 +97,11 @@ const modalId = 'add-message-modal';
 				/>
 			</MessageTable>
 
-			<div class="flex flex-col gap-stack sm:flex-row">
-				<ActionButton
-					href="/admin/items"
-					iconKey="items"
-					label="Catalogue"
-					description="Add and find gear: products, items, sets and units."
-				/>
-				<ActionButton
-					href="/admin/orders"
-					iconKey="orders"
-					label="Orders"
-					description="Review and manage member rental orders."
-				/>
+			<div class="grid items-start gap-region lg:grid-cols-5">
+				<WarningPanel warnings={warnings} class="lg:col-span-3" />
+				<div class="min-w-0 lg:col-span-2">
+					<RentalActivity week={activity.week} month={activity.month} />
+				</div>
 			</div>
 		</Page>
 

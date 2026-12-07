@@ -1,0 +1,75 @@
+---
+// One row of the admin hub's "Needs attention" panel (WarningPanel.astro):
+// the whole row links to where the warning gets fixed. Severity is a
+// distinct icon shape plus a screen-reader label, never colour alone.
+import AppIcon from '../icons/AppIcon.astro';
+import type { IconName } from '../../lib/icons';
+import { WARNING_AREA_LABELS, WARNING_SEVERITY_LABELS, type Warning, type WarningSeverity } from '../../lib/warnings';
+
+interface Props {
+	warning: Warning;
+}
+
+const { warning } = Astro.props;
+
+const severityIcon: Record<WarningSeverity, IconName> = {
+	urgent: 'warningUrgent',
+	warning: 'warningWarning',
+	notice: 'warningNotice',
+};
+const severityIconClass: Record<WarningSeverity, string> = {
+	urgent: 'text-error',
+	warning: 'text-warning',
+	notice: 'text-info',
+};
+---
+
+<li>
+	<a href={warning.href} class="warning-row group">
+		<span class="sr-only">{WARNING_SEVERITY_LABELS[warning.severity]}:</span>
+		<AppIcon name={severityIcon[warning.severity]} size={20} class={`mt-0.5 shrink-0 ${severityIconClass[warning.severity]}`} />
+		<span class="flex min-w-0 flex-1 flex-col gap-0.5">
+			<span class="font-semibold text-text">{warning.title}</span>
+			<span class="text-text-muted">{warning.detail}</span>
+		</span>
+		<span class="hidden shrink-0 pt-0.5 text-xs text-text-muted sm:block">{WARNING_AREA_LABELS[warning.area]}</span>
+		<AppIcon
+			name="chevronRight"
+			size={16}
+			class="warning-row-chevron mt-0.5 shrink-0 text-text-muted"
+		/>
+	</a>
+</li>
+
+<style>
+	.warning-row {
+		display: flex;
+		align-items: flex-start;
+		gap: var(--ui-space-controls);
+		padding: 0.875rem var(--ui-space-card);
+		font-size: 0.875rem;
+		line-height: 1.43;
+		transition: background-color var(--dur-quick) var(--ease-out-expo);
+	}
+	.warning-row:hover,
+	.warning-row:focus-visible {
+		background: var(--color-bg-subtle);
+	}
+	.warning-row:focus-visible {
+		outline: 2px solid var(--color-focus-ring);
+		outline-offset: -2px;
+	}
+	.warning-row :global(.warning-row-chevron) {
+		transition: transform var(--dur-quick) var(--ease-out-expo);
+	}
+	.warning-row:hover :global(.warning-row-chevron),
+	.warning-row:focus-visible :global(.warning-row-chevron) {
+		transform: translateX(2px);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.warning-row,
+		.warning-row :global(.warning-row-chevron) {
+			transition: none;
+		}
+	}
+</style>

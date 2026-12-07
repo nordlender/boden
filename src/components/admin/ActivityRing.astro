@@ -1,0 +1,105 @@
+---
+// One period's dial on the admin hub: a ring read as a stacked bar bent
+// round, each segment one event type's share of the period's events
+// (see src/lib/rentalActivity.ts). Segments run clockwise from 12 o'clock in
+// lifecycle order, coloured like the order status badges, with a 2px
+// surface gap between them. Exact counts live in RentalActivity's table
+// (which also names every status), so identity never rests on hue alone;
+// this is the at-a-glance shape.
+import { ACTIVITY_EVENTS, ACTIVITY_EVENT_LABELS, type ActivityPeriod } from '../../lib/rentalActivity';
+
+interface Props {
+	period: ActivityPeriod;
+}
+
+const { period } = Astro.props;
+
+const SIZE = 120;
+const STROKE = 14;
+const RADIUS = (SIZE - STROKE) / 2;
+const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
+// ≈2px at the ring's rendered size.
+const GAP = 2.25;
+
+const present = ACTIVITY_EVENTS.filter((event) => period.counts[event] > 0);
+const gap = present.length > 1 ? GAP : 0;
+let offset = 0;
+const segments = present.map((event) => {
+	const span = (period.counts[event] / period.total) * CIRCUMFERENCE;
+	const segment = { event, length: Math.max(span - gap, 0.5), offset };
+	offset += span;
+	return segment;
+});
+
+const summary =
+	period.total === 0
+		? `${period.name}: no rental activity yet`
+		: `${period.name}: ` + ACTIVITY_EVENTS.map((event) => `${ACTIVITY_EVENT_LABELS[event]} ${period.counts[event]}`).join(', ');
+---
+
+<figure class="activity-ring relative m-0 size-30 shrink-0">
+	<svg viewBox={`0 0 ${SIZE} ${SIZE}`} class="size-full -rotate-90 overflow-visible" role="img" aria-label={summary}>
+		<circle
+			cx={SIZE / 2}
+			cy={SIZE / 2}
+			r={RADIUS}
+			fill="none"
+			stroke-width={STROKE}
+			class="activity-ring-track"
+			stroke-dasharray={period.total === 0 ? '3 5' : undefined}
+		/>
+		{
+			segments.map((segment) => (
+				<circle
+					cx={SIZE / 2}
+					cy={SIZE / 2}
+					r={RADIUS}
+					fill="none"
+					stroke-width={STROKE}
+					class={`activity-ring-segment activity-${segment.event}`}
+					stroke-dasharray={`${segment.length} ${CIRCUMFERENCE}`}
+					stroke-dashoffset={-segment.offset}
+				>
+					<title>{`${ACTIVITY_EVENT_LABELS[segment.event]}: ${period.counts[segment.event]} of ${period.total}`}</title>
+				</circle>
+			))
+		}
+	</svg>
+	<figcaption class="absolute inset-0 flex items-center justify-center text-center text-sm font-bold leading-tight text-text" aria-hidden="true">
+		{period.shortLabel}
+	</figcaption>
+</figure>
+
+<style>
+	/* Shared with RentalActivity's legend swatches: the same tones as the
+	   order status badges (OrderStatusBadge.astro), so a status reads the
+	   same everywhere. Returned is neutral there, so it takes muted text
+	   here. Colour-blind separation of these hues is tracked in #461. */
+	:global(.activity-requested) {
+		--activity-color: var(--color-warning);
+	}
+	:global(.activity-scheduled) {
+		--activity-color: var(--color-info);
+	}
+	:global(.activity-active) {
+		--activity-color: var(--color-success);
+	}
+	:global(.activity-returned) {
+		--activity-color: var(--color-text-muted);
+	}
+	.activity-ring-track {
+		stroke: var(--color-border);
+	}
+	.activity-ring-segment {
+		stroke: var(--activity-color);
+		transition: stroke-width var(--dur-quick) var(--ease-out-expo);
+	}
+	.activity-ring-segment:hover {
+		stroke-width: 18;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.activity-ring-segment {
+			transition: none;
+		}
+	}
+</style>

@@ -1,0 +1,86 @@
+---
+// Admin hub "Rental activity" card: this week's and this month's dials side
+// by side over one table of exact counts (status × week × month). The
+// rings give the shape at a glance; the table is the data, and doubles as
+// the dials' legend (its swatches match the ring segments).
+import Card from '../ui/Card.astro';
+import TextMorphButton from '../ui/TextMorphButton.astro';
+import ActivityRing from './ActivityRing.astro';
+import { formatDateShort } from '../../lib/dates';
+import { ACTIVITY_EVENTS, ACTIVITY_EVENT_LABELS, type ActivityPeriod } from '../../lib/rentalActivity';
+
+interface Props {
+	week: ActivityPeriod;
+	month: ActivityPeriod;
+}
+
+const { week, month } = Astro.props;
+const periods = [week, month];
+---
+
+<Card title="Rental activity">
+	<TextMorphButton slot="actions" action="next" href="/admin/orders" variant="secondary" size="sm">All orders</TextMorphButton>
+
+	{/* Full width between sm and lg (the card sits under the warnings), so
+		the rings move beside the table there instead of spreading out. */}
+	<div class="flex flex-col gap-stack sm:max-lg:flex-row sm:max-lg:items-center sm:max-lg:gap-section">
+		<div class="grid grid-cols-2 gap-stack sm:max-lg:shrink-0 sm:max-lg:gap-section">
+			{
+				periods.map((period) => (
+					<div class="flex flex-col items-center gap-controls text-center">
+						<ActivityRing period={period} />
+						<div class="flex flex-col">
+							<span class="text-sm font-semibold text-text">{period.name}</span>
+							<span class="text-xs text-text-muted tabular-nums">
+								{formatDateShort(period.from)}–{formatDateShort(period.to)}
+							</span>
+						</div>
+					</div>
+				))
+			}
+		</div>
+
+		<table class="w-full text-sm tabular-nums sm:max-lg:flex-1">
+			<caption class="sr-only">Rental events this week and this month</caption>
+			<thead>
+				<tr class="border-b border-border text-xs text-text-muted">
+					<th scope="col" class="py-2 text-left font-medium">Status</th>
+					<th scope="col" class="py-2 text-right font-medium">Week</th>
+					<th scope="col" class="py-2 text-right font-medium">Month</th>
+				</tr>
+			</thead>
+			<tbody>
+				{
+					ACTIVITY_EVENTS.map((event) => (
+						<tr class="border-b border-border">
+							<th scope="row" class="py-2 text-left font-normal text-text">
+								<span class="flex items-center gap-2">
+									<span class={`activity-swatch activity-${event} size-2.5 shrink-0 rounded-xs`} aria-hidden="true" />
+									{ACTIVITY_EVENT_LABELS[event]}
+								</span>
+							</th>
+							<td class="py-2 text-right font-semibold text-text">{week.counts[event]}</td>
+							<td class="py-2 text-right font-semibold text-text">{month.counts[event]}</td>
+						</tr>
+					))
+				}
+			</tbody>
+			<tfoot>
+				<tr class="text-text-muted">
+					<th scope="row" class="pt-2 text-left font-medium">Total</th>
+					<td class="pt-2 text-right font-medium">{week.total}</td>
+					<td class="pt-2 text-right font-medium">{month.total}</td>
+				</tr>
+			</tfoot>
+		</table>
+	</div>
+	<p class="text-xs leading-relaxed text-text-muted">
+		Each order counts once per step it reached in the period, dated when it happened.
+	</p>
+</Card>
+
+<style>
+	.activity-swatch {
+		background: var(--activity-color);
+	}
+</style>

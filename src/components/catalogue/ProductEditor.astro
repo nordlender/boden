@@ -308,29 +308,6 @@ const issueCount = (issues: ListingIssue[]) => plural(issues.length, 'issue', 'i
 	</div>
 
 	<FloatingBar label="Save product" open>
-		{/* The live To fix list, behind "n issues". Hovering opens it (script);
-		    a click pins it open, which is also how touch and keyboard reach it. */}
-		<Dropdown panel="floating" panelClass="bottom-full mb-3 w-[min(26rem,calc(100vw-2rem))]" class="max-sm:static" hidden={product.issues.length === 0} data-issues-open>
-			<span slot="trigger" class="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm font-semibold text-warning-text hover:bg-warning-subtle">
-				<AppIcon name="warning" size={16} />
-				<span class="tabular-nums" data-issue-count>{issueCount(product.issues)}</span>
-			</span>
-			<div class="flex flex-col gap-snug">
-				<p class={eyebrowClasses} id={`${pid}-issues-title`}>{issueTitle(product.issues)}</p>
-				<ul class="flex flex-col gap-1.5 text-sm" aria-labelledby={`${pid}-issues-title`} data-issue-list>
-					{product.issues.map((issue) => (
-						<li>
-							<a href={anchorOf(issue)} class="font-semibold text-text underline decoration-warning-border underline-offset-4 hover:decoration-current">{issue.label}</a>
-							{issue.blocking && <strong class="font-semibold text-warning-text"> · blocks publishing</strong>}
-							<span class="text-text-muted"> · {issue.detail}</span>
-						</li>
-					))}
-				</ul>
-			</div>
-		</Dropdown>
-		<p class="inline-flex items-center gap-1.5 px-2 text-sm font-medium text-success-text" hidden={product.issues.length > 0} data-issues-none>
-			<span class="size-2 rounded-full bg-success" aria-hidden="true"></span>Nothing to fix
-		</p>
 		<fieldset class="inline-flex gap-1 rounded-lg border border-border p-1">
 			<legend class="sr-only">Shop visibility</legend>
 			<label class="cursor-pointer rounded-md px-3 py-1.5 text-sm font-medium text-text-muted hover:text-text has-[:checked]:bg-bg-subtle has-[:checked]:text-text has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus-ring">
@@ -344,6 +321,29 @@ const issueCount = (issues: ListingIssue[]) => plural(issues.length, 'issue', 'i
 		</fieldset>
 		<p class:list={[hintClasses, 'min-w-0 flex-1']} aria-live="polite" data-publish-hint></p>
 		<div class="ml-auto flex items-center gap-controls">
+			{/* The live To fix list, behind "n issues". Hovering opens it (script);
+			    a click pins it open, which is also how touch and keyboard reach it. */}
+			<Dropdown align="right" panel="floating" panelClass="bottom-full mb-3 w-[min(26rem,calc(100vw-2rem))]" class="max-sm:static" hidden={product.issues.length === 0} data-issues-open>
+				<span slot="trigger" class="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-sm font-semibold text-warning-text hover:bg-warning-subtle">
+					<AppIcon name="warning" size={16} />
+					<span class="tabular-nums" data-issue-count>{issueCount(product.issues)}</span>
+				</span>
+				<div class="flex flex-col gap-snug">
+					<p class={eyebrowClasses} id={`${pid}-issues-title`}>{issueTitle(product.issues)}</p>
+					<ul class="flex flex-col gap-1.5 text-sm" aria-labelledby={`${pid}-issues-title`} data-issue-list>
+						{product.issues.map((issue) => (
+							<li>
+								<a href={anchorOf(issue)} class="font-semibold text-text underline decoration-warning-border underline-offset-4 hover:decoration-current">{issue.label}</a>
+								{issue.blocking && <strong class="font-semibold text-warning-text"> · blocks publishing</strong>}
+								<span class="text-text-muted"> · {issue.detail}</span>
+							</li>
+						))}
+					</ul>
+				</div>
+			</Dropdown>
+			<p class="inline-flex items-center gap-1.5 px-2 text-sm font-medium text-success-text" hidden={product.issues.length > 0} data-issues-none>
+				<span class="size-2 rounded-full bg-success" aria-hidden="true"></span>Nothing to fix
+			</p>
 			<TextMorphButton href={`${listUrl}#${pid}`} action="cancel" data-editor-cancel />
 			<TextMorphButton type="submit" action="save" variant="primary">Save</TextMorphButton>
 		</div>

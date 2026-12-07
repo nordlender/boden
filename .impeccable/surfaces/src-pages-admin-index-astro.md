@@ -26,7 +26,7 @@ OWN-WORLD: Graphite surfaces with hairlines, azure inside `.accent-alt`, Schibst
 
 STORY: The admin sees three tiles that each say what is waiting behind them, a severity-sorted list of concrete problems that each link to the fix, and two rings with an aligned count table for week and month; they click through to work.
 
-FIRST VIEWPORT: Desktop 1280×800: page title, then a row of three equal action tiles (Orders, Catalogue, Pickup days) each with a live meta line; below, a 3/5 + 2/5 grid: "Needs attention" card left, "Rental activity" card right with two rings side by side over one legend table (status × week × month); message board under the activity card. Primary action: the tiles.
+FIRST VIEWPORT: Desktop 1280×800: page title, then a row of three equal action tiles (Orders, Catalogue, Pickup days) each with a live meta line; then the message board at full width; below, a 3/5 + 2/5 grid: "Needs attention" card left, "Rental activity" card right with two rings side by side over one legend table (status × week × month). Primary action: the tiles.
 
 FORM: Extension of the existing hub; seed: none (pinned) — "Share of the period in a ring, but as if it was a stacked bar plot (the bar is a ring/dial)"; "big buttons such as we have already".
 

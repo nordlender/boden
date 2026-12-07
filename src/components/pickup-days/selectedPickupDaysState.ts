@@ -33,7 +33,7 @@ export class SelectedPickupDays {
 
 	/** The distinct dates that have rows, sorted: what the calendar should show selected. */
 	dates(): string[] {
-		return [...new Set(this.#rows.map((row) => row.date))].sort();
+		return [...new Set(this.#rows.map((row) => row.date))].sort((a, b) => a.localeCompare(b));
 	}
 
 	/**

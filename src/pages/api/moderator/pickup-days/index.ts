@@ -1,13 +1,12 @@
 // Also gated by src/middleware/prefixes.ts's ROUTE_RULES ('/api/moderator'),
 // but that's defense-in-depth — keep this inline check too (see prefixes.ts).
-// Reachable by admins too (requireModerator goes through hasRole, which treats
+// Reachable by admins too (withRole goes through hasRole, which treats
 // admin as at-least-moderator) — the admin page's calendar reuses this same endpoint
 // for its own single-day submissions, see src/pages/admin/pickup-days.astro.
 
-import type { APIRoute } from 'astro';
 import { createSingleDays, isValidTimeString } from '../../../../lib/pickupDays';
 import { isIsoDate } from '../../../../lib/dates';
-import { json, jsonError, readJson, requireModerator } from '../../../../lib/http';
+import { json, jsonError, readJson, withRole } from '../../../../lib/http';
 
 interface SelectedDayInput {
 	date: string;
@@ -32,10 +31,7 @@ function isValidDay(day: unknown): day is SelectedDayInput {
 	);
 }
 
-export const POST: APIRoute = async ({ request, locals }) => {
-	const forbidden = requireModerator(locals);
-	if (forbidden) return forbidden;
-
+export const POST = withRole('moderator', async ({ request }, user) => {
 	const body = await readJson(request);
 	if (!body) return jsonError('invalid_body', 400);
 
@@ -45,9 +41,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
 	}
 
 	await createSingleDays(
-		locals.user!.id,
+		user.id,
 		days.map((day) => ({ date: day.date, startTime: day.startTime, endTime: day.endTime, where: day.where.trim() })),
 	);
 
 	return json({ ok: true });
-};
+});

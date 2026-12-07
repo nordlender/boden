@@ -8,3 +8,9 @@ export interface Attribute {
 export function formatAttributes(attributes: Attribute[]): string {
 	return attributes.map((a) => a.value).join(' / ');
 }
+
+// "Size: M, Color: Green" — the labelled form, for a set's component list,
+// where bare values wouldn't say which option each one belongs to.
+export function formatAttributePairs(attributes: Attribute[]): string {
+	return attributes.map((a) => `${a.key}: ${a.value}`).join(', ');
+}

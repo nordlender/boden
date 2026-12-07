@@ -32,7 +32,11 @@ What's new here relative to that terminology note:
 ```ts
 import { sql } from 'drizzle-orm';
 import { relations } from 'drizzle-orm';
-import { sqliteTable, text, integer, index, uniqueIndex, check } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, index, uniqueIndex, check, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
+
+// An HH:MM time from 00:00 to 23:59, the same rule as isValidTimeString
+// (src/lib/timeSlots.ts). GLOB has no alternation, so the hours take two.
+const isHhMm = (column: AnySQLiteColumn) => sql`(${column} GLOB '[01][0-9]:[0-5][0-9]' OR ${column} GLOB '2[0-3]:[0-5][0-9]')`;
 
 // ---------------------------------------------------------------------------
 // Categories (unchanged from v1/v2)
@@ -87,7 +91,12 @@ export const products = sqliteTable('products', {
   status: text('status', { enum: ['hidden', 'published'] }).notNull().default('hidden'),
   thumbnailImageUrl: text('thumbnail_image_url'),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
-  updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
+  // Set by Drizzle on every update that goes through it ($onUpdate is
+  // app-side, not a DB trigger — raw SQL updates won't touch it).
+  updatedAt: integer('updated_at', { mode: 'timestamp' })
+    .notNull()
+    .default(sql`(unixepoch())`)
+    .$onUpdate(() => new Date()),
 }, (table) => [
   index('products_category_id_idx').on(table.categoryId),
   index('products_subcategory_id_idx').on(table.subcategoryId),
@@ -387,6 +396,26 @@ export const orders = sqliteTable('orders', {
   // plain boolean) so there's a record of *when*, same pattern as acceptedAt
   // above. Nullable only for orders created before the disclaimer existed.
   disclaimerAcceptedAt: integer('disclaimer_accepted_at', { mode: 'timestamp' }),
+  // The member's chosen pick-up time (on fromDate) and return time (on
+  // toDate): one HH:MM slot each, picked from the 15-minute slots of that
+  // day's pick-up windows (src/lib/timeSlots.ts; a 19:00-20:00 window offers
+  // 19:00, 19:15, 19:30 and 19:45). createOrder / rescheduleOrder check the
+  // slot is offered inside their transaction. Plain HH:MM strings compare
+  // correctly, which the CHECKs below rely on.
+  pickupTime: text('pickup_time').notNull(),
+  returnTime: text('return_time').notNull(),
+  // The pick-up window (on fromDate) and return window (on toDate) holding
+  // the member's slots, set when a moderator accepts the order (acceptOrder
+  // in src/lib/moderatorOrders.ts picks the window that offers each slot).
+  // Null until then: a requested order only has times, so a window deleted
+  // before review just blocks accepting. No onDelete: deleteSingleDay /
+  // deleteRecurringRule (src/lib/pickupDays.ts) refuse while an order still
+  // needs the window — a scheduled order both, an active one its return
+  // window (#369; see PICKUP/RETURN_WINDOW_HOLDING_STATUSES in
+  // src/lib/orderStatus.ts) — and clear the reference of orders past
+  // needing it.
+  pickupDayId: integer('pickup_day_id').references(() => pickupDays.id),
+  returnDayId: integer('return_day_id').references(() => pickupDays.id),
   // The id of the cart cookie this order was placed from (src/lib/cart.ts's
   // Cart). Unique, so the same cart can't become two orders: a double-click
   // or resubmitted checkout finds this order instead (see
@@ -397,9 +426,14 @@ export const orders = sqliteTable('orders', {
 }, (table) => [
   index('orders_user_id_idx').on(table.userId),
   index('orders_status_idx').on(table.status),
+  index('orders_pickup_day_id_idx').on(table.pickupDayId),
+  index('orders_return_day_id_idx').on(table.returnDayId),
   index('orders_date_range_idx').on(table.fromDate, table.toDate),
   uniqueIndex('orders_cart_id_unique').on(table.cartId),
   check('order_date_range_valid', sql`${table.toDate} >= ${table.fromDate}`),
+  check('orders_time_format', sql`${isHhMm(table.pickupTime)} AND ${isHhMm(table.returnTime)}`),
+  // Same-day rental: the return slot comes after the pick-up slot.
+  check('orders_return_after_pickup', sql`${table.toDate} > ${table.fromDate} OR ${table.returnTime} > ${table.pickupTime}`),
 ]);
 
 // Line items: one row per item in an order
@@ -645,6 +679,18 @@ export const ordersRelations = relations(orders, ({ one, many }) => ({
     references: [users.id],
   }),
   orderItems: many(orderItems),
+  // Two FKs from orders to pickup_days, so each needs a relationName to pair
+  // it with its `many` side in pickupDaysRelations.
+  pickupDay: one(pickupDays, {
+    fields: [orders.pickupDayId],
+    references: [pickupDays.id],
+    relationName: 'orderPickupDay',
+  }),
+  returnDay: one(pickupDays, {
+    fields: [orders.returnDayId],
+    references: [pickupDays.id],
+    relationName: 'orderReturnDay',
+  }),
 }));
 
 export const orderItemsRelations = relations(orderItems, ({ one }) => ({
@@ -666,7 +712,7 @@ export const pickupRecurringRulesRelations = relations(pickupRecurringRules, ({ 
   generatedDays: many(pickupDays),
 }));
 
-export const pickupDaysRelations = relations(pickupDays, ({ one }) => ({
+export const pickupDaysRelations = relations(pickupDays, ({ one, many }) => ({
   user: one(users, {
     fields: [pickupDays.userId],
     references: [users.id],
@@ -675,6 +721,9 @@ export const pickupDaysRelations = relations(pickupDays, ({ one }) => ({
     fields: [pickupDays.recurringRuleId],
     references: [pickupRecurringRules.id],
   }),
+  // Orders assigned this window as their pick-up / return window.
+  pickupOrders: many(orders, { relationName: 'orderPickupDay' }),
+  returnOrders: many(orders, { relationName: 'orderReturnDay' }),
 }));
 ```
 <!-- schema:end -->
@@ -710,9 +759,13 @@ don't resurrect this.
 - `messagesRelations`: one `unit` (nullable)
 - `setsRelations`: one `product`, many `setItems`; `setItemsRelations`: one `set`, one `item`
 - `itemAttributeValuesRelations`: one `item`, one `attribute` (→ `productAttributeKeys`)
-- `usersRelations`, `ordersRelations`, `orderItemsRelations`: unchanged from v2
+- `usersRelations`, `orderItemsRelations`: unchanged from v2
+- `ordersRelations`: one `user`, many `orderItems`,
+  one `pickupDay` and one `returnDay` (→ `pickupDays`, nullable; relationNames
+  `orderPickupDay` / `orderReturnDay`, since both FKs point at the same table)
 - `pickupRecurringRulesRelations`: one `createdBy` (→ `users`), many `generatedDays` (→ `pickupDays`)
-- `pickupDaysRelations`: one `user`, one `recurringRule` (→ `pickupRecurringRules`, nullable)
+- `pickupDaysRelations`: one `user`, one `recurringRule` (→ `pickupRecurringRules`, nullable),
+  many `pickupOrders` / `returnOrders` (→ `orders` assigned this window)
 
 ## Resolved
 
@@ -899,3 +952,53 @@ rope that was cut).
 - **Separate from reports**: unit notes hold admin-written history only.
   Member/moderator damage reports will be their own table later, assignable
   to a unit.
+
+## Schema addition: order time slots and assigned windows — #367
+A member picks one **pick-up time** (on `fromDate`) and one **return time**
+(on `toDate`) from the 15-minute slots of that day's pick-up windows, stored
+as `orders.pickupTime` / `returnTime` (HH:MM). When a moderator accepts the
+order, the windows offering those times are assigned to it
+(`orders.pickupDayId` / `returnDayId`, #343).
+
+Free-form time ranges were tried first and found too clunky in user
+testing, so members now just tap a time.
+
+- **Slots** (`src/lib/timeSlots.ts`, db-free): a window offers its start time
+  and every 15 minutes after it, the end itself not included. A 19:00-20:00
+  window offers 19:00, 19:15, 19:30 and 19:45. A window starting off the
+  quarter hour counts from its own start (18:10-18:40 offers 18:10 and
+  18:25). `validateOrderSlots` checks a member's two times: each must be a
+  slot of a window on that day and not already started (Oslo time), and on a
+  same-day rental the return time must come after the pick-up time (a DB
+  CHECK enforces that too).
+- **Both dates are pick-up days** (#336): a time can only come from a
+  window, so `fromDate` and `toDate` both need one. The calendar only lets
+  members click pick-up days. `createOrder` and `rescheduleOrder` check the
+  times against the windows (`getWindowsOnDate`) inside their transaction,
+  so a window deleted mid-request can't slip through (`invalid_time_slots`).
+- **Requesting**: `/reservation` shows the slots as chips under each day's
+  windows (`TimeSlotPicker.astro`) once the dates are picked. Started slots
+  are left out, and on a same-day rental return slots at or before the
+  pick-up time are disabled. A reschedule (still `requested`) replaces the
+  times together with the dates.
+- **Accepting** (#343): the review page shows the member's two times and the
+  window offering each (`findWindowForSlot`: the earliest-starting window,
+  then lowest id, when windows overlap). The moderator doesn't choose a
+  window. Accept is blocked if a time is no longer offered (a window was
+  deleted or changed: add one back or reject) or has passed. `acceptOrder`
+  re-checks this in its transaction and assigns the windows.
+- **Assigned windows** (`orders.pickupDayId` / `returnDayId`) stay null until
+  the order is accepted. There's no `onDelete`: `deleteSingleDay` /
+  `deleteRecurringRule` refuse (listing the order codes) while an order
+  still needs one of the affected windows (#369): a `scheduled` order its
+  pick-up and return window, an `active` one its return window
+  (`PICKUP_WINDOW_HOLDING_STATUSES` / `RETURN_WINDOW_HOLDING_STATUSES` in
+  `src/lib/orderStatus.ts`). Otherwise they clear the reference of orders
+  that are done with it (rejected, returned, cancelled, an active order's
+  past pick-up window) in the same transaction as the delete.
+- **Showing the times**: the confirm step, `/checkout/success` and
+  `/orders/[code]` show "date · time · place" for each side that's still
+  ahead (`getOrderTimes`), taking the place from the assigned window once
+  accepted.
+- **Later (#366)**: if the reservation moves to "start date plus a length",
+  the two time columns stay as they are.

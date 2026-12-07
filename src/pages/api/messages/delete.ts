@@ -1,13 +1,16 @@
 import { hasRole } from '../../../lib/auth';
-import { deleteMessage } from '../../../lib/messages';
+import { canDeleteMessage, deleteMessage } from '../../../lib/messages';
 import { withMessageIdAction } from '../../../lib/messages-http';
 
-// An admin may delete any message; a moderator may delete only their own
-// (matched on authorId, not the display-name snapshot in authorName — see
-// issue #225 and the messages.authorId comment in src/db/schema.ts). A
-// non-moderator falls through both checks and is denied.
+// Deleting needs at least moderator; then the same rule the UI uses to show
+// the delete button (canDeleteMessage): an admin may delete any message, a
+// moderator only their own (matched on authorId, not the display-name
+// snapshot in authorName — see issue #225 and the messages.authorId comment
+// in src/db/schema.ts).
+const forbidden = () => new Response('Forbidden', { status: 403 });
+
 export const POST = withMessageIdAction(deleteMessage, (locals, message) => {
-	if (hasRole(locals.user?.role, 'admin')) return null;
-	if (hasRole(locals.user?.role, 'moderator') && message.authorId !== null && message.authorId === locals.user?.id) return null;
-	return new Response('Forbidden', { status: 403 });
+	const role = locals.user?.role;
+	if (!hasRole(role, 'moderator')) return forbidden();
+	return canDeleteMessage(message, locals.user?.id ?? null, hasRole(role, 'admin')) ? null : forbidden();
 });

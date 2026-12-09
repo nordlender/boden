@@ -198,7 +198,8 @@ interface ComponentRow {
 	quantity: number;
 	item: {
 		name: string;
-		product: { title: string; attributeKeys: { name: string }[] } | null;
+		imageUrl: string | null;
+		product: { title: string; thumbnailImageUrl: string | null; attributeKeys: { name: string }[] } | null;
 		attributeValues: { value: string; attribute: { name: string } }[];
 	};
 }
@@ -272,10 +273,21 @@ function buildComponentDisplay(rows: ComponentRow[]): KitComponentDisplay[] {
 	return display;
 }
 
-export async function getKitComponentDisplayBulk(kitIds: number[]): Promise<Map<number, KitComponentDisplay[]>> {
+// A kit's contents as the shop shows them: the "Includes" breakdown, and
+// each component's photo in component order (kitComponents.id, which is
+// the order the admin listed them in — productSave.ts rewrites the rows on
+// every save). A component's photo is its own, else its product's, the
+// same fallback the shop uses for an item; null when it has neither.
+export interface KitComponentContent {
+	display: KitComponentDisplay[];
+	componentPhotos: { url: string | null; title: string }[];
+}
+
+export async function getKitComponentContentBulk(kitIds: number[]): Promise<Map<number, KitComponentContent>> {
 	if (kitIds.length === 0) return new Map();
 	const rows = await db.query.kitComponents.findMany({
 		where: (t, { inArray: inArrayCol }) => inArrayCol(t.kitId, kitIds),
+		orderBy: (t, { asc }) => asc(t.id),
 		with: {
 			item: {
 				with: {
@@ -293,11 +305,49 @@ export async function getKitComponentDisplayBulk(kitIds: number[]): Promise<Map<
 		rowsByKit.set(row.kitId, list);
 	}
 
-	const result = new Map<number, KitComponentDisplay[]>();
+	const result = new Map<number, KitComponentContent>();
 	for (const kitId of kitIds) {
-		result.set(kitId, buildComponentDisplay(rowsByKit.get(kitId) ?? []));
+		const kitRows = rowsByKit.get(kitId) ?? [];
+		result.set(kitId, {
+			display: buildComponentDisplay(kitRows),
+			componentPhotos: kitRows.map((row) => ({
+				url: row.item.imageUrl ?? row.item.product?.thumbnailImageUrl ?? null,
+				title: row.item.product?.title ?? row.item.name,
+			})),
+		});
 	}
 	return result;
+}
+
+export async function getKitComponentDisplayBulk(kitIds: number[]): Promise<Map<number, KitComponentDisplay[]>> {
+	const content = await getKitComponentContentBulk(kitIds);
+	return new Map([...content].map(([kitId, { display }]) => [kitId, display]));
+}
+
+// The photos a kit's shop page shows, in order: the kit's own photo first,
+// then — only when the admin turned on includeComponentPhotos — each
+// component's photo in component order. Components without a photo are
+// skipped, and a URL already shown (two components sharing a product photo,
+// or a component pictured by the kit's own fallback) is shown once. `alt`
+// is the kit's title for its own photo, the component's for the rest.
+export interface KitPhoto {
+	src: string;
+	alt: string;
+}
+
+export function kitPhotos(
+	kit: { imageUrl: string | null; title: string; includeComponentPhotos: boolean },
+	componentPhotos: { url: string | null; title: string }[],
+): KitPhoto[] {
+	const candidates = [{ url: kit.imageUrl, title: kit.title }, ...(kit.includeComponentPhotos ? componentPhotos : [])];
+	const photos: KitPhoto[] = [];
+	const seen = new Set<string>();
+	for (const { url, title } of candidates) {
+		if (!url || seen.has(url)) continue;
+		seen.add(url);
+		photos.push({ src: url, alt: title });
+	}
+	return photos;
 }
 
 export async function getKitComponentDisplay(kitId: number): Promise<KitComponentDisplay[]> {

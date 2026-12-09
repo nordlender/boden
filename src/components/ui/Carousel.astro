@@ -1,0 +1,127 @@
+---
+// A photo carousel that fills its parent (give the parent a size, e.g. an
+// aspect ratio). One photo renders as a plain <img>; two or more become a
+// horizontally scroll-snapped strip, so touch swipe and trackpad scrolling
+// are the browser's own, with visible previous/next buttons and an "n / m"
+// position. Focus inside the carousel and ←/→ step a photo, Home/End jump
+// to the ends. No photos renders the `empty` slot.
+//
+// Used by the product page (src/pages/products/[slug].astro) for a kit's
+// photo plus its components' photos (src/lib/kits.ts's kitPhotos); kept
+// generic so other pages can show several photos the same way.
+//
+// Each carousel wires itself up from its own markup, so several can share a
+// page, including hidden ones: the position is read back from the scroll
+// offset whenever the strip scrolls or resizes (a hidden carousel shown
+// again starts back at its first photo).
+import AppIcon from '../icons/AppIcon.astro';
+
+interface Props {
+	images: { src: string; alt: string }[];
+	// Accessible name of the carousel region, e.g. the product's title.
+	label: string;
+	// Load the first photo eagerly: true only for a carousel that is visible
+	// on first paint. The rest load lazily as they near the view.
+	eager?: boolean;
+	class?: string;
+}
+
+const { images, label, eager = false, class: className } = Astro.props;
+const count = images.length;
+const navButton =
+	'absolute top-1/2 z-10 flex size-11 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-surface text-text shadow-sm transition-opacity hover:bg-bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring disabled:pointer-events-none disabled:opacity-0';
+---
+
+{count === 0 && <slot name="empty" />}
+
+{
+	count === 1 && (
+		<img src={images[0].src} alt={images[0].alt} loading={eager ? 'eager' : 'lazy'} class:list={['h-full w-full object-cover', className]} />
+	)
+}
+
+{
+	count > 1 && (
+		<section data-carousel aria-roledescription="carousel" aria-label={label} class:list={['relative h-full w-full', className]}>
+			<ul
+				data-carousel-track
+				class="flex h-full w-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring [&::-webkit-scrollbar]:hidden"
+				tabindex="0"
+				aria-label={`${label}, photos`}
+			>
+				{images.map((image, index) => (
+					<li data-carousel-slide role="group" aria-roledescription="slide" aria-label={`${index + 1} of ${count}`} class="h-full w-full shrink-0 snap-start snap-always">
+						<img src={image.src} alt={image.alt} loading={eager && index === 0 ? 'eager' : 'lazy'} draggable="false" class="h-full w-full object-cover" />
+					</li>
+				))}
+			</ul>
+
+			<button type="button" data-carousel-prev aria-label="Previous photo" class:list={[navButton, 'left-3']} disabled>
+				<AppIcon name="carouselPrev" size={20} />
+			</button>
+			<button type="button" data-carousel-next aria-label="Next photo" class:list={[navButton, 'right-3']}>
+				<AppIcon name="carouselNext" size={20} />
+			</button>
+
+			<p data-carousel-position aria-live="polite" class="tabular absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full bg-surface px-3 py-1 text-xs font-semibold text-text shadow-sm">
+				<span class="sr-only">Photo </span><span data-carousel-current>1</span> / {count}
+			</p>
+		</section>
+	)
+}
+
+<script>
+	const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-carousel]')) {
+		const track = root.querySelector<HTMLElement>('[data-carousel-track]')!;
+		const slides = root.querySelectorAll<HTMLElement>('[data-carousel-slide]');
+		const prev = root.querySelector<HTMLButtonElement>('[data-carousel-prev]')!;
+		const next = root.querySelector<HTMLButtonElement>('[data-carousel-next]')!;
+		const current = root.querySelector<HTMLElement>('[data-carousel-current]')!;
+		const last = slides.length - 1;
+		let index = 0;
+
+		// The slide nearest the strip's left edge; each slide is the strip's
+		// full width, so that's just the offset divided by the width.
+		function readIndex(): number {
+			const width = track.clientWidth;
+			return width > 0 ? Math.min(Math.max(Math.round(track.scrollLeft / width), 0), last) : 0;
+		}
+
+		function render() {
+			index = readIndex();
+			prev.disabled = index === 0;
+			next.disabled = index === last;
+			const text = String(index + 1);
+			if (current.textContent !== text) current.textContent = text;
+		}
+
+		function goTo(target: number) {
+			const clamped = Math.min(Math.max(target, 0), last);
+			track.scrollTo({ left: clamped * track.clientWidth, behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+		}
+
+		let frame = 0;
+		track.addEventListener(
+			'scroll',
+			() => {
+				cancelAnimationFrame(frame);
+				frame = requestAnimationFrame(render);
+			},
+			{ passive: true },
+		);
+		// Also fires when a hidden carousel is shown again (its width goes
+		// from 0), and keeps the photo in place when the page is resized.
+		new ResizeObserver(render).observe(track);
+
+		prev.addEventListener('click', () => goTo(index - 1));
+		next.addEventListener('click', () => goTo(index + 1));
+		root.addEventListener('keydown', (event) => {
+			const target = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: last }[event.key];
+			if (target === undefined) return;
+			event.preventDefault();
+			goTo(target);
+		});
+	}
+</script>

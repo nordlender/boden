@@ -12,6 +12,8 @@
 //                                      row; a blank name means auto
 //             cellRef[] / cellKey[] / cellValue[]
 //   kits      kitRef[] / kitName[] / kitLabel[]   "s<id>" or "n<k>"
+//             kitComponentPhotos[]                the refs of kits whose shop
+//                                                 page shows component photos
 //             compRef[] / compItem[] / compQty[]  each kit's whole contents
 import { parseProductForm, type ProductDetailsInput } from './productForm';
 import { isPositiveInteger } from './http';
@@ -28,6 +30,7 @@ export interface KitRowInput {
 	ref: RowRef;
 	name: string;
 	label: string;
+	includeComponentPhotos: boolean;
 	components: { itemId: number; quantity: number }[];
 }
 
@@ -91,11 +94,19 @@ export function parseProductSaveForm(form: FormData): ParsedProductSave {
 	const kitRefs = strings(form, 'kitRef[]');
 	const kitNames = strings(form, 'kitName[]');
 	const kitLabels = strings(form, 'kitLabel[]');
+	// A checkbox: only the ticked kits' refs are posted.
+	const componentPhotoRefs = new Set(strings(form, 'kitComponentPhotos[]').map((raw) => raw.trim()));
 	const kits = new Map<string, KitRowInput>();
 	for (const [index, raw] of kitRefs.entries()) {
 		const ref = parseRef(raw, 's');
 		if (!ref) return { ok: false, error: 'Unknown kit row' };
-		kits.set(refKey(ref), { ref, name: kitNames[index] ?? '', label: (kitLabels[index] ?? '').trim(), components: [] });
+		kits.set(refKey(ref), {
+			ref,
+			name: kitNames[index] ?? '',
+			label: (kitLabels[index] ?? '').trim(),
+			includeComponentPhotos: componentPhotoRefs.has(raw.trim()),
+			components: [],
+		});
 	}
 	const compRefs = strings(form, 'compRef[]');
 	const compItems = strings(form, 'compItem[]');

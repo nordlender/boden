@@ -1,5 +1,4 @@
-import type { APIRoute } from 'astro';
-import { isPositiveInteger, json, jsonError, readJson, requireUser } from '../../../lib/http';
+import { isPositiveInteger, json, jsonError, readJson, withRole } from '../../../lib/http';
 import { getCartLineAvailability, isValidDateRange, type ReservationLine } from '../../../lib/reservation';
 import { getKitChildrenBulk, getValidKitIds, type KitChild } from '../../../lib/kits';
 
@@ -47,10 +46,7 @@ function resolveItemRequirements(
 // getCartLineAvailability. Requires auth: this queries other members'
 // orders (indirectly, via aggregated quantities only — no order details are
 // returned).
-export const POST: APIRoute = async ({ request, locals }) => {
-	const authError = requireUser(locals);
-	if (authError) return authError;
-
+export const POST = withRole('member', async ({ request }) => {
 	const body = await readJson(request);
 	if (!body) return jsonError('invalid_json', 400);
 
@@ -82,4 +78,4 @@ export const POST: APIRoute = async ({ request, locals }) => {
 	const availabilities = getCartLineAvailability({ from, to }, lines);
 
 	return json({ availabilities });
-};
+});

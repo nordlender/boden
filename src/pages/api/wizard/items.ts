@@ -5,17 +5,13 @@
 // Also gated by src/middleware/prefixes.ts's ROUTE_RULES ('/api/wizard'),
 // but that's defense-in-depth — keep this inline check too (see prefixes.ts).
 
-import type { APIRoute } from 'astro';
 import { createItem, ItemInputError } from '../../../lib/wizard';
 import { ProductKindConflictError } from '../../../lib/wizardArticles';
-import { requireAdmin } from '../../../lib/http';
+import { withRole } from '../../../lib/http';
 import { formText, readProductChoice, resolveProductChoice } from '../../../lib/articleCreateForm';
 import { withUnpublishedNotice } from '../../../lib/wizardRoutes';
 
-export const POST: APIRoute = async ({ request, redirect, locals, url }) => {
-	const forbidden = requireAdmin(locals);
-	if (forbidden) return forbidden;
-
+export const POST = withRole('admin', async ({ request, redirect, url }) => {
 	const form = await request.formData();
 	const choice = readProductChoice(form);
 	if (choice.kind === 'invalid') return new Response('Choose a product, or name the new one', { status: 400 });
@@ -32,4 +28,4 @@ export const POST: APIRoute = async ({ request, redirect, locals, url }) => {
 		if (error instanceof ItemInputError) return new Response(error.message, { status: 400 });
 		throw error;
 	}
-};
+});

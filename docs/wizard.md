@@ -139,7 +139,7 @@ tracking JS) associated with their panel's form via the `form=` attribute
 rather than DOM nesting, so the selection form never has to wrap the
 tables, and HTML forms can't nest.
 
-Auth: the whole of `/admin` and `/api/wizard` is gated to admins by `src/middleware/prefixes.ts`, and each endpoint also checks `requireAdmin`.
+Auth: the whole of `/admin` and `/api/wizard` is gated to admins by `src/middleware/prefixes.ts`, and each endpoint is also wrapped in `withRole('admin', …)` (the `[kind]` routes check `requireAdmin` via `readVariantRequest`).
 
 Set image: the Set dropdown's "Set image" opens `ImageMenu.astro` — pick from the uploaded-files explorer, upload a new file (`POST /api/admin/images`), or paste a URL — and applies it to all selected items via `/api/wizard/items/set-image`.
 

@@ -196,8 +196,8 @@ Only files in `src/lib/` touch the stock tables. Pages, API routes and component
 | `src/lib/kitWizard.ts` | Kit, Item | `getWizardKits`, `listComponentItemOptions`, `createKit`, `setKitsProduct` | `/admin/products`, `/api/wizard/kits*` |
 | `src/lib/kits.ts` | Kit, Item, Product | `getKitChildrenBulk`, `getKitChildrenDetailedBulk`, `getValidKitIds`, `resolveEntriesToItemQuantities`, `kitsThatFit`, `computeKitAvailability`, `getKitComponentDisplayBulk` | cart, orders, shop, reservation, kit wizard |
 | `src/lib/shop.ts` | Product, Item, Kit | `getShopItems`, `getShopKits`, `getShopGridProducts`, `getShopProductBySlug` | `/`, `/products/[slug]` |
-| `src/lib/cart.ts` | Item, Kit, Product | `getCartLines` (via `buildItemLines`, `buildKitLines`) | cart sidebar, `/reservation`, `/api/cart/*` |
-| `src/lib/availability.ts` | Item (+ Unit count) | `getStockCounts`, `getDailyAvailability`, `getAvailableForRange`, `getOccupiedToday`, `getOverbookedOrders`, `setDailyAvailability`, `getHandedOut`, `getRealAvailability` | shop, cart, reservation, orders, admin |
+| `src/lib/cart.ts` | Item, Kit, Product | `getCartLines` (via `buildItemLines`, `buildKitLines`), `loadCart` | `/api/cart` (cart sidebar), `/reservation`, `/reservation/confirm`, `/api/orders/create` |
+| `src/lib/availability.ts` | Item (+ Unit count) | `getStockCounts`, `getDailyAvailability`, `getAvailableForRange`, `getOccupiedToday`, `getOverbookedOrders`, `setDailyAvailability`, `getHandedOut`, `getRealAvailability` | shop, reservation, orders, admin |
 | `src/lib/availabilityCalendar.ts` | Item, Kit | `getProductArticleCalendars` | `/products/[slug]` |
 | `src/lib/reservation.ts` | Item | `getReservationAvailability`, `getCartLineAvailability` | `/api/reservation/availability`, `/api/orders/create` |
 | `src/lib/orders.ts` | Item, Kit | `createOrder`, `rescheduleOrder` | `/api/orders/*` |

@@ -4,6 +4,7 @@ import type { OrderStatus } from '../orderStatus';
 import {
 	acceptOrder,
 	confirmRetrieval,
+	getAcceptReadiness,
 	getFollowingRentalWorries,
 	getOrderDetail,
 	getOrderIdByCode,
@@ -65,7 +66,7 @@ vi.mock('../../db/client', async () => {
 	// so any order under test sharing that item/range comes back doubleBooked.
 	const [competingOrder] = await db
 		.insert(schema.orders)
-		.values({ orderCode: 'COMPETE', userId: 'member-1', fromDate: '2026-03-01', toDate: '2026-03-05' })
+		.values({ pickupTime: '18:00', returnTime: '19:00', orderCode: 'COMPETE', userId: 'member-1', fromDate: '2026-03-01', toDate: '2026-03-05' })
 		.returning();
 	// itemId 4 = the "Double Book Item" inserted above (see the module-level
 	// ITEM_DOUBLE_BOOK_ID comment) — hardcoded rather than referencing that
@@ -90,6 +91,8 @@ async function seedOrder(opts: {
 	status?: OrderStatus;
 	acceptedAt?: Date | null;
 	rejectedAt?: Date | null;
+	pickupTime?: string;
+	returnTime?: string;
 }) {
 	const { db } = await import('../../db/client');
 	const schema = await import('../../db/schema');
@@ -97,6 +100,8 @@ async function seedOrder(opts: {
 	const [order] = await db
 		.insert(schema.orders)
 		.values({
+			pickupTime: opts.pickupTime ?? '18:00',
+			returnTime: opts.returnTime ?? '19:00',
 			orderCode,
 			userId: 'member-1',
 			fromDate: opts.fromDate ?? '2026-04-01',
@@ -164,24 +169,105 @@ describe('getOrderIdByCode', () => {
 	});
 });
 
-describe('acceptOrder', () => {
-	it('accepts a pending order, setting acceptedAt and status to scheduled', async () => {
-		const { orderId } = await seedOrder({ itemId: ITEM_AVAILABLE_ID });
-		const result = await acceptOrder(orderId);
-		expect(result).toEqual({ ok: true });
-		const detail = await getOrderDetail(orderId);
-		expect(detail?.acceptedAt).toBeInstanceOf(Date);
-		expect(detail?.status).toBe('scheduled');
+describe('acceptOrder (#343)', () => {
+	// Each call gets its own dates (pick-up day N, return N+2, next order N+4, from
+	// 2026-06-10 on; the clock is pinned to 2026-05-01), so windows seeded by
+	// one test never offer another's order's times.
+	let seq = 0;
+	async function seedAcceptable() {
+		const { addDaysIso } = await import('../dates');
+		const fromDate = addDaysIso('2026-06-10', 4 * seq);
+		const toDate = addDaysIso(fromDate, 2);
+		seq += 1;
+		const { db } = await import('../../db/client');
+		const schema = await import('../../db/schema');
+		const seeded = await seedOrder({ itemId: ITEM_AVAILABLE_ID, fromDate, toDate, pickupTime: '18:30', returnTime: '11:15' });
+		const window = async (date: string, startTime: string, endTime: string) =>
+			(await db.insert(schema.pickupDays).values({ date, startTime, endTime, userId: 'moderator-1' }).returning())[0].id;
+		return {
+			...seeded,
+			fromDate,
+			toDate,
+			// Offers 18:30 (as does the later-starting overlap below), one that
+			// doesn't, and the return day's.
+			pickupWindow: await window(fromDate, '18:00', '20:00'),
+			overlappingWindow: await window(fromDate, '18:30', '21:00'),
+			otherWindow: await window(fromDate, '12:00', '13:00'),
+			returnWindow: await window(toDate, '11:00', '13:00'),
+		};
+	}
+	const times = (order: { fromDate: string; toDate: string }, pickupTime = '18:30', returnTime = '11:15') => ({ ...order, pickupTime, returnTime });
+
+	it("shows the window offering each of the member's times, with nothing blocking", async () => {
+		const order = await seedAcceptable();
+		const readiness = getAcceptReadiness(times(order), { date: '2026-05-01', time: '12:00' });
+		// Of two windows offering 18:30, the earlier-starting one.
+		expect(readiness.pickup).toMatchObject({ kind: 'pickup', date: order.fromDate, time: '18:30', window: { id: order.pickupWindow } });
+		expect(readiness.return).toMatchObject({ kind: 'return', date: order.toDate, time: '11:15', window: { id: order.returnWindow } });
+		expect(readiness.blockers).toEqual([]);
+	});
+
+	it('blocks a time no window offers any more', async () => {
+		const order = await seedAcceptable();
+		const readiness = getAcceptReadiness(times(order, '14:00'), { date: '2026-05-01', time: '12:00' });
+		expect(readiness.pickup.window).toBeNull();
+		expect(readiness.blockers).toEqual([{ error: 'no_window', kind: 'pickup', date: order.fromDate, time: '14:00' }]);
+	});
+
+	it('blocks only on the passed start date once the pick-up day is over', async () => {
+		const order = await seedAcceptable();
+		const { addDaysIso } = await import('../dates');
+		const readiness = getAcceptReadiness(times(order, '14:00'), { date: addDaysIso(order.fromDate, 1), time: '12:00' });
+		expect(readiness.blockers).toEqual([{ error: 'start_date_passed' }]);
+	});
+
+	it('blocks a time today that has already started', async () => {
+		const order = await seedAcceptable();
+		expect(getAcceptReadiness(times(order), { date: order.fromDate, time: '18:15' }).blockers).toEqual([]);
+		expect(getAcceptReadiness(times(order), { date: order.fromDate, time: '18:30' }).blockers).toEqual([
+			{ error: 'time_passed', kind: 'pickup', date: order.fromDate, time: '18:30' },
+		]);
+		expect(acceptOrder(order.orderId, { date: order.fromDate, time: '19:00' })).toEqual({
+			ok: false,
+			error: 'time_passed',
+			kind: 'pickup',
+			date: order.fromDate,
+			time: '18:30',
+		});
+	});
+
+	it('accepts by assigning the windows offering the times, stamping acceptedAt and moving to scheduled', async () => {
+		const order = await seedAcceptable();
+		expect(acceptOrder(order.orderId)).toEqual({ ok: true });
+		const { db } = await import('../../db/client');
+		const row = await db.query.orders.findFirst({ where: (t, { eq }) => eq(t.id, order.orderId) });
+		expect(row).toMatchObject({ status: 'scheduled', pickupDayId: order.pickupWindow, returnDayId: order.returnWindow });
+		expect(row?.acceptedAt).toBeInstanceOf(Date);
+	});
+
+	it('refuses when the window offering a time was deleted, leaving the order requested', async () => {
+		const order = await seedAcceptable();
+		const { db } = await import('../../db/client');
+		const schema = await import('../../db/schema');
+		const { inArray } = await import('drizzle-orm');
+		await db.delete(schema.pickupDays).where(inArray(schema.pickupDays.id, [order.pickupWindow, order.overlappingWindow]));
+		expect(acceptOrder(order.orderId)).toEqual({ ok: false, error: 'no_window', kind: 'pickup', date: order.fromDate, time: '18:30' });
+		expect((await getOrderDetail(order.orderId))?.status).toBe('requested');
+	});
+
+	it('refuses an order whose pick-up date has passed', async () => {
+		const { orderId } = await seedOrder({ itemId: ITEM_AVAILABLE_ID, fromDate: '2026-04-20', toDate: '2026-05-03' });
+		expect(acceptOrder(orderId)).toEqual({ ok: false, error: 'start_date_passed' });
 	});
 
 	it('fails with not_pending_review for an order that is already accepted', async () => {
 		const { orderId } = await seedOrder({ itemId: ITEM_AVAILABLE_ID, status: 'scheduled', acceptedAt: new Date() });
-		expect(await acceptOrder(orderId)).toEqual({ ok: false, error: 'not_pending_review' });
+		expect(acceptOrder(orderId)).toEqual({ ok: false, error: 'not_pending_review' });
 	});
 
 	it('fails with not_pending_review for an order that is already rejected', async () => {
 		const { orderId } = await seedOrder({ itemId: ITEM_AVAILABLE_ID, status: 'rejected', rejectedAt: new Date() });
-		expect(await acceptOrder(orderId)).toEqual({ ok: false, error: 'not_pending_review' });
+		expect(acceptOrder(orderId)).toEqual({ ok: false, error: 'not_pending_review' });
 	});
 });
 
@@ -271,7 +357,7 @@ describe('getFollowingRentalWorries', () => {
 		const schema = await import('../../db/schema');
 		const [followingOrder] = await db
 			.insert(schema.orders)
-			.values({ orderCode: 'FOLLOW1', userId: 'member-1', fromDate: '2026-05-05', toDate: '2026-05-10' })
+			.values({ pickupTime: '18:00', returnTime: '19:00', orderCode: 'FOLLOW1', userId: 'member-1', fromDate: '2026-05-05', toDate: '2026-05-10' })
 			.returning();
 		await db.insert(schema.orderItems).values({ orderId: followingOrder.id, itemId: ITEM_FOLLOWING_ID, requestedQuantity: 1 });
 

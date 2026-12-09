@@ -25,6 +25,10 @@ export interface ReservationDateRange {
 	to: string; // YYYY-MM-DD
 }
 
+// Date-only checks. That both days are pick-up days (#336) follows from the
+// member's time slots, which order creation and reschedule check against the
+// windows inside their transaction (validateOrderSlots in
+// src/lib/timeSlots.ts).
 export function isValidDateRange(range: Partial<ReservationDateRange>): range is ReservationDateRange {
 	if (!range.from || !range.to) return false;
 	if (!isIsoDate(range.from) || !isIsoDate(range.to)) return false;
@@ -81,7 +85,7 @@ export function getReservationAvailability(
 // multiplied by however many of the kit are requested) by whoever built
 // this — see kits.ts's resolveEntriesToItemQuantities/getKitChildrenBulk.
 export interface ReservationLine {
-	key: string; // cart.ts's entryKey — 'item:<id>' or 'kit:<id>'
+	key: string; // cartEntries.ts's entryKey — 'item:<id>' or 'kit:<id>'
 	itemRequirements: { itemId: number; quantity: number }[];
 }
 

@@ -89,7 +89,7 @@ const iconName = typeof entry === 'string' ? entry : entry[variant as keyof type
 | `{select_all_icon}` | "All" option in the select menu | `tabler:circle-asterisk` | |
 | `{select_invert_icon}` | "Invert" option in the select menu | `tabler:percentage-50` | |
 | `{dropdown_icon}` | generic dropdown trigger chevron | `chevron-down` (closed) / `chevron-up` (open) | reused by the Set dropdown. Animated with morphicons, not `<AppIcon>` — see "Morphing the dynamic icons" |
-| *(not a wizard-doc placeholder)* | trash / "Delete n item(s)" button | `tabler:trash` | `icons.ts`'s `trash` key |
+| *(not a wizard-doc placeholder)* | trash / Delete button | `trash` (default) / `trash-off` (hover) | animated with morphicons via `MorphButton action="delete"` (`deleteIcon` in `icon-nodes.ts`), not an `icons.ts` key |
 | *(not a wizard-doc placeholder)* | inline edit trigger next to an attribute's value in the details box | `tabler:pencil` | `icons.ts`'s `edit` key |
 | *(not a wizard-doc placeholder)* | main-section search bar | `tabler:search` | `docs/wizard.md` calls for a search bar but doesn't assign it an icon; added here |
 

@@ -8,6 +8,24 @@ import type { ActionIconKey } from './icon-nodes';
 export type ButtonVariant = 'primary' | 'secondary' | 'primary-outline' | 'danger' | 'danger-filled' | 'ghost';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
+/**
+ * The element attributes every button component accepts — rendered by
+ * ButtonBase.astro, so a new one is added here once rather than per button.
+ */
+export interface ButtonElementProps {
+	type?: 'button' | 'submit' | 'reset';
+	/** Renders a link instead of a <button>. */
+	href?: string;
+	disabled?: boolean;
+	class?: string;
+	/** Submit a different <form> than the one the button sits in (e.g. the wizard's ButtonStrip). */
+	form?: string;
+	formaction?: string;
+	/** Native Popover API trigger — opens a Popover.astro without a script (see ActionPopover.astro). */
+	popovertarget?: string;
+	popovertargetaction?: 'show' | 'hide' | 'toggle';
+}
+
 export const variantClasses: Record<ButtonVariant, string> = {
 	primary:
 		'bg-accent font-semibold text-on-accent hover:bg-accent-hover disabled:bg-disabled-bg disabled:text-disabled-text',

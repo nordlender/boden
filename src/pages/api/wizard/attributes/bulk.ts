@@ -4,15 +4,11 @@
 // product (one attribute template). key[]/value[] are parallel repeatable
 // fields — the standard plain-form pattern for this, zipped below.
 
-import type { APIRoute } from 'astro';
 import { setBulkAttributeValues } from '../../../../lib/wizard';
-import { requireAdmin, safeRedirectTarget, isPositiveInteger } from '../../../../lib/http';
+import { isPositiveInteger, safeRedirectTarget, withRole } from '../../../../lib/http';
 import { withUnpublishedNotice } from '../../../../lib/wizardRoutes';
 
-export const POST: APIRoute = async ({ request, redirect, locals, url }) => {
-	const forbidden = requireAdmin(locals);
-	if (forbidden) return forbidden;
-
+export const POST = withRole('admin', async ({ request, redirect, url }) => {
 	const form = await request.formData();
 	// isPositiveInteger, not bare Number.isInteger: a tampered/malformed
 	// itemIds entry (or Number('') from a blank one) coerces to 0, which
@@ -43,4 +39,4 @@ export const POST: APIRoute = async ({ request, redirect, locals, url }) => {
 	}
 
 	return redirect(withUnpublishedNotice(safeRedirectTarget(form, url.origin), url.origin, result.unpublished));
-};
+});

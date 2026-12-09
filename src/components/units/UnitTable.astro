@@ -17,13 +17,11 @@ interface Props {
 	notesByUnit: Map<number, MessageRow[]>;
 	// Keyed by item id. Only for listings that mix units of several items.
 	itemsById?: Map<number, UnitItemRef>;
-	currentUserId: string | null;
-	isAdmin: boolean;
 	today: string;
 	redirectTo: string;
 }
 
-const { title, units, emptyText, notesByUnit, itemsById, currentUserId, isAdmin, today, redirectTo } = Astro.props;
+const { title, units, emptyText, notesByUnit, itemsById, today, redirectTo } = Astro.props;
 ---
 <section class={cardClasses}>
 	<h2 class={cardHeaderClasses}>{title}</h2>
@@ -37,8 +35,6 @@ const { title, units, emptyText, notesByUnit, itemsById, currentUserId, isAdmin,
 					unit={unit}
 					item={itemsById?.get(unit.itemId)}
 					notes={notesByUnit.get(unit.id) ?? []}
-					currentUserId={currentUserId}
-					isAdmin={isAdmin}
 					today={today}
 					redirectTo={redirectTo}
 				/>

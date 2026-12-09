@@ -1,8 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   requireAdmin,
-  requireModerator,
-  requireUser,
+  withRole,
   safeRedirectTarget,
   isPositiveInteger,
   requirePositiveIntFields,
@@ -168,37 +167,28 @@ describe('requireAdmin', () => {
   });
 });
 
-describe('requireModerator', () => {
-  it('returns null when the user is a moderator', () => {
-    expect(
-      requireModerator({ user: { id: '1', email: 'a@b.com', name: null, role: 'moderator' } } as never),
-    ).toBeNull();
+describe('withRole', () => {
+  const member = { id: '1', email: 'a@b.com', name: null, role: 'member' } as const;
+  const admin = { ...member, role: 'admin' } as const;
+  const call = (route: ReturnType<typeof withRole>, user: unknown) => route({ locals: { user } } as never) as Promise<Response>;
+  const echo = withRole('moderator', (_ctx, user) => new Response(user.id));
+
+  it('answers 401 without running the handler when anonymous', async () => {
+    expect((await call(echo, null)).status).toBe(401);
   });
 
-  it('returns null when the user is an admin, since admins always have at least moderator permissions', () => {
-    expect(requireModerator({ user: { id: '1', email: 'a@b.com', name: null, role: 'admin' } } as never)).toBeNull();
+  it('answers 403 below the minimum role', async () => {
+    expect((await call(echo, member)).status).toBe(403);
   });
 
-  it('returns a 401 Response when there is no user', () => {
-    const res = requireModerator({ user: null } as never);
-    expect(res).toBeInstanceOf(Response);
-    expect(res?.status).toBe(401);
+  it('runs the handler with the user at or above the minimum role', async () => {
+    const res = await call(echo, admin);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe('1');
   });
 
-  it('returns a 403 Response when the user is a plain member', () => {
-    const res = requireModerator({ user: { id: '1', email: 'a@b.com', name: null, role: 'member' } } as never);
-    expect(res).toBeInstanceOf(Response);
-    expect(res?.status).toBe(403);
-  });
-});
-
-describe('requireUser', () => {
-  it('returns a 401 Response when there is no user', () => {
-    expect(requireUser({ user: null } as never)?.status).toBe(401);
-  });
-
-  it('returns null for a signed-in user', () => {
-    expect(requireUser({ user: { id: '1', email: 'a@b.com', name: null, role: 'member' } } as never)).toBeNull();
+  it("lets any signed-in user through 'member'", async () => {
+    expect((await call(withRole('member', () => new Response('ok')), member)).status).toBe(200);
   });
 });
 

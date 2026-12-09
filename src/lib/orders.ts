@@ -1,13 +1,18 @@
 import { db, type Tx } from '../db/client';
 import { items, orders, orderItems } from '../db/schema';
 import { and, eq, inArray } from 'drizzle-orm';
-import type { CartEntry } from './cart';
+import type { CartEntry } from './cartEntries';
 import type { Role } from './auth';
 import { getValidKitIds, resolveEntriesToItemQuantities } from './kits';
 import { isForeignKeyViolation, isUniqueConstraintViolation } from './db-errors';
 import { getReservationAvailability, isValidDateRange } from './reservation';
+import { getWindowsOnDate } from './pickupDays';
+import { validateOrderSlots, type OrderSlotError, type OrderSlots } from './timeSlots';
+import { timeNowOslo } from './dates';
 import { MEMBER_CANCELLABLE_STATUS, MEMBER_DELETABLE_STATUS, type OrderStatus } from './orderStatus';
 import { generateOrderCode } from './orderCode';
+import { toOrderItemView } from './orderItemView';
+import { formatAttributes } from './attributes';
 
 const MAX_ORDER_CODE_ATTEMPTS = 5;
 
@@ -21,6 +26,36 @@ class UnavailableItemsError extends Error {
   }
 }
 
+// Thrown inside the create/reschedule transaction when the member's chosen
+// pick-up or return time isn't (or no longer is) a slot of that day's
+// pick-up windows, or has passed — see validateOrderSlots.
+class InvalidTimeSlotsError extends Error {
+  constructor(public detail: OrderSlotError) {
+    super('invalid_time_slots');
+  }
+}
+
+// The member's times must be slots of the pick-up windows on fromDate /
+// toDate (src/lib/timeSlots.ts), so both dates are pick-up days. Checked
+// inside the create/reschedule transaction so a window deleted mid-request
+// can't slip through.
+function assertSlotsOffered(tx: Tx, dates: { fromDate: string; toDate: string }, times: OrderSlots): void {
+  const windows = { pickup: getWindowsOnDate(dates.fromDate, tx), return: getWindowsOnDate(dates.toDate, tx) };
+  const result = validateOrderSlots(times, dates, windows, timeNowOslo());
+  if (!result.ok) throw new InvalidTimeSlotsError(result.detail);
+}
+
+// Thrown by insertOrder when an order already exists for the cart id being
+// ordered (orders.cartId) — a double-click or a resubmitted checkout form.
+class AlreadyOrderedError extends Error {
+  constructor(
+    public orderCode: string,
+    public userId: string,
+  ) {
+    super('already_ordered');
+  }
+}
+
 export type CreateOrderInput = {
   userId: string;
   // Role of the member creating the order, used to pick the order code's
@@ -30,6 +65,9 @@ export type CreateOrderInput = {
   cartEntries: CartEntry[];
   fromDate: string;
   toDate: string;
+  // The member's chosen pick-up (on fromDate) and return (on toDate) times,
+  // each a slot of that day's pick-up windows — see validateOrderSlots.
+  times: OrderSlots;
   // Snapshot of the checkout form's contact fields — see schema.ts's
   // orders.contactName/contactEmail/contactMobile doc comment.
   contactName: string;
@@ -43,13 +81,21 @@ export type CreateOrderInput = {
   // see schema.ts's orders.disclaimerAcceptedAt doc comment. Required for
   // every submitter at the API layer, so real submissions always pass true.
   disclaimerAccepted: boolean;
+  // The cart cookie's id (src/lib/cart.ts's Cart) — stored on the order, at
+  // most one order per cart id.
+  cartId: string;
 };
 
 export type CreateOrderResult =
   | { ok: true; orderId: number; orderCode: string }
   | { ok: false; error: 'empty_cart' }
+  | { ok: false; error: 'invalid_dates' }
+  | { ok: false; error: 'invalid_time_slots'; detail: OrderSlotError }
   | { ok: false; error: 'unavailable'; unavailableItemIds: number[] }
-  | { ok: false; error: 'user_not_found' };
+  | { ok: false; error: 'user_not_found' }
+  // This cart was already ordered. orderCode is that order when it's the
+  // same member's; null if the id belongs to someone else's order.
+  | { ok: false; error: 'already_ordered'; orderCode: string | null };
 
 function insertOrder(
   tx: Tx,
@@ -59,6 +105,7 @@ function insertOrder(
     note: string | null;
     fromDate: string;
     toDate: string;
+    times: OrderSlots;
     // Always already resolved down to real items (see
     // resolveEntriesToItemQuantities) — a kit never reaches this far; orders
     // always reference items, never kits (see schema.ts's `kits` comment).
@@ -69,8 +116,23 @@ function insertOrder(
     hasUnpaidFees: boolean | null;
     userIsMember: boolean | null;
     disclaimerAccepted: boolean;
+    cartId: string;
   },
 ) {
+  // First, so a second submit of an already-ordered cart is recognised as
+  // such rather than failing the availability check against its own first
+  // order. Inside the transaction, so two concurrent submits of the same
+  // cart can't both get past it (the unique index on orders.cartId backs
+  // this up).
+  const existing = tx
+    .select({ orderCode: orders.orderCode, userId: orders.userId })
+    .from(orders)
+    .where(eq(orders.cartId, input.cartId))
+    .get();
+  if (existing) {
+    throw new AlreadyOrderedError(existing.orderCode, existing.userId);
+  }
+
   // Re-check availability inside the same transaction as the insert below —
   // the live preview at POST /api/reservation/availability is advisory only
   // (the member can change dates/cart between checking and submitting, or
@@ -78,6 +140,7 @@ function insertOrder(
   // point. Doing it here rather than before the transaction closes the race
   // between two members submitting overlapping requests concurrently: the
   // check and the insert commit atomically together.
+  assertSlotsOffered(tx, input, input.times);
   const availabilities = getReservationAvailability({ from: input.fromDate, to: input.toDate }, input.entries, undefined, tx);
   const unavailableItemIds = availabilities.filter((a) => !a.available).map((a) => a.itemId);
   if (unavailableItemIds.length > 0) {
@@ -95,12 +158,15 @@ function insertOrder(
           note: input.note,
           fromDate: input.fromDate,
           toDate: input.toDate,
+          pickupTime: input.times.pickup,
+          returnTime: input.times.return,
           contactName: input.contactName,
           contactEmail: input.contactEmail,
           contactMobile: input.contactMobile,
           hasUnpaidFees: input.hasUnpaidFees,
           userIsMember: input.userIsMember,
           disclaimerAcceptedAt: input.disclaimerAccepted ? new Date() : null,
+          cartId: input.cartId,
         })
         .returning({ id: orders.id, orderCode: orders.orderCode })
         .get();
@@ -133,8 +199,9 @@ function insertOrder(
 //
 // Deliberately not checked here: item/kit product.status. Unlike
 // getCartLines (src/lib/cart.ts), this doesn't drop an entry whose product
-// was unpublished after it was added to the cart — so a stale/tampered cart
-// can still produce an orderItems row for it. Accepted for now rather than
+// was unpublished after it was added to the cart. /api/orders/create only
+// accepts the lines getCartLines showed, so this is just the window between
+// the confirm page and the insert. Accepted for now rather than
 // fixed here: the not-yet-built moderator hand-out flow is expected to (a)
 // warn when an order contains an item that's since become
 // archived/unpublished, and (b) let the moderator hand out only a subset of
@@ -157,6 +224,9 @@ async function resolveOrderableEntries(cartEntries: CartEntry[]): Promise<CartEn
 }
 
 export async function createOrder(input: CreateOrderInput): Promise<CreateOrderResult> {
+  if (!isValidDateRange({ from: input.fromDate, to: input.toDate })) {
+    return { ok: false, error: 'invalid_dates' };
+  }
   const entriesToOrder = await resolveOrderableEntries(input.cartEntries);
   if (entriesToOrder.length === 0) {
     return { ok: false, error: 'empty_cart' };
@@ -179,6 +249,7 @@ export async function createOrder(input: CreateOrderInput): Promise<CreateOrderR
         note: input.note,
         fromDate: input.fromDate,
         toDate: input.toDate,
+        times: input.times,
         entries: resolvedEntries,
         contactName: input.contactName,
         contactEmail: input.contactEmail,
@@ -186,21 +257,39 @@ export async function createOrder(input: CreateOrderInput): Promise<CreateOrderR
         hasUnpaidFees: input.hasUnpaidFees,
         userIsMember: input.userIsMember,
         disclaimerAccepted: input.disclaimerAccepted,
+        cartId: input.cartId,
       }),
     );
     return { ok: true, orderId: result.id, orderCode: result.orderCode };
   } catch (err) {
+    if (err instanceof AlreadyOrderedError) {
+      return { ok: false, error: 'already_ordered', orderCode: err.userId === input.userId ? err.orderCode : null };
+    }
     if (err instanceof UnavailableItemsError) {
       return { ok: false, error: 'unavailable', unavailableItemIds: err.itemIds };
     }
+    if (err instanceof InvalidTimeSlotsError) {
+      return { ok: false, error: 'invalid_time_slots', detail: err.detail };
+    }
     // orders.userId is a FK sourced from the checkout route's ambient
-    // session id (locals.user!.id) rather than a freshly-looked-up row —
+    // session id (the signed-in user's id) rather than a freshly-looked-up row —
     // same defensive-only case as moderatorOrders.ts's confirmRetrieval.
     if (isForeignKeyViolation(err)) {
       return { ok: false, error: 'user_not_found' };
     }
     throw err;
   }
+}
+
+// The member's order placed from this cart id, if any — lets the order route
+// send a resubmitted checkout to the order it already created instead of
+// treating it as a changed cart.
+export async function findOrderCodeForCart(userId: string, cartId: string): Promise<string | null> {
+  const order = await db.query.orders.findFirst({
+    where: (t, { and: andOp, eq: eqCol }) => andOp(eqCol(t.cartId, cartId), eqCol(t.userId, userId)),
+    columns: { orderCode: true },
+  });
+  return order?.orderCode ?? null;
 }
 
 // Follow-up read for deleteOrder/cancelOrder when their guarded write matched
@@ -234,30 +323,65 @@ type OrderRowSource = Pick<OrderRow, 'orderCode' | 'status' | 'fromDate' | 'toDa
 };
 
 // `withCustomer: false` leaves customerName out — for the member's own list,
-// where it would only repeat their own name.
-export function toOrderRow(order: OrderRowSource, { withCustomer = true }: { withCustomer?: boolean } = {}): OrderRow {
+// where it would only repeat their own name. `itemLabel` names each line; it
+// defaults to the internal items.name, which only the admin/moderator lists
+// should use — the member's list passes memberItemLabel.
+export function toOrderRow<S extends OrderRowSource>(
+  order: S,
+  {
+    withCustomer = true,
+    itemLabel = (oi) => oi.item.name,
+  }: { withCustomer?: boolean; itemLabel?: (oi: S['orderItems'][number]) => string } = {},
+): OrderRow {
   return {
     orderCode: order.orderCode,
     status: order.status,
     fromDate: order.fromDate,
     toDate: order.toDate,
-    // users.name is nullable (set from the external OAuth provider) — fall
-    // back to the checkout-time contact name snapshot.
-    ...(withCustomer && { customerName: order.user?.name || order.contactName }),
+    // users.name is nullable (set from the external OAuth provider), and a
+    // blank or whitespace-only name counts as missing — fall back to the
+    // checkout-time contact name snapshot.
+    ...(withCustomer && { customerName: order.user?.name?.trim() || order.contactName }),
     items: order.orderItems.map((oi) => ({
-      itemName: oi.item.name,
+      itemName: itemLabel(oi),
       requestedQuantity: oi.requestedQuantity,
     })),
   };
+}
+
+// Member-facing line label: the product title plus the variant values, e.g.
+// "Edelrid Harness (Green / M)". items.name is an internal/admin-only label
+// (see src/db/schema.ts); toOrderItemView falls back to it only for an item
+// with no product, where it's still more useful than a generic placeholder.
+function memberItemLabel(source: Parameters<typeof toOrderItemView>[0]): string {
+  const { itemName, attributes } = toOrderItemView(source);
+  return attributes.length ? `${itemName} (${formatAttributes(attributes)})` : itemName;
 }
 
 export async function getMemberOrderRows(userId: string): Promise<OrderRow[]> {
   const memberOrders = await db.query.orders.findMany({
     where: (t, { eq: eqCol }) => eqCol(t.userId, userId),
     orderBy: (t, { desc }) => [desc(t.createdAt)],
-    with: { orderItems: { with: { item: true } } },
+    with: {
+      orderItems: {
+        columns: { requestedQuantity: true },
+        with: {
+          item: {
+            columns: { name: true, imageUrl: true },
+            with: {
+              // Only what memberItemLabel → toOrderItemView reads.
+              product: { columns: { slug: true, title: true, thumbnailImageUrl: true } },
+              attributeValues: {
+                columns: { value: true },
+                with: { attribute: { columns: { name: true, sortOrder: true } } },
+              },
+            },
+          },
+        },
+      },
+    },
   });
-  return memberOrders.map((order) => toOrderRow(order, { withCustomer: false }));
+  return memberOrders.map((order) => toOrderRow(order, { withCustomer: false, itemLabel: memberItemLabel }));
 }
 
 export interface PendingRequestRow extends OrderRow {
@@ -297,11 +421,14 @@ export async function getMemberOrder(orderCode: string, userId: string) {
   if (!orderCode || !userId) return undefined;
   return db.query.orders.findFirst({
     where: (t, { eq: eqCol }) => and(eqCol(t.orderCode, orderCode), eqCol(t.userId, userId)),
-    // product + attributeValues feed toOrderItemView (src/lib/orderItemView.ts).
+    // product + attributeValues feed toOrderItemView (src/lib/orderItemView.ts);
+    // pickupDay / returnDay are the confirmed windows (#343).
     with: {
       orderItems: {
         with: { item: { with: { product: true, attributeValues: { with: { attribute: true } } } } },
       },
+      pickupDay: true,
+      returnDay: true,
     },
   });
 }
@@ -373,13 +500,16 @@ export async function cancelOrder(input: CancelOrderInput): Promise<CancelOrderR
   return { ok: false, error: 'not_cancellable', status };
 }
 
-export type RescheduleOrderInput = { orderCode: string; userId: string; fromDate: string; toDate: string };
+// New dates always come with new times: the old times are slots of the old
+// dates' windows, so both are replaced.
+export type RescheduleOrderInput = { orderCode: string; userId: string; fromDate: string; toDate: string; times: OrderSlots };
 
 export type RescheduleOrderResult =
   | { ok: true; fromDate: string; toDate: string }
   | { ok: false; error: 'not_found' }
   | { ok: false; error: 'not_modifiable'; status: string }
   | { ok: false; error: 'invalid_dates' }
+  | { ok: false; error: 'invalid_time_slots'; detail: OrderSlotError }
   | { ok: false; error: 'unavailable'; unavailableItemIds: number[] };
 
 // Thrown inside the transaction below when the order's status changed to
@@ -437,6 +567,7 @@ export async function rescheduleOrder(input: RescheduleOrderInput): Promise<Resc
       if (current.status !== 'requested') {
         throw new OrderNotModifiableError(current.status);
       }
+      assertSlotsOffered(tx, input, input.times);
 
       const availabilities = getReservationAvailability(
         { from: input.fromDate, to: input.toDate },
@@ -449,7 +580,10 @@ export async function rescheduleOrder(input: RescheduleOrderInput): Promise<Resc
         throw new UnavailableItemsError(unavailableItemIds);
       }
 
-      tx.update(orders).set({ fromDate: input.fromDate, toDate: input.toDate }).where(eq(orders.id, order.id)).run();
+      tx.update(orders)
+        .set({ fromDate: input.fromDate, toDate: input.toDate, pickupTime: input.times.pickup, returnTime: input.times.return })
+        .where(eq(orders.id, order.id))
+        .run();
     });
   } catch (err) {
     if (err instanceof UnavailableItemsError) {
@@ -460,6 +594,9 @@ export async function rescheduleOrder(input: RescheduleOrderInput): Promise<Resc
     }
     if (err instanceof OrderGoneError) {
       return { ok: false, error: 'not_found' };
+    }
+    if (err instanceof InvalidTimeSlotsError) {
+      return { ok: false, error: 'invalid_time_slots', detail: err.detail };
     }
     throw err;
   }

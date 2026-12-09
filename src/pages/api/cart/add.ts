@@ -1,15 +1,11 @@
-// Not covered by src/middleware/index.ts's route-prefix gate (that only
-// matches /cart, /checkout, /orders, /moderator, /admin — not /api/...),
-// same as src/pages/api/orders/create.ts and the wizard API routes. Adding
-// to the cart is deliberately allowed for anyone (no auth check here) —
-// src/middleware/index.ts already gates /cart itself to signed-in members,
-// and checkout (src/pages/api/orders/create.ts) re-checks auth again before
-// an order is actually created.
+// "Add to cart" on a product page (VariantPicker.astro's form). No auth
+// check: anyone can fill a cart (it's their own cookie); ordering
+// (/api/orders/create) is what requires a signed-in member.
 
 import type { APIRoute } from 'astro';
 import { addToCart } from '../../../lib/cart';
 import { cartEntryRef, isCartEntryAvailable, parseCartEntryKind } from '../../../lib/cart-http';
-import { safeRedirectTarget } from '../../../lib/http';
+import { isPositiveInteger, safeRedirectTarget } from '../../../lib/http';
 
 export const POST: APIRoute = async ({ request, cookies, redirect, url: requestUrl }) => {
 	const form = await request.formData();
@@ -25,7 +21,7 @@ export const POST: APIRoute = async ({ request, cookies, redirect, url: requestU
 	const rawQuantity = form.get('quantity');
 	const quantity = rawQuantity === null || rawQuantity === '' ? 1 : Number(rawQuantity);
 
-	if (!Number.isInteger(quantity) || quantity <= 0) {
+	if (!isPositiveInteger(quantity)) {
 		return new Response('Invalid quantity', { status: 400 });
 	}
 
@@ -35,7 +31,7 @@ export const POST: APIRoute = async ({ request, cookies, redirect, url: requestU
 	}
 
 	const id = Number(kind === 'item' ? rawItemId : rawKitId);
-	if (!Number.isInteger(id) || id <= 0) {
+	if (!isPositiveInteger(id)) {
 		return new Response(kind === 'item' ? 'Invalid item' : 'Invalid kit', { status: 400 });
 	}
 

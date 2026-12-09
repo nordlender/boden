@@ -6,6 +6,7 @@ import { getRealAvailability } from './availability';
 import { itemStockExtras } from './units';
 import { assertProductAcceptsKind } from './wizardArticles';
 import { autoArticleName, isAutoName, resolveArticleName } from './articleNames';
+import { slugify, uniqueSlug } from './slug';
 
 export interface WizardAttribute {
 	key: string;
@@ -30,13 +31,9 @@ export interface WizardItem {
 	missingAttributeTemplate: boolean;
 }
 
-function slugify(input: string): string {
-	const base = input
-		.toLowerCase()
-		.trim()
-		.replace(/[^a-z0-9]+/g, '-')
-		.replace(/^-+|-+$/g, '');
-	return base || 'item';
+// Runs on the caller's transaction — see uniqueSlug.
+function uniqueItemSlug(tx: Tx, name: string): string {
+	return uniqueSlug(slugify(name, 'item'), (slug) => !!tx.select({ id: items.id }).from(items).where(eq(items.slug, slug)).get());
 }
 
 export async function getWizardItems(): Promise<{ unassigned: WizardItem[]; assigned: WizardItem[] }> {
@@ -197,7 +194,7 @@ export async function createItem(input: {
 
 		const created = tx
 			.insert(items)
-			.values({ name, slug: uniqueItemSlugTx(tx, name), imageUrl: input.imageUrl?.trim() || null, productId: input.productId ?? null })
+			.values({ name, slug: uniqueItemSlug(tx, name), imageUrl: input.imageUrl?.trim() || null, productId: input.productId ?? null })
 			.returning({ id: items.id })
 			.get();
 		if (unitCount > 0) {
@@ -213,14 +210,6 @@ export async function createItem(input: {
 	});
 }
 
-function uniqueItemSlugTx(tx: Tx, name: string): string {
-	const base = slugify(name);
-	let candidate = base;
-	for (let suffix = 2; tx.select({ id: items.id }).from(items).where(eq(items.slug, candidate)).get(); suffix++) {
-		candidate = `${base}-${suffix}`;
-	}
-	return candidate;
-}
 
 // docs/schema.md Work item: "'Set product' reassignment must keep attribute
 // values consistent" — one transaction: drop the old product's values,

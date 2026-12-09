@@ -1,8 +1,8 @@
 {
-  "id": "38fad4f0-fe2d-4fd4-8ec1-43ec7d7706e3",
-  "prevId": "76431ed7-7e4e-42ae-94c7-c44fb63d4329",
   "version": "6",
   "dialect": "sqlite",
+  "id": "38fad4f0-fe2d-4fd4-8ec1-43ec7d7706e3",
+  "prevId": "46b46727-e452-471e-8bee-c35940fe3999",
   "tables": {
     "categories": {
       "name": "categories",
@@ -760,6 +760,41 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "pickup_time": {
+          "name": "pickup_time",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "return_time": {
+          "name": "return_time",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "pickup_day_id": {
+          "name": "pickup_day_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "return_day_id": {
+          "name": "return_day_id",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "cart_id": {
+          "name": "cart_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -784,6 +819,20 @@
           ],
           "isUnique": false
         },
+        "orders_pickup_day_id_idx": {
+          "name": "orders_pickup_day_id_idx",
+          "columns": [
+            "pickup_day_id"
+          ],
+          "isUnique": false
+        },
+        "orders_return_day_id_idx": {
+          "name": "orders_return_day_id_idx",
+          "columns": [
+            "return_day_id"
+          ],
+          "isUnique": false
+        },
         "orders_date_range_idx": {
           "name": "orders_date_range_idx",
           "columns": [
@@ -791,6 +840,13 @@
             "to_date"
           ],
           "isUnique": false
+        },
+        "orders_cart_id_unique": {
+          "name": "orders_cart_id_unique",
+          "columns": [
+            "cart_id"
+          ],
+          "isUnique": true
         }
       },
       "foreignKeys": {
@@ -832,6 +888,32 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
+        },
+        "orders_pickup_day_id_pickup_days_id_fk": {
+          "name": "orders_pickup_day_id_pickup_days_id_fk",
+          "tableFrom": "orders",
+          "tableTo": "pickup_days",
+          "columnsFrom": [
+            "pickup_day_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "orders_return_day_id_pickup_days_id_fk": {
+          "name": "orders_return_day_id_pickup_days_id_fk",
+          "tableFrom": "orders",
+          "tableTo": "pickup_days",
+          "columnsFrom": [
+            "return_day_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -840,6 +922,14 @@
         "order_date_range_valid": {
           "name": "order_date_range_valid",
           "value": "\"orders\".\"to_date\" >= \"orders\".\"from_date\""
+        },
+        "orders_time_format": {
+          "name": "orders_time_format",
+          "value": "(\"orders\".\"pickup_time\" GLOB '[01][0-9]:[0-5][0-9]' OR \"orders\".\"pickup_time\" GLOB '2[0-3]:[0-5][0-9]') AND (\"orders\".\"return_time\" GLOB '[01][0-9]:[0-5][0-9]' OR \"orders\".\"return_time\" GLOB '2[0-3]:[0-5][0-9]')"
+        },
+        "orders_return_after_pickup": {
+          "name": "orders_return_after_pickup",
+          "value": "\"orders\".\"to_date\" > \"orders\".\"from_date\" OR \"orders\".\"return_time\" > \"orders\".\"pickup_time\""
         }
       }
     },

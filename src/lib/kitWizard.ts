@@ -19,6 +19,9 @@ export interface WizardKit {
 	name: string;
 	label: string | null;
 	imageUrl: string | null;
+	// Whether the shop page also shows the components' photos (schema.ts's
+	// kits.includeComponentPhotos).
+	includeComponentPhotos: boolean;
 	productId: number | null;
 	productTitle?: string;
 	// Real availability: whole kits that could be assembled from what's on
@@ -78,6 +81,7 @@ export async function getWizardKits(): Promise<{ unassigned: WizardKit[]; assign
 			name: row.name,
 			label: row.label,
 			imageUrl: row.imageUrl,
+			includeComponentPhotos: row.includeComponentPhotos,
 			productId: row.productId,
 			productTitle: row.product?.title,
 			inStock,

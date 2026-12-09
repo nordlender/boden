@@ -253,6 +253,10 @@ const issueCount = (issues: ListingIssue[]) => plural(issues.length, 'issue', 'i
 										</td>
 										<td class={cell}>
 											<KitContentsField options={options} kitRef={ref} label={`Contents of ${kit.name}`} components={kit.components.map((c) => ({ itemId: c.itemId, name: c.productTitle ? `${c.productTitle} · ${c.name}` : c.name, quantity: c.quantity }))} />
+											<label class="mt-2 flex items-center gap-2 text-sm text-text" title="The shop page shows each component's photo after the kit's own">
+												<input type="checkbox" name="kitComponentPhotos[]" value={ref} checked={kit.includeComponentPhotos} class="size-4" aria-label={`Include component photos on the shop page of ${kit.name}`} />
+												Include component photos
+											</label>
 										</td>
 										<td class="pr-card"></td>
 									</tr>
@@ -280,7 +284,13 @@ const issueCount = (issues: ListingIssue[]) => plural(issues.length, 'issue', 'i
 						<td class:list={[cell, 'bg-selected-subtle']}>
 							<input type="text" name="kitLabel[]" value="" placeholder="e.g. M" aria-label="Label of the new kit" class={cellInput} data-label-input />
 						</td>
-						<td class={cell}><KitContentsField options={options} kitRef="__REF__" label="Contents of the new kit" /></td>
+						<td class={cell}>
+							<KitContentsField options={options} kitRef="__REF__" label="Contents of the new kit" />
+							<label class="mt-2 flex items-center gap-2 text-sm text-text" title="The shop page shows each component's photo after the kit's own">
+								<input type="checkbox" name="kitComponentPhotos[]" value="__REF__" class="size-4" aria-label="Include component photos on the new kit's shop page" />
+								Include component photos
+							</label>
+						</td>
 						<td class="pr-card align-top"><button type="button" class={`${removeButton} mt-1`} data-remove-row>Remove</button></td>
 					</tr>
 				</template>

@@ -32,10 +32,10 @@
 // text is the admin's own manually-typed `label` (e.g. "S"), not anything
 // joined from attributes.
 //
-// The product image lives in the page, not here (it's rendered above this
-// form in a separate grid column) — the script below reaches it via the
-// same `[data-product-image]`/`[data-product-image-placeholder]` selectors
-// the page renders, rather than this component owning that markup too.
+// The product photos live in the page, not here (rendered beside this form
+// in a separate grid column, one gallery per variant) — the script below
+// shows the selected variant's `[data-variant-gallery]`, rather than this
+// component owning that markup too.
 import { productArticleKind, type InitialVariant, type ShopItem, type ShopKit } from '../../lib/shop';
 import type { KitComponentDisplay } from '../../lib/kits';
 import Button from '../ui/Button.astro';
@@ -49,19 +49,18 @@ interface Props {
 	items: ShopItem[];
 	kits: ShopKit[];
 	productSlug: string;
-	thumbnailImageUrl: string | null;
 	variantKeys: string[];
 	initialVariant: InitialVariant | null;
 }
 
-const { items, kits, productSlug, thumbnailImageUrl, variantKeys, initialVariant: initial } = Astro.props;
+const { items, kits, productSlug, variantKeys, initialVariant: initial } = Astro.props;
 
 const variantKeySet = new Set(variantKeys);
 const hasVariantKeys = variantKeys.length > 0;
 
 type Variant =
-	| { kind: 'item'; id: number; imageUrl: string | null; inStock: number; attributes: { key: string; value: string }[]; variantValues: { key: string; value: string }[] }
-	| { kind: 'kit'; id: number; imageUrl: string | null; inStock: number; label: string | null; componentDisplay: KitComponentDisplay[] };
+	| { kind: 'item'; id: number; inStock: number; attributes: { key: string; value: string }[]; variantValues: { key: string; value: string }[] }
+	| { kind: 'kit'; id: number; inStock: number; label: string | null; componentDisplay: KitComponentDisplay[] };
 
 const articleKind = productArticleKind({ items });
 const variants: Variant[] =
@@ -70,13 +69,12 @@ const variants: Variant[] =
 				(item): Variant => ({
 					kind: 'item',
 					id: item.id,
-					imageUrl: item.imageUrl,
 					inStock: item.inStock,
 					attributes: item.attributes.filter((a) => !variantKeySet.has(a.key)),
 					variantValues: hasVariantKeys ? item.attributes.filter((a) => variantKeySet.has(a.key)) : item.attributes,
 				}),
 			)
-		: kits.map((kit): Variant => ({ kind: 'kit', id: kit.id, imageUrl: kit.imageUrl, inStock: kit.inStock, label: kit.label, componentDisplay: kit.componentDisplay }));
+		: kits.map((kit): Variant => ({ kind: 'kit', id: kit.id, inStock: kit.inStock, label: kit.label, componentDisplay: kit.componentDisplay }));
 // Trusts the page's pickInitialVariant (same productArticleKind rule as
 // `variants` above) rather than picking again; a miss means the two have
 // drifted apart, so fail loudly instead of selecting a different variant
@@ -140,7 +138,6 @@ function optionLabel(variant: Variant): string {
 								data-kind={variant.kind}
 								data-article-key={articleKey(variant.kind, variant.id)}
 								data-id={variant.id}
-								data-image={variant.imageUrl ?? thumbnailImageUrl ?? ''}
 								data-stock={variant.inStock}
 								class={`min-h-11 min-w-12 rounded-full border px-4 py-2 text-sm font-semibold transition-colors hover:border-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent aria-pressed:hover:border-accent ${variant.inStock > 0 ? 'border-border-interactive text-text' : 'border-border-strong text-disabled-text line-through'}`}
 							>
@@ -252,13 +249,12 @@ function optionLabel(variant: Variant): string {
 </form>
 
 <script>
-	// Keeps the image, quantity cap, form inputs, and which variant's details
+	// Keeps the photos, quantity cap, form inputs, and which variant's details
 	// panel is shown in sync with whichever variant is clicked. The initial
 	// selection is already server-rendered, so nothing runs on load.
 	const options = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-variant-option]'));
 	const panels = Array.from(document.querySelectorAll<HTMLElement>('[data-variant-panel]'));
-	const image = document.querySelector<HTMLImageElement>('[data-product-image]');
-	const imagePlaceholder = document.querySelector<HTMLElement>('[data-product-image-placeholder]');
+	const galleries = Array.from(document.querySelectorAll<HTMLElement>('[data-variant-gallery]'));
 	const quantityInput = document.querySelector<HTMLInputElement>('[data-quantity-input]');
 	const quantityDisplay = document.querySelector<HTMLElement>('[data-quantity-display]');
 	const quantityIncrement = document.querySelector<HTMLButtonElement>('[data-quantity-increment]');
@@ -284,21 +280,8 @@ function optionLabel(variant: Variant): string {
 		for (const other of options) other.setAttribute('aria-pressed', String(other === option));
 
 		const stock = Number(option.dataset.stock ?? '0');
-		const imageUrl = option.dataset.image ?? '';
 		const kind = option.dataset.kind;
 		const id = option.dataset.id ?? '';
-
-		if (image) {
-			if (imageUrl) {
-				image.src = imageUrl;
-				image.hidden = false;
-				if (imagePlaceholder) imagePlaceholder.hidden = true;
-			} else {
-				image.hidden = true;
-				image.removeAttribute('src');
-				if (imagePlaceholder) imagePlaceholder.hidden = false;
-			}
-		}
 
 		if (quantityInput) {
 			quantityInput.dataset.max = String(Math.max(stock, 1));
@@ -327,8 +310,9 @@ function optionLabel(variant: Variant): string {
 			history.replaceState(history.state, '', url);
 		}
 
-		const key = option.dataset.variantKey ?? '';
+		const key = option.dataset.articleKey ?? '';
 		for (const panel of panels) panel.hidden = panel.dataset.variantPanel !== key;
+		for (const gallery of galleries) gallery.hidden = gallery.dataset.variantGallery !== key;
 
 		// Shows this variant's availability calendar (ProductAvailability.astro).
 		const variantScope = document.querySelector<HTMLElement>('[data-selected-variant]');

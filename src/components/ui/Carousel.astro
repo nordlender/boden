@@ -1,0 +1,219 @@
+---
+// A photo carousel that fills its parent (give the parent a size, e.g. an
+// aspect ratio, and the plate colour). One photo renders as a plain <img>;
+// two or more become a horizontally scroll-snapped strip, so touch swipe and
+// trackpad scrolling are the browser's own. Its controls are one floating
+// cluster in the photo's bottom-right corner (in thumb reach on a phone):
+// previous, the photo's caption with its "n / m" position, next. Focus inside
+// the carousel and ←/→ step a photo, Home/End jump to the ends. No photos
+// renders the `empty` slot.
+//
+// Several photos of arbitrary shapes are fitted whole (object-contain) on the
+// parent's plate colour rather than cropped; a single photo still fills.
+// A photo that fails to load is hidden, leaving the bare plate.
+//
+// Used by the product page (src/pages/products/[slug].astro) for a kit's
+// photo plus its components' photos (src/lib/kits.ts's kitPhotos); kept
+// generic so other pages can show several photos the same way.
+//
+// Each carousel wires itself up from its own markup, so several can share a
+// page, including hidden ones: the position is read back from the scroll
+// offset whenever the strip scrolls or resizes (a hidden carousel shown
+// again starts back at its first photo).
+import AppIcon from '../icons/AppIcon.astro';
+
+interface Props {
+	// `caption` names what the photo shows (e.g. a kit component), shown
+	// beside the position; photos without one show just the position.
+	images: { src: string; alt: string; caption?: string }[];
+	// Accessible name of the carousel region, e.g. the product's title.
+	label: string;
+	// Load the first photo eagerly and at high priority: true only for a
+	// carousel that is visible on first paint. The rest load lazily.
+	eager?: boolean;
+	class?: string;
+}
+
+const { images, label, eager = false, class: className } = Astro.props;
+const count = images.length;
+const captions = images.map((image) => image.caption ?? '');
+// The steppers sit inside the cluster's pill, which carries the surface and
+// shadow. At the ends a stepper dims rather than vanishing, and stays
+// focusable (aria-disabled, not disabled) so keyboard focus is never dropped.
+const stepper =
+	'flex size-11 shrink-0 items-center justify-center rounded-full text-text transition-[background-color,color,transform] duration-(--dur-quick) ease-(--ease-out-expo) hover:bg-bg-subtle active:scale-[0.94] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring motion-reduce:transition-none aria-disabled:cursor-default aria-disabled:text-disabled-text aria-disabled:hover:bg-transparent aria-disabled:active:scale-100';
+---
+
+{count === 0 && <slot name="empty" />}
+
+{
+	count === 1 && (
+		<img
+			data-carousel-photo
+			src={images[0].src}
+			alt={images[0].alt}
+			loading={eager ? 'eager' : 'lazy'}
+			fetchpriority={eager ? 'high' : undefined}
+			class:list={['h-full w-full object-cover', className]}
+		/>
+	)
+}
+
+{
+	count > 1 && (
+		<section
+			data-carousel
+			data-carousel-captions={JSON.stringify(captions)}
+			aria-roledescription="carousel"
+			aria-label={label}
+			class:list={['relative h-full w-full', className]}
+		>
+			<div
+				data-carousel-track
+				role="group"
+				aria-label={`${label}, photos`}
+				tabindex="0"
+				class="flex h-full w-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring [&::-webkit-scrollbar]:hidden"
+			>
+				{images.map((image, index) => (
+					<div data-carousel-slide role="group" aria-roledescription="slide" aria-label={`${index + 1} of ${count}`} class="h-full w-full shrink-0 snap-start snap-always">
+						<img
+							data-carousel-photo
+							src={image.src}
+							alt={image.alt}
+							loading={eager && index === 0 ? 'eager' : 'lazy'}
+							fetchpriority={eager && index === 0 ? 'high' : undefined}
+							draggable="false"
+							class="h-full w-full object-contain"
+						/>
+					</div>
+				))}
+			</div>
+
+			<div class="absolute right-3 bottom-3 z-10 flex max-w-[calc(100%-1.5rem)] items-center rounded-full bg-surface shadow-lg shadow-shadow">
+				<button type="button" data-carousel-prev aria-label="Previous photo" aria-disabled="true" class={stepper}>
+					<AppIcon name="carouselPrev" size={20} />
+				</button>
+				<p aria-hidden="true" class="flex min-w-0 items-baseline gap-1.5 px-1 text-sm font-semibold text-text">
+					<span data-carousel-caption class="truncate" hidden={!captions[0]}>
+						{captions[0]}
+					</span>
+					<span data-carousel-caption-sep class="text-text-muted" hidden={!captions[0]}>
+						·
+					</span>
+					<span class="tabular shrink-0 whitespace-nowrap">
+						<span data-carousel-current>1</span> / {count}
+					</span>
+				</p>
+				<button type="button" data-carousel-next aria-label="Next photo" aria-disabled="false" class={stepper}>
+					<AppIcon name="carouselNext" size={20} />
+				</button>
+			</div>
+
+			<p data-carousel-status aria-live="polite" class="sr-only">
+				{`Photo 1 of ${count}${captions[0] ? `: ${captions[0]}` : ''}`}
+			</p>
+		</section>
+	)
+}
+
+<script>
+	const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+	// A photo that fails to load is hidden, leaving the plate behind it,
+	// instead of the browser's broken-image glyph. A photo can fail before
+	// this script runs, so check the ones already settled too.
+	for (const photo of document.querySelectorAll<HTMLImageElement>('img[data-carousel-photo]')) {
+		const hide = () => (photo.style.visibility = 'hidden');
+		if (photo.complete && photo.naturalWidth === 0) hide();
+		else photo.addEventListener('error', hide, { once: true });
+	}
+
+	for (const root of document.querySelectorAll<HTMLElement>('[data-carousel]')) {
+		const track = root.querySelector<HTMLElement>('[data-carousel-track]')!;
+		const slides = root.querySelectorAll<HTMLElement>('[data-carousel-slide]');
+		const prev = root.querySelector<HTMLButtonElement>('[data-carousel-prev]')!;
+		const next = root.querySelector<HTMLButtonElement>('[data-carousel-next]')!;
+		const current = root.querySelector<HTMLElement>('[data-carousel-current]')!;
+		const caption = root.querySelector<HTMLElement>('[data-carousel-caption]')!;
+		const captionSep = root.querySelector<HTMLElement>('[data-carousel-caption-sep]')!;
+		const status = root.querySelector<HTMLElement>('[data-carousel-status]')!;
+		const captions: string[] = JSON.parse(root.dataset.carouselCaptions ?? '[]');
+		const last = slides.length - 1;
+		// The photo the strip rests on, read back from the scroll offset.
+		let index = 0;
+		// The photo a button or key is scrolling to, until the strip gets
+		// there: steps count from it, so quick repeated taps each move a photo
+		// instead of re-aiming at the one still sliding in.
+		let target: number | null = null;
+		let shown = 0;
+
+		// The slide nearest the strip's left edge; each slide is the strip's
+		// full width, so that's just the offset divided by the width.
+		function readIndex(): number {
+			const width = track.clientWidth;
+			return width > 0 ? Math.min(Math.max(Math.round(track.scrollLeft / width), 0), last) : 0;
+		}
+
+		// Shows photo `at` as current: the steppers, the visible caption and
+		// position, and (only when it changes) the screen-reader status.
+		function show(at: number) {
+			prev.setAttribute('aria-disabled', String(at === 0));
+			next.setAttribute('aria-disabled', String(at === last));
+			if (at === shown) return;
+			shown = at;
+			current.textContent = String(at + 1);
+			caption.textContent = captions[at] ?? '';
+			caption.hidden = captionSep.hidden = !captions[at];
+			status.textContent = `Photo ${at + 1} of ${last + 1}${captions[at] ? `: ${captions[at]}` : ''}`;
+		}
+
+		function render() {
+			index = readIndex();
+			if (target === index) target = null;
+			show(target ?? index);
+		}
+
+		function goTo(to: number) {
+			const clamped = Math.min(Math.max(to, 0), last);
+			if (clamped === (target ?? index)) return;
+			target = clamped;
+			show(clamped);
+			track.scrollTo({ left: clamped * track.clientWidth, behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+		}
+
+		let frame = 0;
+		let settle = 0;
+		track.addEventListener(
+			'scroll',
+			() => {
+				cancelAnimationFrame(frame);
+				frame = requestAnimationFrame(render);
+				// Once the strip stops (not every browser has scrollend yet),
+				// drop a target a swipe interrupted, so the next step counts
+				// from the photo it came to rest on.
+				clearTimeout(settle);
+				settle = window.setTimeout(() => {
+					target = null;
+					render();
+				}, 150);
+			},
+			{ passive: true },
+		);
+		// Also fires when a hidden carousel is shown again (its width goes
+		// from 0), and keeps the photo in place when the page is resized.
+		new ResizeObserver(render).observe(track);
+
+		prev.addEventListener('click', () => goTo((target ?? index) - 1));
+		next.addEventListener('click', () => goTo((target ?? index) + 1));
+		root.addEventListener('keydown', (event) => {
+			// Leave Alt/Cmd+← (history back) and other shortcuts to the browser.
+			if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+			const from = target ?? index;
+			const to = { ArrowLeft: from - 1, ArrowRight: from + 1, Home: 0, End: last }[event.key];
+			if (to === undefined) return;
+			event.preventDefault();
+			goTo(to);
+		});
+	}
+</script>

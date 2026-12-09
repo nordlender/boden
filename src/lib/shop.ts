@@ -10,7 +10,7 @@ import { db } from '../db/client';
 import { getOccupiedToday } from './availability';
 import { itemStockExtras } from './units';
 import type { ArticleKind } from './articles';
-import { computeKitAvailability, getKitChildrenDetailedBulk, getKitComponentDisplayBulk, type KitChildDetail, type KitComponentDisplay } from './kits';
+import { computeKitAvailability, getKitChildrenDetailedBulk, getKitComponentContentBulk, kitPhotos, type KitChildDetail, type KitComponentContent, type KitComponentDisplay, type KitPhoto } from './kits';
 
 export interface ShopAttribute {
 	key: string;
@@ -63,6 +63,11 @@ export interface ShopKit {
 	categoryName: string | null;
 	subcategoryName: string | null;
 	componentDisplay: KitComponentDisplay[];
+	// What the product page's carousel shows for this kit: its photo (its
+	// own, else the product's), then its components' photos when the admin
+	// turned that on (src/lib/kits.ts's kitPhotos). Empty when there is no
+	// photo at all.
+	photos: KitPhoto[];
 }
 
 export interface ShopProductLink {
@@ -136,18 +141,19 @@ function toShopItem(item: ItemLike, product: ProductLike, reserved: Map<number, 
 // Shared by getShopKits (product nested per-row) and getShopProductBySlug
 // (one product, many sibling kits) — mirrors toShopItem above.
 function toShopKit(
-	kit: { id: number; name: string; label: string | null; imageUrl: string | null },
+	kit: { id: number; name: string; label: string | null; imageUrl: string | null; includeComponentPhotos: boolean },
 	product: ProductLike,
 	children: KitChildDetail[],
-	componentDisplay: KitComponentDisplay[],
+	content: KitComponentContent | undefined,
 	reserved: Map<number, number>,
 ): ShopKit {
 	const { stockCount, inStock } = computeKitAvailability(children, reserved);
+	const imageUrl = kit.imageUrl ?? product.thumbnailImageUrl;
 	return {
 		id: kit.id,
 		name: kit.name,
 		label: kit.label,
-		imageUrl: kit.imageUrl ?? product.thumbnailImageUrl,
+		imageUrl,
 		inStock,
 		stockCount,
 		productId: product.id,
@@ -155,7 +161,8 @@ function toShopKit(
 		productTitle: product.title,
 		categoryName: product.category?.name ?? null,
 		subcategoryName: product.subcategory?.name ?? null,
-		componentDisplay,
+		componentDisplay: content?.display ?? [],
+		photos: kitPhotos({ imageUrl, title: product.title, includeComponentPhotos: kit.includeComponentPhotos }, content?.componentPhotos ?? []),
 	};
 }
 
@@ -203,15 +210,15 @@ export async function getShopKits(): Promise<ShopKit[]> {
 	);
 
 	const kitIds = published.map((row) => row.id);
-	const [childrenByKit, componentDisplayByKit] = await Promise.all([
+	const [childrenByKit, contentByKit] = await Promise.all([
 		getKitChildrenDetailedBulk(kitIds),
-		getKitComponentDisplayBulk(kitIds),
+		getKitComponentContentBulk(kitIds),
 	]);
 	const allChildItemIds = [...new Set([...childrenByKit.values()].flat().map((child) => child.itemId))];
 	const reserved = getOccupiedToday(allChildItemIds);
 
 	return published.map((row) =>
-		toShopKit(row, row.product, childrenByKit.get(row.id) ?? [], componentDisplayByKit.get(row.id) ?? [], reserved),
+		toShopKit(row, row.product, childrenByKit.get(row.id) ?? [], contentByKit.get(row.id), reserved),
 	);
 }
 
@@ -340,9 +347,9 @@ export async function getShopProductBySlug(slug: string): Promise<ShopProduct | 
 	// blocking); with nothing to rent it simply has no page, as it has no tile.
 	if (visibleItems.length === 0 && visibleKits.length === 0) return null;
 	const kitIds = visibleKits.map((kit) => kit.id);
-	const [childrenByKit, componentDisplayByKit] = await Promise.all([
+	const [childrenByKit, contentByKit] = await Promise.all([
 		getKitChildrenDetailedBulk(kitIds),
-		getKitComponentDisplayBulk(kitIds),
+		getKitComponentContentBulk(kitIds),
 	]);
 	const allChildItemIds = [...childrenByKit.values()].flat().map((child) => child.itemId);
 	// One claims query covers both the product's own items and its kits'
@@ -351,7 +358,7 @@ export async function getShopProductBySlug(slug: string): Promise<ShopProduct | 
 
 	const items: ShopItem[] = visibleItems.map((item) => toShopItem(item, product, reserved));
 	const kits: ShopKit[] = visibleKits.map((kit) =>
-		toShopKit(kit, product, childrenByKit.get(kit.id) ?? [], componentDisplayByKit.get(kit.id) ?? [], reserved),
+		toShopKit(kit, product, childrenByKit.get(kit.id) ?? [], contentByKit.get(kit.id), reserved),
 	);
 
 	return {

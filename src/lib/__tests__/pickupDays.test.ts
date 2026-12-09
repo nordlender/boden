@@ -19,7 +19,32 @@ const {
 	listRecurringRules,
 	createRecurringRule,
 	deleteRecurringRule,
+	nextPickupLabel,
 } = await import('../pickupDays');
+
+describe('nextPickupLabel', () => {
+	const days = [
+		{ date: '2026-12-03', startTime: '16:00', endTime: '18:00' },
+		{ date: '2026-12-07', startTime: '18:00', endTime: '20:00' },
+	];
+
+	it("names today's window while it is still open", () => {
+		expect(nextPickupLabel(days, { date: '2026-12-03', time: '17:30' })).toBe('Next: today, 16:00–18:00');
+	});
+
+	it('skips a window that already ended today', () => {
+		expect(nextPickupLabel(days, { date: '2026-12-03', time: '18:00' })).toBe('Next: Mon 07/12, 18:00–20:00');
+	});
+
+	it('skips earlier days even when their window ends later in the day', () => {
+		const withPast = [{ date: '2026-12-01', startTime: '18:00', endTime: '20:00' }, ...days];
+		expect(nextPickupLabel(withPast, { date: '2026-12-03', time: '12:00' })).toBe('Next: today, 16:00–18:00');
+	});
+
+	it('says so when nothing is coming up', () => {
+		expect(nextPickupLabel([], { date: '2026-12-03', time: '12:00' })).toBe('None coming up');
+	});
+});
 
 // Dates that have at least one not-yet-ended window — what colours the calendar.
 async function upcomingDates(date: string): Promise<string[]> {

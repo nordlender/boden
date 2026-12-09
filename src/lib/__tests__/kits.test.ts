@@ -238,7 +238,7 @@ describe('getKitComponentDisplay', () => {
 });
 
 describe('getKitComponentContentBulk', () => {
-	it("lists each component's photo and title in component order, null without a photo", async () => {
+	it("lists each component's photo and item name in component order, null without a photo", async () => {
 		const content = (await getKitComponentContentBulk([1])).get(1);
 		expect(content?.componentPhotos).toEqual([
 			{ url: null, title: 'Item 1' },
@@ -257,14 +257,14 @@ describe('kitPhotos', () => {
 	];
 
 	it("shows only the kit's own photo when component photos are off", () => {
-		expect(kitPhotos({ imageUrl: '/kit.jpg', title: 'Kit', includeComponentPhotos: false }, components)).toEqual([{ src: '/kit.jpg', alt: 'Kit' }]);
+		expect(kitPhotos({ imageUrl: '/kit.jpg', title: 'Kit', includeComponentPhotos: false }, components)).toEqual([{ src: '/kit.jpg', alt: 'Kit', caption: 'Whole kit' }]);
 	});
 
 	it("puts the kit's photo first, then components in order, skipping missing photos and repeated URLs", () => {
 		expect(kitPhotos({ imageUrl: '/kit.jpg', title: 'Kit', includeComponentPhotos: true }, components)).toEqual([
-			{ src: '/kit.jpg', alt: 'Kit' },
-			{ src: '/a.jpg', alt: 'Harness' },
-			{ src: '/b.jpg', alt: 'Belay device' },
+			{ src: '/kit.jpg', alt: 'Kit', caption: 'Whole kit' },
+			{ src: '/a.jpg', alt: 'Harness', caption: 'Harness' },
+			{ src: '/b.jpg', alt: 'Belay device', caption: 'Belay device' },
 		]);
 	});
 

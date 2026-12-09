@@ -312,7 +312,10 @@ export async function getKitComponentContentBulk(kitIds: number[]): Promise<Map<
 			display: buildComponentDisplay(kitRows),
 			componentPhotos: kitRows.map((row) => ({
 				url: row.item.imageUrl ?? row.item.product?.thumbnailImageUrl ?? null,
-				title: row.item.product?.title ?? row.item.name,
+				// The item's own name ("Dragon Cam #2"), not its product's
+				// title: a kit often holds several sizes of one product, and the
+				// caption has to tell them apart.
+				title: row.item.name || (row.item.product?.title ?? ''),
 			})),
 		});
 	}
@@ -329,23 +332,29 @@ export async function getKitComponentDisplayBulk(kitIds: number[]): Promise<Map<
 // component's photo in component order. Components without a photo are
 // skipped, and a URL already shown (two components sharing a product photo,
 // or a component pictured by the kit's own fallback) is shown once. `alt`
-// is the kit's title for its own photo, the component's for the rest.
+// is the kit's title for its own photo, the component's for the rest;
+// `caption` (shown beside the carousel's position) is "Whole kit" for the
+// kit's own photo and the component's title for the rest.
 export interface KitPhoto {
 	src: string;
 	alt: string;
+	caption: string;
 }
 
 export function kitPhotos(
 	kit: { imageUrl: string | null; title: string; includeComponentPhotos: boolean },
 	componentPhotos: { url: string | null; title: string }[],
 ): KitPhoto[] {
-	const candidates = [{ url: kit.imageUrl, title: kit.title }, ...(kit.includeComponentPhotos ? componentPhotos : [])];
+	const candidates = [
+		{ url: kit.imageUrl, title: kit.title, caption: 'Whole kit' },
+		...(kit.includeComponentPhotos ? componentPhotos.map((photo) => ({ ...photo, caption: photo.title })) : []),
+	];
 	const photos: KitPhoto[] = [];
 	const seen = new Set<string>();
-	for (const { url, title } of candidates) {
+	for (const { url, title, caption } of candidates) {
 		if (!url || seen.has(url)) continue;
 		seen.add(url);
-		photos.push({ src: url, alt: title });
+		photos.push({ src: url, alt: title, caption });
 	}
 	return photos;
 }

@@ -5,32 +5,33 @@
 // kit that's since been archived can't block the rest of the update.
 
 import type { APIRoute } from 'astro';
-import { entryKey, getCart, updateCartQuantity } from '../../../lib/cart';
-import { cartEntryRef, isCartEntryAvailable, type CartEntryKind } from '../../../lib/cart-http';
+import { getCart, updateCartQuantity } from '../../../lib/cart';
+import { isCartEntryAvailable } from '../../../lib/cart-http';
+import { articleKey, articleKind, articleRef, type ArticleRef } from '../../../lib/articles';
 
 export const POST: APIRoute = async ({ request, cookies, redirect }) => {
 	const form = await request.formData();
-	const current = new Map(getCart(cookies).map((entry) => [entryKey(entry), entry.quantity]));
-	const updates: { kind: CartEntryKind; id: number; quantity: number }[] = [];
+	const current = new Map(getCart(cookies).map((entry) => [articleKey(entry), entry.quantity]));
+	const updates: { ref: ArticleRef; quantity: number }[] = [];
 
 	for (const [field, value] of form.entries()) {
 		const match = /^quantity_(kit_)?(\d+)$/.exec(field);
 		if (!match) continue;
-		const kind: CartEntryKind = match[1] ? 'kit' : 'item';
 		const id = Number(match[2]);
 		const quantity = Number(value);
 		if (!Number.isInteger(id) || id <= 0 || !Number.isInteger(quantity)) {
 			return new Response('Invalid item or quantity', { status: 400 });
 		}
-		if (current.get(entryKey(cartEntryRef(kind, id))) !== quantity) updates.push({ kind, id, quantity });
+		const ref = articleRef(match[1] ? 'kit' : 'item', id);
+		if (current.get(articleKey(ref)) !== quantity) updates.push({ ref, quantity });
 	}
 
-	for (const { kind, id, quantity } of updates) {
-		if (quantity > 0 && !(await isCartEntryAvailable(kind, id))) {
-			return new Response(kind === 'item' ? 'Item not available' : 'Kit not available', { status: 404 });
+	for (const { ref, quantity } of updates) {
+		if (quantity > 0 && !(await isCartEntryAvailable(ref))) {
+			return new Response(articleKind(ref) === 'item' ? 'Item not available' : 'Kit not available', { status: 404 });
 		}
 	}
 
-	for (const { kind, id, quantity } of updates) updateCartQuantity(cookies, cartEntryRef(kind, id), quantity);
+	for (const { ref, quantity } of updates) updateCartQuantity(cookies, ref, quantity);
 	return redirect('/reservation');
 };

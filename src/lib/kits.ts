@@ -8,6 +8,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../db/client';
 import { kits } from '../db/schema';
 import { itemStockExtras } from './units';
+import type { ArticleEntry } from './articles';
 
 export interface KitChild {
 	itemId: number;
@@ -100,8 +101,6 @@ export async function getValidKitIds(kitIds: number[]): Promise<Set<number>> {
 	);
 }
 
-export type ResolvableEntry = { itemId: number; quantity: number } | { kitId: number; quantity: number };
-
 // Shared by src/lib/cart.ts (computing a cart's total demand per item, e.g.
 // for the reservation-availability check) and src/lib/orders.ts (what
 // actually gets inserted as orderItems at checkout — see schema.ts's note
@@ -113,7 +112,7 @@ export type ResolvableEntry = { itemId: number; quantity: number } | { kitId: nu
 // kit) correctly counted once against real stock, rather than checked twice
 // against the same stock independently.
 export async function resolveEntriesToItemQuantities(
-	entries: ResolvableEntry[],
+	entries: ArticleEntry[],
 ): Promise<{ itemId: number; quantity: number }[]> {
 	const kitIds = entries.filter((entry): entry is { kitId: number; quantity: number } => 'kitId' in entry).map((entry) => entry.kitId);
 	const childrenByKit = await getKitChildrenBulk(kitIds);

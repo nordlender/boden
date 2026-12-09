@@ -4,9 +4,10 @@ import Badge from '../ui/Badge.astro';
 import KitChildrenList from '../cart/KitChildrenList.astro';
 import { badgeBaseClasses } from '../../lib/badge-styles';
 import { baseClasses, sizeClasses, variantClasses } from '../../lib/button-styles';
+import type { ArticleKind } from '../../lib/articles';
 
 interface Props {
-	kind: 'item' | 'kit';
+	kind: ArticleKind;
 	id: number;
 	productSlug: string | null;
 	productTitle: string;

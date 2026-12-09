@@ -41,7 +41,8 @@ describe('getProductArticleCalendars', () => {
 	it('returns four weeks per non-archived variant, starting today', async () => {
 		const { start, calendars } = await getProductArticleCalendars(1);
 		expect(start).toBe('2026-03-10');
-		expect(calendars.map((c) => c.key)).toEqual(['item-1', 'item-2', 'kit-1']);
+		expect(calendars.map((c) => c.key)).toEqual(['item:1', 'item:2', 'kit:1']);
+		expect(calendars.map((c) => c.kind)).toEqual(['item', 'item', 'kit']);
 		expect(calendars.every((c) => c.daily.length === CALENDAR_DAYS)).toBe(true);
 
 		const [a, b, kit] = calendars;

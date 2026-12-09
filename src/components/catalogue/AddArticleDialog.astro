@@ -18,9 +18,10 @@ import KitContentsField, { type ContentsOption } from './KitContentsField.astro'
 import { compactLabelClasses, formClasses, hintClasses, inputClasses } from '../../lib/form-styles';
 import { actionRowClasses, sectionTitleClasses } from '../../lib/layout-styles';
 import type { ProductOption } from '../../lib/wizard';
+import type { ArticleKind } from '../../lib/articles';
 
 interface Props {
-	kind: 'item' | 'kit';
+	kind: ArticleKind;
 	products: ProductOption[];
 	contentsOptions: ContentsOption[];
 }

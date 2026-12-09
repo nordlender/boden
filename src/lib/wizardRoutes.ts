@@ -2,7 +2,7 @@
 // set-product) — kept out of wizardArticles.ts so that file stays a pure
 // data layer with no URL segments, form field names or page paths.
 import type { APIContext } from 'astro';
-import type { ArticleKind } from './wizardArticles';
+import type { ArticleKind } from './articles';
 import { requireAdmin, isPositiveInteger } from './http';
 
 interface ArticleRoute {

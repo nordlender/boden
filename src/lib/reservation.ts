@@ -85,7 +85,7 @@ export function getReservationAvailability(
 // multiplied by however many of the kit are requested) by whoever built
 // this — see kits.ts's resolveEntriesToItemQuantities/getKitChildrenBulk.
 export interface ReservationLine {
-	key: string; // cartEntries.ts's entryKey — 'item:<id>' or 'kit:<id>'
+	key: string; // articles.ts's articleKey — 'item:<id>' or 'kit:<id>'
 	itemRequirements: { itemId: number; quantity: number }[];
 }
 

@@ -4,6 +4,7 @@ import { POST as createOrderRoute } from '../../pages/api/orders/create';
 import { POST as updateAllRoute } from '../../pages/api/cart/update-all';
 import { addToCart, getCart, newCartId, setCart } from '../cart';
 import { isCartEntryAvailable } from '../cart-http';
+import { articleRef } from '../articles';
 import type { CartEntry } from '../cartEntries';
 
 // The cart/checkout routes end to end against an in-memory db: what a
@@ -271,6 +272,6 @@ describe('isCartEntryAvailable', () => {
 		["a kit whose product isn't published", 'kit', 3, false],
 		['a missing kit', 'kit', 99, false],
 	] as const)('%s → %s', async (_label, kind, id, expected) => {
-		expect(await isCartEntryAvailable(kind, id)).toBe(expected);
+		expect(await isCartEntryAvailable(articleRef(kind, id))).toBe(expected);
 	});
 });

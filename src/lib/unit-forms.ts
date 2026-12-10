@@ -5,6 +5,7 @@
 // it shows the API's message inline at the bottom of the form instead of
 // navigating to a bare error page, so nothing the admin typed is lost.
 import { inlineErrorClasses } from './form-styles';
+import { submitRequest } from './submit-request';
 
 const ERROR_SELECTOR = '[data-unit-form-error]';
 
@@ -24,22 +25,19 @@ function showError(form: HTMLFormElement, message: string | null): void {
 	el.textContent = message;
 }
 
-async function submit(form: HTMLFormElement): Promise<void> {
-	const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
-	if (button) button.disabled = true;
-	showError(form, null);
-	try {
-		const res = await fetch(form.action, { method: 'POST', body: new FormData(form), headers: { Accept: 'application/json' } });
-		if (res.ok) {
-			location.reload();
-			return;
-		}
-		const body = (await res.json().catch(() => null)) as { error?: string } | null;
-		showError(form, body?.error ?? 'Could not save — try again.');
-	} catch {
-		showError(form, 'Could not reach the server — try again.');
-	}
-	if (button) button.disabled = false;
+function submit(form: HTMLFormElement): Promise<boolean> {
+	return submitRequest({
+		// Not `form.action`: each unit form has a hidden field named "action"
+		// (create/update/status), and a named field shadows the form's own
+		// property, so `form.action` would be that <input>, not the URL.
+		url: form.getAttribute('action')!,
+		body: new FormData(form),
+		headers: { Accept: 'application/json' },
+		button: form.querySelector<HTMLButtonElement>('button[type="submit"]'),
+		showError: (message) => showError(form, message),
+		errorMessage: (body) => (typeof body.error === 'string' ? body.error : 'Could not save — try again.'),
+		networkError: 'Could not reach the server — try again.',
+	});
 }
 
 export function wireUnitForms(): void {

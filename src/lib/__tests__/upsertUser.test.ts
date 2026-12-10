@@ -87,6 +87,7 @@ describe('upsertSignedInUser', () => {
     // row's id instead of its email would throw a foreign-key violation here.
     db.insert(schema.orders)
       .values({
+        pickupTime: '18:00', returnTime: '19:00',
         orderCode: 'DEF456',
         userId: '111',
         note: null,

@@ -473,7 +473,7 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
 });
 ```
 
-Most `/api/*` rules (`/api/wizard`, `/api/products`, `/api/admin/*`, `/api/moderator`, `/api/messages/*`, `/api/reservation`, `/api/orders`) are backed by an inline role/auth check in the endpoint itself (`requireAdmin`/`requireModerator`, both built on `hasRole`) — this middleware gate is defense-in-depth for those routes, not their only protection.
+Most `/api/*` rules (`/api/wizard`, `/api/products`, `/api/admin/*`, `/api/moderator`, `/api/messages/*`, `/api/reservation`, `/api/orders`) are backed by an inline role/auth check in the endpoint itself (`withRole(minRole, handler)` in `src/lib/http.ts`, built on `hasRole`) — this middleware gate is defense-in-depth for those routes, not their only protection.
 
 ```ts
 // src/env.d.ts
@@ -488,7 +488,7 @@ declare namespace App {
 
 ## 10. Moderator flow — page by page (built)
 
-Business logic lives in `src/lib/moderatorOrders.ts`; the POST routes under `src/pages/api/moderator/` are thin wrappers gated by `requireModerator`. See `docs/moderator-review.md` for the review step's data rules.
+Business logic lives in `src/lib/moderatorOrders.ts`; the POST routes under `src/pages/api/moderator/` are thin wrappers gated by `withRole('moderator', …)`. See `docs/moderator-review.md` for the review step's data rules.
 
 ### Request queue (`/moderator/requests`)
 

@@ -23,7 +23,7 @@ function makeContext(opts: { code?: string; user?: { role: 'member' | 'moderator
 }
 
 describe('POST /api/moderator/retrieve', () => {
-	it('returns 403 for a member (requireModerator gate)', async () => {
+	it('returns 403 for a member (withRole("moderator") gate)', async () => {
 		const response = await POST(makeContext({ code: 'AB12CD', user: { role: 'member' } }));
 		expect(response.status).toBe(403);
 		expect(getOrderIdByCode).not.toHaveBeenCalled();

@@ -4,7 +4,8 @@
 // admin as at-least-moderator) — the admin page's calendar reuses this same endpoint
 // for its own single-day submissions, see src/pages/admin/pickup-days.astro.
 
-import { createSingleDays, isValidDateString, isValidTimeString } from '../../../../lib/pickupDays';
+import { createSingleDays, isValidTimeString } from '../../../../lib/pickupDays';
+import { isIsoDate } from '../../../../lib/dates';
 import { json, jsonError, readJson, withRole } from '../../../../lib/http';
 
 interface SelectedDayInput {
@@ -19,7 +20,7 @@ function isValidDay(day: unknown): day is SelectedDayInput {
 	const { date, startTime, endTime, where } = day as Record<string, unknown>;
 	return (
 		typeof date === 'string' &&
-		isValidDateString(date) &&
+		isIsoDate(date) &&
 		typeof startTime === 'string' &&
 		isValidTimeString(startTime) &&
 		typeof endTime === 'string' &&

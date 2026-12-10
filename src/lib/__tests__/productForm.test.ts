@@ -56,11 +56,17 @@ describe('parseProductForm', () => {
 		expect(none.ok && none.input.variantAttributeKeys).toEqual([]);
 	});
 
-	it('defaults status to hidden for anything other than "published"', () => {
-		const result = parseProductForm(formWith([['title', 'Harness']]));
-		expect(result.ok).toBe(true);
-		if (!result.ok) return;
-		expect(result.input.status).toBe('hidden');
+	it.each([
+		['published', 'published'],
+		[undefined, 'hidden'],
+		['hidden', 'hidden'],
+		['Published', 'hidden'],
+		['archived', 'hidden'],
+	])('reads status %j as %s (hidden unless exactly "published")', (raw, expected) => {
+		const entries: [string, string][] = [['title', 'Harness']];
+		if (raw !== undefined) entries.push(['status', raw]);
+		const result = parseProductForm(formWith(entries));
+		expect(result.ok && result.input.status).toBe(expected);
 	});
 
 	it('parses a positive-integer categoryId and rejects non-positive input', () => {

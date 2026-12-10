@@ -63,32 +63,6 @@ describe('upsertSignedInUser', () => {
     expect(oldRow?.name).toBe('Old Name');
   });
 
-  it('does not throw (and does not touch the stale id) when the stale email-owning row has existing order history', async () => {
-    await upsertSignedInUser(db, { id: 'old-id', email: 'shared@example.com', name: 'Old Name' });
-    // Give the stale row order history — orders.userId references users.id
-    // with no ON UPDATE CASCADE, so a naive fix that reassigns the stale
-    // row's id instead of its email would throw a foreign-key violation here.
-    db.insert(schema.orders)
-      .values({
-        pickupTime: '18:00', returnTime: '19:00',
-        orderCode: 'ABC123',
-        userId: 'old-id',
-        note: null,
-        fromDate: '2026-01-01',
-        toDate: '2026-01-02',
-      })
-      .run();
-
-    await expect(
-      upsertSignedInUser(db, { id: 'new-id', email: 'shared@example.com', name: 'New Name' }),
-    ).resolves.not.toThrow();
-
-    const order = db.select().from(schema.orders).where(eq(schema.orders.orderCode, 'ABC123')).get();
-    expect(order?.userId).toBe('old-id'); // untouched — history stays intact
-    const newRow = db.select().from(schema.users).where(eq(schema.users.id, 'new-id')).get();
-    expect(newRow).toMatchObject({ id: 'new-id', email: 'shared@example.com' });
-  });
-
   it('does not throw when the signing-in user already has a row and a different existing user owns the incoming email', async () => {
     await upsertSignedInUser(db, { id: 'A', email: 'a@example.com', name: 'A' });
     await upsertSignedInUser(db, { id: 'B', email: 'taken@example.com', name: 'B' });
@@ -108,6 +82,9 @@ describe('upsertSignedInUser', () => {
 
   it('keeps the stale row and its order history when two ids collide on an email', async () => {
     await upsertSignedInUser(db, { id: '111', email: 'shared2@example.com', name: 'First' });
+    // Give the stale row order history — orders.userId references users.id
+    // with no ON UPDATE CASCADE, so a naive fix that reassigns the stale
+    // row's id instead of its email would throw a foreign-key violation here.
     db.insert(schema.orders)
       .values({
         pickupTime: '18:00', returnTime: '19:00',

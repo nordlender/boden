@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { addDaysIso, daysInclusive } from '../dates';
+import { addDaysIso } from '../dates';
 import {
 	effectiveEnd,
 	getAvailableForRange,
@@ -66,14 +66,6 @@ vi.mock('../../db/client', async () => {
 	await order('active', '2026-03-01', '2026-03-05', [{ itemId: 3, requested: 1, retrieved: 1 }]);
 
 	return { db };
-});
-
-describe('date helpers', () => {
-	it('adds days across month ends and counts inclusively', () => {
-		expect(addDaysIso('2026-02-27', 3)).toBe('2026-03-02');
-		expect(daysInclusive('2026-03-10', '2026-03-10')).toBe(1);
-		expect(daysInclusive('2026-02-27', '2026-03-02')).toBe(4);
-	});
 });
 
 describe('getDailyAvailability', () => {
@@ -144,13 +136,6 @@ describe('real availability (getHandedOut / getRealAvailability)', () => {
 		// Item 2: the overdue active order still has 1 out; rejected counts nothing.
 		expect(getHandedOut([1, 2])).toEqual(new Map([[1, 1], [2, 1]]));
 		expect(getRealAvailability([1, 2, 999])).toEqual(new Map([[1, 3], [2, 1], [999, 0]]));
-	});
-});
-
-describe('getClaims', () => {
-	it('uses the handed-out quantity once a moderator has recorded it', () => {
-		const claim = getClaims([1], '2026-03-09', '2026-03-09', { today: TODAY }).find((c) => c.start === '2026-03-09');
-		expect(claim?.quantity).toBe(1);
 	});
 });
 

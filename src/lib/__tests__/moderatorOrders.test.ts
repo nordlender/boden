@@ -151,7 +151,9 @@ describe('getOrderDetail — availability flags', () => {
 	});
 
 	it('flags neither for an available, published, non-competing item', async () => {
-		const { orderId } = await seedOrder({ itemId: ITEM_AVAILABLE_ID });
+		// Own dates: the other tests book this item on seedOrder's default
+		// range, so sharing it would make the result depend on test order.
+		const { orderId } = await seedOrder({ itemId: ITEM_AVAILABLE_ID, fromDate: '2026-10-01', toDate: '2026-10-03' });
 		const detail = await getOrderDetail(orderId);
 		expect(detail?.items[0].archived).toBe(false);
 		expect(detail?.items[0].doubleBooked).toBe(false);
@@ -305,6 +307,9 @@ describe('confirmRetrieval', () => {
 		const { orderId, orderItemId } = await seedOrder({ itemId: ITEM_ARCHIVED_ID, requestedQuantity: 2, status: 'scheduled', acceptedAt: new Date() });
 		const result = await confirmRetrieval(orderId, 'moderator-1', [{ orderItemId, quantity: 0 }]);
 		expect(result).toEqual({ ok: true });
+		const detail = await getOrderDetail(orderId);
+		expect(detail?.status).toBe('active');
+		expect(detail?.items[0].retrievedQuantity).toBe(0);
 	});
 
 	it('fails with not_acceptable when the order has not been accepted yet', async () => {

@@ -27,7 +27,10 @@ function showError(form: HTMLFormElement, message: string | null): void {
 
 function submit(form: HTMLFormElement): Promise<boolean> {
 	return submitRequest({
-		url: form.action,
+		// Not `form.action`: each unit form has a hidden field named "action"
+		// (create/update/status), and a named field shadows the form's own
+		// property, so `form.action` would be that <input>, not the URL.
+		url: form.getAttribute('action')!,
 		body: new FormData(form),
 		headers: { Accept: 'application/json' },
 		button: form.querySelector<HTMLButtonElement>('button[type="submit"]'),

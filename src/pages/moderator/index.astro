@@ -1,7 +1,7 @@
 ---
 // Moderator hub — landing page for the /moderator/* section. Gated by
 // src/middleware/prefixes.ts (ROUTE_RULES via /moderator). The message
-// board is the same shared MessageTable the admin hub renders (see issue
+// board is the same MessageBoard the admin hub renders (see issue
 // #151) — moderators can now post their own messages here too, and delete
 // only the ones they authored (see issue #225); admin-authored messages,
 // and pinning, stay admin-only, enforced again server-side in
@@ -10,14 +10,10 @@
 // so the two never drift apart.
 import ModeratorLayout from '../../layouts/ModeratorLayout.astro';
 import Page from '../../components/ui/Page.astro';
-import Callout from '../../components/ui/Callout.astro';
-import { actionRowClasses, emptyStateFramedClasses, sectionTitleClasses } from '../../lib/layout-styles';
-import { formClasses, textareaClasses } from '../../lib/form-styles';
-import MessageTable from '../../components/messages/MessageTable.astro';
+import { emptyStateFramedClasses, sectionTitleClasses } from '../../lib/layout-styles';
+import MessageBoard from '../../components/messages/MessageBoard.astro';
 import ActionButton from '../../components/moderator/ActionButton.astro';
 import OrdersTableRow from '../../components/orders/OrdersTableRow.astro';
-import Modal from '../../components/ui/Modal.astro';
-import Button from '../../components/ui/Button.astro';
 import TextMorphButton from '../../components/ui/TextMorphButton.astro';
 import { getPendingRequestRows } from '../../lib/orders';
 import { listMessages } from '../../lib/messages';
@@ -46,29 +42,11 @@ const requestsBlockReserve = (rowRem: number, emptyRem: number) => {
 	return `calc(var(--ui-space-region) + var(--ui-space-stack) + ${2 + listRem}rem)`;
 };
 const extraReserve = { base: requestsBlockReserve(8.5, 7.5), sm: requestsBlockReserve(4.5, 7.5) };
-const redirectTo = Astro.url.pathname;
-const error = Astro.url.searchParams.get('error');
-const modalId = 'add-message-modal';
 ---
 
 <ModeratorLayout title="Moderator — Boden">
 	<Page width="wide" title="Moderator">
-		{
-			error === 'empty_message' && (
-				<Callout variant="error">
-					<p>Message can't be blank.</p>
-				</Callout>
-			)
-		}
-		<MessageTable messages={messages} currentUserId={Astro.locals.user?.id ?? null} redirectTo={redirectTo} scrollable extraReserve={extraReserve}>
-			<TextMorphButton
-				slot="actions"
-				action="message"
-				variant="primary"
-				data-modal-open
-				data-modal-target={modalId}
-			/>
-		</MessageTable>
+		<MessageBoard messages={messages} extraReserve={extraReserve} />
 
 		<div class="flex flex-col gap-stack">
 			<div class="flex items-center justify-between gap-stack">
@@ -117,24 +95,4 @@ const modalId = 'add-message-modal';
 			/>
 		</div>
 	</Page>
-
-	<Modal id={modalId} labelledBy={`${modalId}-title`}>
-		<h2 id={`${modalId}-title`} class={sectionTitleClasses}>
-			New message
-		</h2>
-		<form method="post" action="/api/messages/add" class={formClasses}>
-			<input type="hidden" name="redirectTo" value={redirectTo} />
-			<textarea
-				name="content"
-				rows="4"
-				required
-				placeholder="Shift notes, stock issues, closures…"
-				class:list={['min-w-0', textareaClasses]}
-			></textarea>
-			<div class={actionRowClasses}>
-				<Button type="button" data-modal-close>Cancel</Button>
-				<Button type="submit" variant="primary">Post</Button>
-			</div>
-		</form>
-	</Modal>
 </ModeratorLayout>

@@ -1,23 +1,19 @@
 // Also gated by src/middleware/prefixes.ts's ROUTE_RULES ('/api/moderator'),
 // but that's defense-in-depth — keep this inline check too (see prefixes.ts).
 
-import type { APIRoute } from 'astro';
 import { getOrderIdByCode } from '../../../lib/moderatorOrders';
-import { requireModerator } from '../../../lib/http';
+import { withRole } from '../../../lib/http';
 
-export const POST: APIRoute = async ({ request, redirect, locals }) => {
-	const forbidden = requireModerator(locals);
-	if (forbidden) return forbidden;
-
+export const POST = withRole('moderator', async ({ request, redirect }) => {
 	const form = await request.formData();
-	// The input allows an optional leading "#" (e.g. "#AB12CD") as a nod to
-	// how order codes are displayed elsewhere — strip it (and any other stray
-	// "#") before normalizing, so "#AB12CD" and "AB12CD" both resolve.
+	// The input allows an optional leading "#" (e.g. "#23ABM") as a nod to
+	// how order codes are displayed elsewhere — strip it, and any whitespace
+	// (a code read aloud is easily typed as "23 ABM"), so "#23ABM", "23 ABM"
+	// and "23ABM" all resolve.
 	const code = form
 		.get('code')
 		?.toString()
-		.replace(/#/g, '')
-		.trim()
+		.replace(/[#\s]/g, '')
 		.toUpperCase();
 
 	const orderId = code ? await getOrderIdByCode(code) : null;
@@ -25,9 +21,5 @@ export const POST: APIRoute = async ({ request, redirect, locals }) => {
 		return redirect('/moderator/retrieve?error=not_found', 303);
 	}
 
-	// Target route (/moderator/retrieve/[id]) is added by sibling PR #136
-	// (worktree-moderator-flow-wi2-hub), not yet merged as of this PR — if
-	// this PR merges/deploys first, a successful lookup 404s here until #136
-	// lands too. Merge #136 before or together with this PR.
 	return redirect(`/moderator/retrieve/${orderId}`, 303);
-};
+});

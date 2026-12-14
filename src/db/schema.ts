@@ -1,6 +1,10 @@
 import { sql } from 'drizzle-orm';
 import { relations } from 'drizzle-orm';
-import { sqliteTable, text, integer, index, uniqueIndex, check } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, index, uniqueIndex, check, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
+
+// An HH:MM time from 00:00 to 23:59, the same rule as isValidTimeString
+// (src/lib/timeSlots.ts). GLOB has no alternation, so the hours take two.
+const isHhMm = (column: AnySQLiteColumn) => sql`(${column} GLOB '[01][0-9]:[0-5][0-9]' OR ${column} GLOB '2[0-3]:[0-5][0-9]')`;
 
 // ---------------------------------------------------------------------------
 // Categories (unchanged from v1/v2)
@@ -55,7 +59,12 @@ export const products = sqliteTable('products', {
   status: text('status', { enum: ['hidden', 'published'] }).notNull().default('hidden'),
   thumbnailImageUrl: text('thumbnail_image_url'),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
-  updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull().default(sql`(unixepoch())`),
+  // Set by Drizzle on every update that goes through it ($onUpdate is
+  // app-side, not a DB trigger — raw SQL updates won't touch it).
+  updatedAt: integer('updated_at', { mode: 'timestamp' })
+    .notNull()
+    .default(sql`(unixepoch())`)
+    .$onUpdate(() => new Date()),
 }, (table) => [
   index('products_category_id_idx').on(table.categoryId),
   index('products_subcategory_id_idx').on(table.subcategoryId),
@@ -355,12 +364,44 @@ export const orders = sqliteTable('orders', {
   // plain boolean) so there's a record of *when*, same pattern as acceptedAt
   // above. Nullable only for orders created before the disclaimer existed.
   disclaimerAcceptedAt: integer('disclaimer_accepted_at', { mode: 'timestamp' }),
+  // The member's chosen pick-up time (on fromDate) and return time (on
+  // toDate): one HH:MM slot each, picked from the 15-minute slots of that
+  // day's pick-up windows (src/lib/timeSlots.ts; a 19:00-20:00 window offers
+  // 19:00, 19:15, 19:30 and 19:45). createOrder / rescheduleOrder check the
+  // slot is offered inside their transaction. Plain HH:MM strings compare
+  // correctly, which the CHECKs below rely on.
+  pickupTime: text('pickup_time').notNull(),
+  returnTime: text('return_time').notNull(),
+  // The pick-up window (on fromDate) and return window (on toDate) holding
+  // the member's slots, set when a moderator accepts the order (acceptOrder
+  // in src/lib/moderatorOrders.ts picks the window that offers each slot).
+  // Null until then: a requested order only has times, so a window deleted
+  // before review just blocks accepting. No onDelete: deleteSingleDay /
+  // deleteRecurringRule (src/lib/pickupDays.ts) refuse while an order still
+  // needs the window — a scheduled order both, an active one its return
+  // window (#369; see PICKUP/RETURN_WINDOW_HOLDING_STATUSES in
+  // src/lib/orderStatus.ts) — and clear the reference of orders past
+  // needing it.
+  pickupDayId: integer('pickup_day_id').references(() => pickupDays.id),
+  returnDayId: integer('return_day_id').references(() => pickupDays.id),
+  // The id of the cart cookie this order was placed from (src/lib/cart.ts's
+  // Cart). Unique, so the same cart can't become two orders: a double-click
+  // or resubmitted checkout finds this order instead (see
+  // src/lib/orders.ts's createOrder). Null for orders placed before cart ids
+  // existed, and for seeded orders.
+  cartId: text('cart_id'),
   // TODO: dueAt (rental due date) — not yet confirmed, see docs/schema-legacy-fixes.md #9
 }, (table) => [
   index('orders_user_id_idx').on(table.userId),
   index('orders_status_idx').on(table.status),
+  index('orders_pickup_day_id_idx').on(table.pickupDayId),
+  index('orders_return_day_id_idx').on(table.returnDayId),
   index('orders_date_range_idx').on(table.fromDate, table.toDate),
+  uniqueIndex('orders_cart_id_unique').on(table.cartId),
   check('order_date_range_valid', sql`${table.toDate} >= ${table.fromDate}`),
+  check('orders_time_format', sql`${isHhMm(table.pickupTime)} AND ${isHhMm(table.returnTime)}`),
+  // Same-day rental: the return slot comes after the pick-up slot.
+  check('orders_return_after_pickup', sql`${table.toDate} > ${table.fromDate} OR ${table.returnTime} > ${table.pickupTime}`),
 ]);
 
 // Line items: one row per item in an order
@@ -606,6 +647,18 @@ export const ordersRelations = relations(orders, ({ one, many }) => ({
     references: [users.id],
   }),
   orderItems: many(orderItems),
+  // Two FKs from orders to pickup_days, so each needs a relationName to pair
+  // it with its `many` side in pickupDaysRelations.
+  pickupDay: one(pickupDays, {
+    fields: [orders.pickupDayId],
+    references: [pickupDays.id],
+    relationName: 'orderPickupDay',
+  }),
+  returnDay: one(pickupDays, {
+    fields: [orders.returnDayId],
+    references: [pickupDays.id],
+    relationName: 'orderReturnDay',
+  }),
 }));
 
 export const orderItemsRelations = relations(orderItems, ({ one }) => ({
@@ -627,7 +680,7 @@ export const pickupRecurringRulesRelations = relations(pickupRecurringRules, ({ 
   generatedDays: many(pickupDays),
 }));
 
-export const pickupDaysRelations = relations(pickupDays, ({ one }) => ({
+export const pickupDaysRelations = relations(pickupDays, ({ one, many }) => ({
   user: one(users, {
     fields: [pickupDays.userId],
     references: [users.id],
@@ -636,4 +689,7 @@ export const pickupDaysRelations = relations(pickupDays, ({ one }) => ({
     fields: [pickupDays.recurringRuleId],
     references: [pickupRecurringRules.id],
   }),
+  // Orders assigned this window as their pick-up / return window.
+  pickupOrders: many(orders, { relationName: 'orderPickupDay' }),
+  returnOrders: many(orders, { relationName: 'orderReturnDay' }),
 }));

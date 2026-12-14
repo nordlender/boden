@@ -1,0 +1,70 @@
+---
+// The hub message board shared by /admin and /moderator (#151, #225): the
+// "Message can't be blank" error, the MessageTable with its "Message" button,
+// and the "New message" modal that posts to /api/messages/add and comes back
+// to this page. Rendered as a fragment, so the callout and the table are
+// direct children of the page's <Page> body, as before. The <dialog> now
+// sits there too, rather than after </Page>. A closed dialog is display:none
+// and an open one is in the top layer, so it adds no gap. Render it once per
+// page: the modal id and the ?error callout are page-wide (#469).
+import Callout from '../ui/Callout.astro';
+import Modal from '../ui/Modal.astro';
+import Button from '../ui/Button.astro';
+import TextMorphButton from '../ui/TextMorphButton.astro';
+import MessageTable from './MessageTable.astro';
+import { actionRowClasses, sectionTitleClasses } from '../../lib/layout-styles';
+import { formClasses, textareaClasses } from '../../lib/form-styles';
+import type { MessageRow } from '../../lib/messages';
+
+interface Props {
+	messages: MessageRow[];
+	/** Pin and delete any message (the admin hub). */
+	isAdmin?: boolean;
+	/** Forwarded to MessageTable: room the page needs below the board. */
+	extraReserve?: { base: string; sm: string };
+}
+
+const { messages, isAdmin = false, extraReserve } = Astro.props;
+const redirectTo = Astro.url.pathname;
+const error = Astro.url.searchParams.get('error');
+const modalId = 'add-message-modal';
+---
+
+{
+	error === 'empty_message' && (
+		<Callout variant="error">
+			<p>Message can't be blank.</p>
+		</Callout>
+	)
+}
+<MessageTable
+	messages={messages}
+	currentUserId={Astro.locals.user?.id ?? null}
+	isAdmin={isAdmin}
+	redirectTo={redirectTo}
+	scrollable
+	extraReserve={extraReserve}
+>
+	<TextMorphButton slot="actions" action="message" variant="primary" data-modal-open data-modal-target={modalId} />
+</MessageTable>
+
+{/* TODO(#206): replace this Modal with an inline expanding box — other page
+	elements below it should smoothly slide down/out of the way as it opens,
+	rather than the current dialog overlay. See issue #206. */}
+<Modal id={modalId} labelledBy={`${modalId}-title`}>
+	<h2 id={`${modalId}-title`} class={sectionTitleClasses}>New message</h2>
+	<form method="post" action="/api/messages/add" class={formClasses}>
+		<input type="hidden" name="redirectTo" value={redirectTo} />
+		<textarea
+			name="content"
+			rows="4"
+			required
+			placeholder="Shift notes, stock issues, closures…"
+			class:list={['min-w-0', textareaClasses]}
+		></textarea>
+		<div class={actionRowClasses}>
+			<Button type="button" data-modal-close>Cancel</Button>
+			<Button type="submit" variant="primary">Post</Button>
+		</div>
+	</form>
+</Modal>

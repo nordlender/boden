@@ -1,14 +1,11 @@
 // Also gated by src/middleware/prefixes.ts's ROUTE_RULES
 // ('/api/admin/pickup-days') — defense-in-depth, keep this inline check too.
 
-import type { APIRoute } from 'astro';
-import { createRecurringRule, isValidDateString, isValidTimeString } from '../../../../../lib/pickupDays';
-import { json, jsonError, readJson, requireAdmin } from '../../../../../lib/http';
+import { createRecurringRule, isValidTimeString } from '../../../../../lib/pickupDays';
+import { isIsoDate } from '../../../../../lib/dates';
+import { json, jsonError, readJson, withRole } from '../../../../../lib/http';
 
-export const POST: APIRoute = async ({ request, locals }) => {
-	const forbidden = requireAdmin(locals);
-	if (forbidden) return forbidden;
-
+export const POST = withRole('admin', async ({ request }, user) => {
 	const body = await readJson(request);
 	if (!body) return jsonError('invalid_body', 400);
 
@@ -25,16 +22,16 @@ export const POST: APIRoute = async ({ request, locals }) => {
 		!isValidTimeString(endTime) ||
 		endTime <= startTime ||
 		typeof startDate !== 'string' ||
-		!isValidDateString(startDate) ||
+		!isIsoDate(startDate) ||
 		typeof endDate !== 'string' ||
-		!isValidDateString(endDate) ||
+		!isIsoDate(endDate) ||
 		endDate < startDate
 	) {
 		return jsonError('invalid_rule', 400);
 	}
 
 	const rule = await createRecurringRule({
-		createdByUserId: locals.user!.id,
+		createdByUserId: user.id,
 		weekday,
 		startTime,
 		endTime,
@@ -43,4 +40,4 @@ export const POST: APIRoute = async ({ request, locals }) => {
 	});
 
 	return json({ ok: true, rule });
-};
+});

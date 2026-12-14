@@ -168,26 +168,27 @@ const groupTitleClasses = 'text-sm font-bold text-text';
 <script>
 	// Repeatable rows for Links and (create only) Attribute keys — plain form
 	// fields (linkLabel[]/linkUrl[]/attributeKey[]), so removing a row's DOM
-	// node is enough to drop it from submission.
-	document.querySelectorAll<HTMLButtonElement>('[data-add-row]').forEach((button) => {
-		button.addEventListener('click', () => {
-			const key = button.dataset.addRow;
-			const template = document.querySelector<HTMLTemplateElement>(`template[data-row-template="${key}"]`);
-			const list = document.querySelector<HTMLElement>(`[data-row-list="${key}"]`);
-			if (!template || !list) return;
-			list.appendChild(template.content.cloneNode(true));
-			list.querySelector<HTMLInputElement>('[data-row]:last-child input')?.focus();
+	// node is enough to drop it from submission. Wired per form, so a second
+	// form on the page keeps its own rows.
+	document.querySelectorAll<HTMLFormElement>('form[data-product-form]').forEach((form) => {
+		form.querySelectorAll<HTMLButtonElement>('[data-add-row]').forEach((button) => {
+			button.addEventListener('click', () => {
+				const key = CSS.escape(button.dataset.addRow ?? '');
+				const template = form.querySelector<HTMLTemplateElement>(`template[data-row-template="${key}"]`);
+				const list = form.querySelector<HTMLElement>(`[data-row-list="${key}"]`);
+				if (!template || !list) return;
+				list.appendChild(template.content.cloneNode(true));
+				list.querySelector<HTMLInputElement>('[data-row]:last-child input')?.focus();
+			});
 		});
-	});
 
-	document.addEventListener('click', (event) => {
-		const target = event.target;
-		if (!(target instanceof Element)) return;
-		target.closest('[data-remove-row]')?.closest('[data-row]')?.remove();
-	});
+		form.addEventListener('click', (event) => {
+			const target = event.target;
+			if (!(target instanceof Element)) return;
+			target.closest('[data-remove-row]')?.closest('[data-row]')?.remove();
+		});
 
-	// Photo preview follows the field as it's typed or pasted.
-	document.querySelectorAll<HTMLFormElement>('[data-product-form]').forEach((form) => {
+		// Photo preview follows the field as it's typed or pasted.
 		const input = form.querySelector<HTMLInputElement>('[data-thumbnail-input]');
 		const preview = form.querySelector<HTMLElement>('[data-thumbnail-preview]');
 		if (!input || !preview) return;

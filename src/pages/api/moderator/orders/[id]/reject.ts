@@ -1,11 +1,7 @@
-import type { APIRoute } from 'astro';
 import { getOrderCodeById, rejectOrder } from '../../../../../lib/moderatorOrders';
-import { parseIdParam, requireModerator } from '../../../../../lib/http';
+import { parseIdParam, withRole } from '../../../../../lib/http';
 
-export const POST: APIRoute = async ({ params, request, locals, redirect }) => {
-	const forbidden = requireModerator(locals);
-	if (forbidden) return forbidden;
-
+export const POST = withRole('moderator', async ({ params, request, redirect }) => {
 	const orderId = parseIdParam(params.id);
 	if (orderId === null) {
 		return new Response('Invalid order id', { status: 400 });
@@ -32,4 +28,4 @@ export const POST: APIRoute = async ({ params, request, locals, redirect }) => {
 	}
 
 	return redirect('/moderator/requests', 303);
-};
+});

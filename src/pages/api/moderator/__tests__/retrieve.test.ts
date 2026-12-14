@@ -23,7 +23,7 @@ function makeContext(opts: { code?: string; user?: { role: 'member' | 'moderator
 }
 
 describe('POST /api/moderator/retrieve', () => {
-	it('returns 403 for a member (requireModerator gate)', async () => {
+	it('returns 403 for a member (withRole("moderator") gate)', async () => {
 		const response = await POST(makeContext({ code: 'AB12CD', user: { role: 'member' } }));
 		expect(response.status).toBe(403);
 		expect(getOrderIdByCode).not.toHaveBeenCalled();
@@ -42,5 +42,11 @@ describe('POST /api/moderator/retrieve', () => {
 		expect(response.status).toBe(303);
 		expect(response.headers.get('Location')).toBe('/moderator/retrieve/42');
 		expect(getOrderIdByCode).toHaveBeenCalledWith('AB12CD');
+	});
+
+	it('strips a leading "#" and any whitespace before the lookup', async () => {
+		getOrderIdByCode.mockResolvedValueOnce(42);
+		await POST(makeContext({ code: ' #23 abm ' }));
+		expect(getOrderIdByCode).toHaveBeenCalledWith('23ABM');
 	});
 });

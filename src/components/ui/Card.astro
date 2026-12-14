@@ -18,7 +18,7 @@ interface Props {
 	'aria-labelledby'?: string;
 }
 
-const { as: Tag = 'section', title, padding = 'card', class: className, ...rest } = Astro.props;
+const { as: Tag = 'section', title, padding = 'card', class: className, ...rest }: Props = Astro.props;
 const hasHeader = Boolean(title) || Astro.slots.has('actions');
 ---
 

@@ -76,6 +76,18 @@ describe('submitRequest', () => {
 		expect(showError.mock.calls).toEqual([[null]]);
 	});
 
+	it('falls back to the network error and re-enables the button when errorMessage throws', async () => {
+		const { button, showError } = setup();
+		fetchMock.mockResolvedValue(new Response('boom', { status: 500 }));
+		const errorMessage = (body: Record<string, unknown>) => (body.details as { reason: string }).reason;
+
+		const sent = await submitRequest({ url: '/api/x', button, showError, errorMessage, networkError: 'Offline.' });
+
+		expect(sent).toBe(false);
+		expect(showError).toHaveBeenLastCalledWith('Offline.');
+		expect(button.disabled).toBe(false);
+	});
+
 	it('sends FormData as-is, with no JSON content type', async () => {
 		fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
 		const form = new FormData();

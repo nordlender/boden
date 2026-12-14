@@ -1,7 +1,8 @@
 // Also gated by src/middleware/prefixes.ts's ROUTE_RULES
 // ('/api/admin/pickup-days') — defense-in-depth, keep this inline check too.
 
-import { createRecurringRule, isValidDateString, isValidTimeString } from '../../../../../lib/pickupDays';
+import { createRecurringRule, isValidTimeString } from '../../../../../lib/pickupDays';
+import { isIsoDate } from '../../../../../lib/dates';
 import { json, jsonError, readJson, withRole } from '../../../../../lib/http';
 
 export const POST = withRole('admin', async ({ request }, user) => {
@@ -21,9 +22,9 @@ export const POST = withRole('admin', async ({ request }, user) => {
 		!isValidTimeString(endTime) ||
 		endTime <= startTime ||
 		typeof startDate !== 'string' ||
-		!isValidDateString(startDate) ||
+		!isIsoDate(startDate) ||
 		typeof endDate !== 'string' ||
-		!isValidDateString(endDate) ||
+		!isIsoDate(endDate) ||
 		endDate < startDate
 	) {
 		return jsonError('invalid_rule', 400);

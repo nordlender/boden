@@ -10,7 +10,6 @@ const { orders, users } = await import('../../db/schema');
 const { eq } = await import('drizzle-orm');
 const { windowOffersSlot } = await import('../timeSlots');
 const {
-	isValidDateString,
 	isValidTimeString,
 	getUpcomingPickupWindows,
 	getPickupWindowsForDate,
@@ -44,15 +43,6 @@ beforeEach(async () => {
 			.values({ id, email: `${id}@example.com`, name: id })
 			.onConflictDoNothing();
 	}
-});
-
-describe('isValidDateString', () => {
-	it('accepts YYYY-MM-DD and rejects everything else', () => {
-		expect(isValidDateString('2026-09-06')).toBe(true);
-		expect(isValidDateString('not-a-date')).toBe(false);
-		expect(isValidDateString('2026-9-6')).toBe(false);
-		expect(isValidDateString('')).toBe(false);
-	});
 });
 
 describe('isValidTimeString', () => {

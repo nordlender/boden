@@ -56,6 +56,10 @@ vi.mock('../../db/client', async () => {
 		{ id: 'member-1', name: 'Member', email: 'member@example.com' },
 		{ id: 'member-2', name: 'Other', email: 'other@example.com' },
 	]);
+	// The checkout's dates are pick-up days whose windows offer its times.
+	await db.insert(schema.pickupDays).values(
+		['2026-02-01', '2026-02-02'].map((date) => ({ date, startTime: '18:00', endTime: '20:00', userId: 'member-1' })),
+	);
 	return { db };
 });
 
@@ -84,6 +88,8 @@ function checkoutForm(cartId: string, entries: CartEntry[]) {
 		cartEntries: JSON.stringify(entries),
 		fromDate: '2026-02-01',
 		toDate: '2026-02-02',
+		pickupTime: '18:00',
+		returnTime: '19:30',
 		name: 'Member',
 		email: 'member@example.com',
 		disclaimerAccepted: 'on',

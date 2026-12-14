@@ -11,7 +11,9 @@ import BackLink from '../../../components/ui/BackLink.astro';
 import Button from '../../../components/ui/Button.astro';
 import ActionPopover from '../../../components/ui/ActionPopover.astro';
 import TextMorphButton from '../../../components/ui/TextMorphButton.astro';
-import { getOrderDetailByCode } from '../../../lib/moderatorOrders';
+import AcceptTimeSummary from '../../../components/moderator/AcceptTimeSummary.astro';
+import { getAcceptReadiness, getOrderDetailByCode, type AcceptBlocker } from '../../../lib/moderatorOrders';
+import { formatDateDisplay } from '../../../lib/dates';
 
 const codeParam = Astro.params.code;
 const order = codeParam ? await getOrderDetailByCode(codeParam) : null;
@@ -27,6 +29,29 @@ if (!order) {
 // another tab).
 const alreadyReviewed = order.status !== 'requested';
 const error = Astro.url.searchParams.get('error');
+
+// Accepting confirms the member's chosen times: a pick-up window must still
+// offer each one (acceptOrder assigns those windows and re-checks all of this).
+const readiness = alreadyReviewed ? null : getAcceptReadiness(order);
+const side = (kind: 'pickup' | 'return') => (kind === 'pickup' ? 'pick-up' : 'return');
+const day = (date: string) => formatDateDisplay(date, { weekday: true });
+function blockerText(blocker: AcceptBlocker): string {
+	switch (blocker.error) {
+		case 'start_date_passed':
+			return 'The pick-up date has already passed. Reject the order, or ask the member to change the dates.';
+		case 'no_window':
+			return `No pick-up window on ${day(blocker.date)} offers the member's ${side(blocker.kind)} time ${blocker.time} any more. Add a window that covers it, or reject the order with a reason.`;
+		case 'time_passed':
+			return `The member's ${side(blocker.kind)} time today (${blocker.time}) has already passed. Reject the order with a reason, or ask the member to change it.`;
+	}
+}
+const acceptErrors: Record<string, string> = {
+	start_date_passed: 'The order could not be accepted: its pick-up date has already passed.',
+	pickup_no_window: "The order could not be accepted: no window offers the member's pick-up time any more.",
+	return_no_window: "The order could not be accepted: no window offers the member's return time any more.",
+	pickup_time_passed: "The order could not be accepted: the member's pick-up time has already passed.",
+	return_time_passed: "The order could not be accepted: the member's return time has already passed.",
+};
 ---
 
 <ModeratorLayout title={`Review order #${order.orderCode} — Moderator`}>
@@ -49,6 +74,11 @@ const error = Astro.url.searchParams.get('error');
 						)
 					) : (
 						<div class="flex w-full flex-col gap-stack">
+							{error && acceptErrors[error] && (
+								<Callout variant="error">
+									<p>{acceptErrors[error]}</p>
+								</Callout>
+							)}
 							{
 								error === 'blank_reason' && (
 									<Callout variant="error">
@@ -56,10 +86,18 @@ const error = Astro.url.searchParams.get('error');
 									</Callout>
 								)
 							}
+							{readiness && <AcceptTimeSummary sides={[readiness.pickup, readiness.return]} />}
+							{readiness && readiness.blockers.length > 0 && (
+								<Callout variant="warning" title="Can't accept yet" live={false}>
+									<ul class="flex flex-col gap-1">
+										{readiness.blockers.map((blocker) => <li>{blockerText(blocker)}</li>)}
+									</ul>
+								</Callout>
+							)}
 							{/* data-popover-container: the reason popover spans both buttons */}
 							<div data-popover-container class="grid grid-cols-2 gap-controls">
 								<form method="post" action={`/api/moderator/orders/${order.id}/accept`} class="contents">
-									<TextMorphButton action="accept" type="submit" variant="primary" size="lg" class="w-full" />
+									<TextMorphButton action="accept" type="submit" variant="primary" size="lg" class="w-full" disabled={!readiness || readiness.blockers.length > 0} />
 								</form>
 
 								<ActionPopover

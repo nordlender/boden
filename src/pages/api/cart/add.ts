@@ -5,7 +5,7 @@
 import type { APIRoute } from 'astro';
 import { addToCart } from '../../../lib/cart';
 import { cartEntryRef, isCartEntryAvailable, parseCartEntryKind } from '../../../lib/cart-http';
-import { safeRedirectTarget } from '../../../lib/http';
+import { isPositiveInteger, safeRedirectTarget } from '../../../lib/http';
 
 export const POST: APIRoute = async ({ request, cookies, redirect, url: requestUrl }) => {
 	const form = await request.formData();
@@ -21,7 +21,7 @@ export const POST: APIRoute = async ({ request, cookies, redirect, url: requestU
 	const rawQuantity = form.get('quantity');
 	const quantity = rawQuantity === null || rawQuantity === '' ? 1 : Number(rawQuantity);
 
-	if (!Number.isInteger(quantity) || quantity <= 0) {
+	if (!isPositiveInteger(quantity)) {
 		return new Response('Invalid quantity', { status: 400 });
 	}
 
@@ -31,7 +31,7 @@ export const POST: APIRoute = async ({ request, cookies, redirect, url: requestU
 	}
 
 	const id = Number(kind === 'item' ? rawItemId : rawSetId);
-	if (!Number.isInteger(id) || id <= 0) {
+	if (!isPositiveInteger(id)) {
 		return new Response(kind === 'item' ? 'Invalid item' : 'Invalid set', { status: 400 });
 	}
 

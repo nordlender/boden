@@ -340,8 +340,11 @@ h3 {
  *
  * The container query (not a viewport media query) drives the two-month row:
  * the card is embedded both full-width and in a ~28rem modal, so it must size
- * off its own inline size. Add `cally-narrow-single` to also hide the second
- * <calendar-month> until that row layout kicks in (one month on phones).
+ * off its own inline size. A calendar that shows one month on narrow cards
+ * must set its own `months` attribute to 1 before Cally first renders (see
+ * PickupDaysCalendar.astro): hiding the second <calendar-month> with CSS
+ * alone, or changing `months` after the first render, leaves Cally's
+ * heading, aria-live label and keyboard paging spanning the old page.
  *
  * Every selector is prefixed with `:root` so these rules out-rank the
  * components' scoped `::part()` rules (same selector shape otherwise) no
@@ -383,11 +386,14 @@ h3 {
 	width: 100%;
 }
 
-:root .cally-theme.cally-narrow-single calendar-month:nth-of-type(2) {
+/* Cally renders an offset month even past `months`, so hide it whenever the
+   calendar is down to a single month. */
+:root .cally-theme :is(calendar-range, calendar-multi)[months='1'] calendar-month:nth-of-type(2) {
 	display: none;
 }
 
-/* Two months side by side need roughly 30rem of card width to stay legible. */
+/* Two months side by side need roughly 30rem of card width to stay legible.
+   PickupDaysCalendar.astro's TWO_MONTH_MIN_REM mirrors this breakpoint. */
 @container (min-width: 30rem) {
 	:root .cally-theme :is(calendar-range, calendar-multi)::part(months) {
 		flex-direction: row;
@@ -397,17 +403,6 @@ h3 {
 		width: auto;
 		min-width: 0;
 		flex: 1 1 0%;
-	}
-
-	/* Restore Cally's own :host display (flex column), not `block`: in a
-	   block box the month's table shrinks to its content instead of
-	   stretching, so the second month renders narrower than the first.
-	   This copies Cally's internal :host value (cally 0.9.2), so a Cally
-	   upgrade that changes calendar-month's layout would be overridden here.
-	   Sturdier option: wrap the display: none rule above in
-	   @container (width < 30rem) and drop this override entirely. */
-	:root .cally-theme.cally-narrow-single calendar-month:nth-of-type(2) {
-		display: flex;
 	}
 }
 

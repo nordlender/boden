@@ -39,6 +39,10 @@ const users = [
 // Orders. `code` is fixed so the seed is idempotent (NNAAX: last letter M =
 // created by a member). `status` drives which timestamps/accountability
 // columns get filled, mimicking what the moderator flow would have written.
+// `pickupTime` / `returnTime` are the member's chosen times: each a 15-minute
+// slot of a pick-up window on that date (see the pick-up days below), so
+// requested orders can be accepted, and accepted orders get those windows as
+// their pickup_day_id / return_day_id (#343).
 //
 // The two Dragon Cam #00 orders overlap on 12–13 Nov with one unit each —
 // the item has exactly two active units, so that day is fully booked and
@@ -52,6 +56,8 @@ const orders = [
     fromDate: '2026-11-12',
     toDate: '2026-11-13',
     note: 'Trad weekend at Hell — first order on Dragon Cam #00.',
+    pickupTime: '12:30',
+    returnTime: '17:30',
     items: [{ slug: 'dmm-dragon-cam-00', quantity: 1 }],
   },
   {
@@ -61,6 +67,8 @@ const orders = [
     fromDate: '2026-11-11',
     toDate: '2026-11-14',
     note: 'Second order on Dragon Cam #00, wraps around the first.',
+    pickupTime: '17:15',
+    returnTime: '12:00',
     items: [{ slug: 'dmm-dragon-cam-00', quantity: 1 }],
   },
   {
@@ -70,6 +78,8 @@ const orders = [
     fromDate: '2026-11-24',
     toDate: '2026-11-26',
     note: null,
+    pickupTime: '18:30',
+    returnTime: '19:00',
     items: [
       { slug: 'climbing-helmet', quantity: 2 },
       { slug: 'quickdraw-set-6', quantity: 1 },
@@ -82,6 +92,8 @@ const orders = [
     fromDate: '2026-11-25',
     toDate: '2026-11-27',
     note: 'Pick up Wednesday evening if possible.',
+    pickupTime: '18:45',
+    returnTime: '17:30',
     items: [
       { slug: 'ice-axe', quantity: 2 },
       { slug: 'crampons', quantity: 2 },
@@ -94,6 +106,8 @@ const orders = [
     fromDate: '2026-11-23',
     toDate: '2026-11-29',
     note: 'Week-long trip, will return on the Sunday.',
+    pickupTime: '18:00',
+    returnTime: '13:00',
     items: [
       { slug: 'dynamic-rope-60m', quantity: 1 },
       { slug: 'climbing-harness-red', quantity: 1 },
@@ -107,6 +121,8 @@ const orders = [
     fromDate: '2026-11-20',
     toDate: '2026-11-22',
     note: null,
+    pickupTime: '17:00',
+    returnTime: '12:15',
     items: [{ slug: 'climbing-harness-blue', quantity: 2 }],
   },
   {
@@ -117,6 +133,8 @@ const orders = [
     toDate: '2026-11-30',
     note: 'Need a full rack.',
     rejectedReason: 'Dragon Cam #3 is retired and not available.',
+    pickupTime: '17:45',
+    returnTime: '19:30',
     items: [{ slug: 'dmm-dragon-cam-3', quantity: 1 }],
   },
   {
@@ -127,19 +145,33 @@ const orders = [
     fromDate: '2026-11-26',
     toDate: '2026-11-28',
     note: 'Trip got called off.',
+    pickupTime: '18:15',
+    returnTime: '12:30',
     items: [{ slug: 'climbing-helmet', quantity: 1 }],
   },
 ];
 
 // Pick-up days. Mondays 18:00–20:00 as a recurring rule, plus single days a
-// moderator registered ad hoc on the days the example orders start or end,
-// so scheduled orders have a pick-up day to match against.
+// moderator registered ad hoc on every day the example orders start or end
+// that isn't a Monday — pick-up and return both happen on pick-up days
+// (#336), at a slot of one of that day's windows.
 const MODERATOR_ID = 'example-moderator';
 const recurringRule = { weekday: 1, startTime: '18:00', endTime: '20:00', startDate: '2026-10-26', endDate: '2026-12-14' };
+const VULKAN = 'At Vulkan';
+const BLINDERN = 'In the reception at SiO Athletica Blindern';
 const singlePickupDays = [
-  { date: '2026-11-11', startTime: '17:00', endTime: '19:00', where: 'At Vulkan' },
-  { date: '2026-11-12', startTime: '12:00', endTime: '14:00', where: 'In the reception at SiO Athletica Blindern' },
-  { date: '2026-11-25', startTime: '18:00', endTime: '20:00', where: 'At Vulkan' },
+  { date: '2026-11-11', startTime: '17:00', endTime: '19:00', where: VULKAN },
+  { date: '2026-11-12', startTime: '12:00', endTime: '14:00', where: BLINDERN },
+  { date: '2026-11-13', startTime: '17:00', endTime: '19:00', where: VULKAN },
+  { date: '2026-11-14', startTime: '12:00', endTime: '14:00', where: BLINDERN },
+  { date: '2026-11-20', startTime: '17:00', endTime: '19:00', where: VULKAN },
+  { date: '2026-11-22', startTime: '12:00', endTime: '14:00', where: BLINDERN },
+  { date: '2026-11-24', startTime: '18:00', endTime: '20:00', where: VULKAN },
+  { date: '2026-11-25', startTime: '18:00', endTime: '20:00', where: VULKAN },
+  { date: '2026-11-26', startTime: '18:00', endTime: '20:00', where: VULKAN },
+  { date: '2026-11-27', startTime: '17:00', endTime: '19:00', where: VULKAN },
+  { date: '2026-11-28', startTime: '12:00', endTime: '14:00', where: BLINDERN },
+  { date: '2026-11-29', startTime: '12:00', endTime: '14:00', where: BLINDERN },
 ];
 
 // Hub board messages (unit notes are seeded with the catalog's units).
@@ -172,13 +204,20 @@ const insertOrder = db.prepare(
      order_code, user_id, status, from_date, to_date, note,
      contact_name, contact_email, contact_mobile, has_unpaid_fees, user_is_member,
      confirmed_by_user_id, returned_by_user_id, created_at,
-     accepted_at, activated_at, returned_at, rejected_at, rejected_reason, cancelled_at, disclaimer_accepted_at
+     accepted_at, activated_at, returned_at, rejected_at, rejected_reason, cancelled_at, disclaimer_accepted_at,
+     pickup_time, return_time, pickup_day_id, return_day_id
    ) VALUES (
      @code, @userId, @status, @fromDate, @toDate, @note,
      @contactName, @contactEmail, @contactMobile, 0, 1,
      @confirmedBy, @returnedBy, @createdAt,
-     @acceptedAt, @activatedAt, @returnedAt, @rejectedAt, @rejectedReason, @cancelledAt, @createdAt
+     @acceptedAt, @activatedAt, @returnedAt, @rejectedAt, @rejectedReason, @cancelledAt, @createdAt,
+     @pickupTime, @returnTime, @pickupDayId, @returnDayId
    )`,
+);
+// The earliest window on `date` open at `time`. The seed's times are on the
+// windows' 15-minute grid (src/lib/timeSlots.ts), so open = offers the slot.
+const findWindow = db.prepare(
+  `SELECT id FROM pickup_days WHERE date = @date AND start_time <= @time AND end_time > @time ORDER BY start_time, id LIMIT 1`,
 );
 const insertOrderItem = db.prepare(
   `INSERT INTO order_items (order_id, item_id, requested_quantity, retrieved_quantity) VALUES (?, ?, ?, ?)`,
@@ -221,6 +260,18 @@ const dayBefore = (date, days) => {
   return d.toISOString().slice(0, 10);
 };
 
+// The window offering each of the order's times — what acceptOrder assigns.
+// Throws if the pick-up days above don't cover the order, so the seed can't
+// drift from its own orders.
+function windowsFor(order) {
+  const window = (date, time) => {
+    const row = findWindow.get({ date, time });
+    if (!row) throw new Error(`No pick-up window on ${date} offers ${time} (order ${order.code}).`);
+    return row.id;
+  };
+  return { pickupDayId: window(order.fromDate, order.pickupTime), returnDayId: window(order.toDate, order.returnTime) };
+}
+
 function seedOrder(order) {
   if (getOrderByCode.get(order.code)) return false;
 
@@ -231,6 +282,8 @@ function seedOrder(order) {
   const returned = order.status === 'returned';
   const rejected = order.status === 'rejected';
   const cancelled = order.status === 'cancelled';
+  // Still holding windows (#369): accepted and not yet done.
+  const holdsWindows = ['scheduled', 'active'].includes(order.status);
 
   const { lastInsertRowid: orderId } = insertOrder.run({
     code: order.code,
@@ -251,6 +304,9 @@ function seedOrder(order) {
     rejectedAt: rejected ? createdAt + 86400 : null,
     rejectedReason: rejected ? order.rejectedReason : null,
     cancelledAt: cancelled ? createdAt + 2 * 86400 : null,
+    pickupTime: order.pickupTime,
+    returnTime: order.returnTime,
+    ...(holdsWindows ? windowsFor(order) : { pickupDayId: null, returnDayId: null }),
   });
 
   for (const { slug, quantity } of order.items) {
@@ -274,9 +330,7 @@ function datesOnWeekday({ weekday, startDate, endDate }) {
 const seed = db.transaction(() => {
   for (const u of users) upsertUser.run(u);
 
-  let newOrders = 0;
-  for (const o of orders) if (seedOrder(o)) newOrders++;
-
+  // Pick-up days first: accepted orders reference them.
   if (!getRule.get(recurringRule)) {
     const { lastInsertRowid: ruleId } = insertRule.run({ ...recurringRule, userId: MODERATOR_ID });
     for (const date of datesOnWeekday(recurringRule)) {
@@ -284,6 +338,9 @@ const seed = db.transaction(() => {
     }
   }
   for (const day of singlePickupDays) insertSingleDay.run({ ...day, userId: MODERATOR_ID });
+
+  let newOrders = 0;
+  for (const o of orders) if (seedOrder(o)) newOrders++;
 
   for (const m of messages) {
     if (getMessage.get(m.content)) continue;

@@ -5,12 +5,15 @@ import { isForeignKeyViolation } from './db-errors';
 import { getReservationAvailability } from './reservation';
 import { lineQuantity, occupiedQuantity } from './availability';
 import { RESERVING_STATUSES, type OrderStatus } from './orderStatus';
+import { findWindowForSlot, type PickupDayRow } from './pickupDays';
+import { timeNowOslo } from './dates';
+import { hasSlotPassed, type OsloNow, type SlotKind } from './timeSlots';
 
 // Moderator-side order operations — kept separate from member-side
 // src/lib/orders.ts (createOrder/deleteOrder/
 // rescheduleOrder), which only ever acts on an order its caller owns.
 // Everything here acts across all members' orders, gated by
-// requireModerator() (src/lib/http.ts) at the API-route layer.
+// withRole('moderator') (src/lib/http.ts) at the API-route layer.
 
 export interface OrderDetailItem {
 	orderItemId: number;
@@ -38,6 +41,9 @@ export interface OrderDetail {
 	status: OrderStatus;
 	fromDate: string;
 	toDate: string;
+	// The member's chosen pick-up / return times (orders.pickupTime / returnTime).
+	pickupTime: string;
+	returnTime: string;
 	note: string | null;
 	contactName: string;
 	contactEmail: string;
@@ -91,6 +97,8 @@ function toOrderDetail(order: RawOrderDetail): OrderDetail {
 		status: order.status,
 		fromDate: order.fromDate,
 		toDate: order.toDate,
+		pickupTime: order.pickupTime,
+		returnTime: order.returnTime,
 		note: order.note,
 		contactName: order.contactName,
 		contactEmail: order.contactEmail,
@@ -158,8 +166,6 @@ export async function getOrderIdByCode(orderCode: string): Promise<number | null
 	return order?.id ?? null;
 }
 
-export type AcceptOrderResult = { ok: true } | { ok: false; error: 'not_pending_review' };
-
 // Gate shared by acceptOrder/rejectOrder: an order is pending review only
 // while its status is still 'requested'. Re-POSTing
 // against an order that's since moved on (accepted by another moderator tab,
@@ -170,13 +176,101 @@ export type AcceptOrderResult = { ok: true } | { ok: false; error: 'not_pending_
 const PENDING_REVIEW_WHERE = (orderId: number) =>
 	and(eq(orders.id, orderId), eq(orders.status, 'requested'));
 
-export async function acceptOrder(orderId: number): Promise<AcceptOrderResult> {
-	const result = db
-		.update(orders)
-		.set({ status: 'scheduled', acceptedAt: new Date() })
-		.where(PENDING_REVIEW_WHERE(orderId))
-		.run();
-	return result.changes > 0 ? { ok: true } : { ok: false, error: 'not_pending_review' };
+// One side (pick-up on fromDate, return on toDate) of an order pending
+// review: the member's chosen time and the pick-up window offering it, if
+// one still does (see findWindowForSlot). Accepting assigns that window.
+export interface AcceptTimeSide {
+	kind: SlotKind;
+	date: string;
+	time: string;
+	window: PickupDayRow | null;
+}
+
+export type AcceptBlocker =
+	| { error: 'start_date_passed' }
+	// No window on that day offers the member's time any more (a window was
+	// deleted or changed since the order was placed).
+	| { error: 'no_window'; kind: SlotKind; date: string; time: string }
+	// The member's time is today and has already started.
+	| { error: 'time_passed'; kind: SlotKind; date: string; time: string };
+
+export interface AcceptReadiness {
+	pickup: AcceptTimeSide;
+	return: AcceptTimeSide;
+	// Why accepting is impossible right now; empty when it can go ahead.
+	blockers: AcceptBlocker[];
+}
+
+type Executor = Parameters<typeof findWindowForSlot>[2];
+type SlottedOrder = { fromDate: string; toDate: string; pickupTime: string; returnTime: string };
+
+function acceptSides(order: SlottedOrder, executor?: Executor): [AcceptTimeSide, AcceptTimeSide] {
+	const side = (kind: SlotKind, date: string, time: string): AcceptTimeSide => ({
+		kind,
+		date,
+		time,
+		window: findWindowForSlot(date, time, executor) ?? null,
+	});
+	return [side('pickup', order.fromDate, order.pickupTime), side('return', order.toDate, order.returnTime)];
+}
+
+function acceptBlockers(order: SlottedOrder, sides: AcceptTimeSide[], now: OsloNow): AcceptBlocker[] {
+	if (order.fromDate < now.date) return [{ error: 'start_date_passed' }];
+	const blockers: AcceptBlocker[] = [];
+	for (const { kind, date, time, window } of sides) {
+		if (!window) blockers.push({ error: 'no_window', kind, date, time });
+		else if (hasSlotPassed(date, time, now)) blockers.push({ error: 'time_passed', kind, date, time });
+	}
+	return blockers;
+}
+
+// What the review page shows and gates accepting on: the member's two times,
+// the window offering each, and what blocks accepting. acceptOrder re-checks
+// the same rules inside its transaction. `now` is the Oslo wall clock.
+export function getAcceptReadiness(order: SlottedOrder, now: OsloNow = timeNowOslo()): AcceptReadiness {
+	const [pickup, ret] = acceptSides(order);
+	return { pickup, return: ret, blockers: acceptBlockers(order, [pickup, ret], now) };
+}
+
+export type AcceptOrderResult = { ok: true } | { ok: false; error: 'not_pending_review' } | ({ ok: false } & AcceptBlocker);
+
+class AcceptRefusedError extends Error {
+	constructor(public result: Exclude<AcceptOrderResult, { ok: true }>) {
+		super(result.error);
+	}
+}
+
+// Accepting confirms the member's times: inside one transaction it re-checks
+// that the order is still requested, its pick-up date hasn't passed, and a
+// pick-up window still offers each of its times (not yet started), then
+// assigns those windows (pickupDayId / returnDayId, which #369 then protects
+// from deletion) and moves the order to 'scheduled'. The moderator doesn't
+// choose a window: the member's time already pins it down.
+export function acceptOrder(orderId: number, now: OsloNow = timeNowOslo()): AcceptOrderResult {
+	try {
+		db.transaction((tx) => {
+			const order = tx
+				.select({ status: orders.status, fromDate: orders.fromDate, toDate: orders.toDate, pickupTime: orders.pickupTime, returnTime: orders.returnTime })
+				.from(orders)
+				.where(eq(orders.id, orderId))
+				.get();
+			if (order?.status !== 'requested') throw new AcceptRefusedError({ ok: false, error: 'not_pending_review' });
+			const [pickup, ret] = acceptSides(order, tx);
+			const [blocker] = acceptBlockers(order, [pickup, ret], now);
+			if (blocker) throw new AcceptRefusedError({ ok: false, ...blocker });
+
+			const result = tx
+				.update(orders)
+				.set({ status: 'scheduled', acceptedAt: new Date(), pickupDayId: pickup.window!.id, returnDayId: ret.window!.id })
+				.where(PENDING_REVIEW_WHERE(orderId))
+				.run();
+			if (result.changes === 0) throw new AcceptRefusedError({ ok: false, error: 'not_pending_review' });
+		});
+	} catch (err) {
+		if (err instanceof AcceptRefusedError) return err.result;
+		throw err;
+	}
+	return { ok: true };
 }
 
 export type RejectOrderResult = { ok: true } | { ok: false; error: 'not_pending_review' } | { ok: false; error: 'blank_reason' };
@@ -195,9 +289,9 @@ export async function rejectOrder(orderId: number, reason: string): Promise<Reje
 }
 
 // confirmedByUserId/returnedByUserId below are FK columns sourced from an
-// ambient session id (locals.user!.id) rather than a freshly-looked-up row.
+// ambient session id (the signed-in user's id) rather than a freshly-looked-up row.
 // Not reachable in normal operation — every caller is already
-// requireModerator()-gated, and upsertUser guarantees that row exists — but
+// withRole('moderator')-gated, and upsertUser guarantees that row exists — but
 // isForeignKeyViolation (src/lib/db-errors.ts) is caught defensively below
 // so a bad id surfaces as a clean result instead of an unhandled 500.
 

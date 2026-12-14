@@ -95,6 +95,7 @@ const LABEL_TEXT_CLASS = `${compactLabelClasses} sm:sr-only`;
 
 <script>
 	import { formatDateShort, formatWeekdayName } from '../../lib/dates';
+	import { hiddenAttributeError, submitRequest } from '../../lib/submit-request';
 	import { actionIcons, type ActionIconKey } from '../../lib/icon-nodes';
 	import type { MorphIconElement } from 'morphicons/element';
 
@@ -132,7 +133,7 @@ const LABEL_TEXT_CLASS = `${compactLabelClasses} sm:sr-only`;
 	const rowsEl = document.querySelector<HTMLElement>('[data-selected-pickup-days-rows]');
 	const template = document.querySelector<HTMLTemplateElement>('[data-selected-pickup-day-row-template]');
 	const submitButton = document.querySelector<HTMLButtonElement>('[data-selected-pickup-days-submit]');
-	const errorEl = document.querySelector<HTMLElement>('[data-selected-pickup-days-error]');
+	const showError = hiddenAttributeError(document.querySelector<HTMLElement>('[data-selected-pickup-days-error]'));
 
 	if (calendar && container && rowsEl && template && submitButton) {
 		// This array is the source of truth for what gets submitted — not the
@@ -191,7 +192,7 @@ const LABEL_TEXT_CLASS = `${compactLabelClasses} sm:sr-only`;
 			}
 
 			container!.toggleAttribute('hidden', rows.length === 0);
-			errorEl?.setAttribute('hidden', '');
+			showError(null);
 		}
 
 		function addAnotherTime(date: string) {
@@ -232,38 +233,17 @@ const LABEL_TEXT_CLASS = `${compactLabelClasses} sm:sr-only`;
 			const days = rows.map(({ date, startTime, endTime, where }) => ({ date, startTime, endTime, where }));
 			const invalid = days.some((day) => !day.startTime || !day.endTime || !day.where.trim() || day.endTime <= day.startTime);
 			if (invalid) {
-				if (errorEl) {
-					errorEl.textContent = 'Fill in a valid time range (end after start) and a "Where" for every selected day.';
-					errorEl.removeAttribute('hidden');
-				}
+				showError('Fill in a valid time range (end after start) and a "Where" for every selected day.');
 				return;
 			}
 
-			submitButton.disabled = true;
-			errorEl?.setAttribute('hidden', '');
-
-			try {
-				const res = await fetch('/api/moderator/pickup-days', {
-					method: 'POST',
-					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify({ days }),
-				});
-				if (res.ok) {
-					window.location.reload();
-					return;
-				}
-				if (errorEl) {
-					errorEl.textContent = 'Something went wrong submitting your pickup days. Please try again.';
-					errorEl.removeAttribute('hidden');
-				}
-			} catch {
-				if (errorEl) {
-					errorEl.textContent = 'Something went wrong submitting your pickup days. Please try again.';
-					errorEl.removeAttribute('hidden');
-				}
-			} finally {
-				submitButton.disabled = false;
-			}
+			await submitRequest({
+				url: '/api/moderator/pickup-days',
+				body: { days },
+				button: submitButton,
+				showError,
+				errorMessage: 'Something went wrong submitting your pickup days. Please try again.',
+			});
 		});
 	}
 </script>

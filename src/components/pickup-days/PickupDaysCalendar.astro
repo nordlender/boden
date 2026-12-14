@@ -28,7 +28,7 @@ const todayIso = todayIsoInOslo();
 const dayKinds = buildPickupDayKinds(rows, currentUserId);
 ---
 
-<div class="pickup-days-calendar cally-theme cally-narrow-single rounded-xl border border-border bg-surface p-card">
+<div class="pickup-days-calendar cally-theme rounded-xl border border-border bg-surface p-card">
 	<CallyLegend
 		items={[
 			{ label: 'Training', swatch: 'border border-error-border bg-error-subtle' },
@@ -81,13 +81,16 @@ const dayKinds = buildPickupDayKinds(rows, currentUserId);
 </style>
 
 <script>
-	import 'cally';
 	import { pickupDayPartsFor, type PickupDayCalendarKind } from '../../lib/pickupDayKinds';
 
 	type MultiCalendar = HTMLElement & {
 		value?: string;
 		getDayParts?: (date: Date) => string;
 	};
+
+	// Keep in step with global.css's `@container (min-width: 30rem)` two-month
+	// row layout.
+	const TWO_MONTH_MIN_REM = 30;
 
 	const calendar = document.querySelector<MultiCalendar>('[data-pickup-days-calendar]');
 	if (calendar) {
@@ -98,14 +101,30 @@ const dayKinds = buildPickupDayKinds(rows, currentUserId);
 			dayKinds = {};
 		}
 
-		// Assigning after Cally has upgraded is fine: getDayParts is a reactive
-		// prop, so the months re-render with the kinds as parts.
-		calendar.getDayParts = pickupDayPartsFor(dayKinds);
-		// Every day stays pickable, including one already showing "mine" — a
-		// moderator can offer more than one time window on the same day (e.g.
-		// 12:00-14:00 and 18:00-20:00), so re-selecting a day they've already
-		// offered is how SelectedPickupDaysForm.astro's "add another time for
-		// this day" flow gets started. No isDateDisallowed here; the schema's
-		// uniqueness is scoped to (date, startTime, endTime), not just (date).
+		// One month on cards narrower than the two-month layout (phones), two
+		// otherwise; global.css hides the offset <calendar-month> at months=1.
+		// This has to be decided before Cally first renders: Cally 0.9.2 builds
+		// its visible page (heading, aria-live label, keyboard paging) once from
+		// `months` and does not rebuild it when `months` changes later. So Cally
+		// is imported only after the attribute is set, and the month count stays
+		// fixed for the page's lifetime. A later resize keeps it, which stays
+		// consistent: one month stays one, two stacked months stay two.
+		const card = calendar.closest<HTMLElement>('.cally-theme') ?? calendar;
+		const cardStyle = getComputedStyle(card);
+		const contentWidth = card.clientWidth - parseFloat(cardStyle.paddingLeft) - parseFloat(cardStyle.paddingRight);
+		const rootFontPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+		calendar.setAttribute('months', contentWidth < TWO_MONTH_MIN_REM * rootFontPx ? '1' : '2');
+
+		void import('cally').then(() => {
+			// Assigned only once Cally has upgraded the element: set earlier, it
+			// would shadow Cally's reactive getDayParts prop.
+			calendar.getDayParts = pickupDayPartsFor(dayKinds);
+			// Every day stays pickable, including one already showing "mine" — a
+			// moderator can offer more than one time window on the same day (e.g.
+			// 12:00-14:00 and 18:00-20:00), so re-selecting a day they've already
+			// offered is how SelectedPickupDaysForm.astro's "add another time for
+			// this day" flow gets started. No isDateDisallowed here; the schema's
+			// uniqueness is scoped to (date, startTime, endTime), not just (date).
+		});
 	}
 </script>

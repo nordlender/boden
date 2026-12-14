@@ -45,7 +45,14 @@ const popoverId = `pickup-day-delete-${id}`;
 			endpoint,
 			errorEl: container.querySelector<HTMLElement>('[data-pickup-day-delete-error]'),
 			onSuccess: () => container.closest<HTMLElement>('[data-pickup-day-row]')?.remove(),
-			formatError: () => 'This could not be deleted — try refreshing the page.',
+			formatError: (body, res) => {
+				// 409 'assigned' (#369): the window is the confirmed pick-up or
+				// return time of these orders.
+				const codes = res.status === 409 && Array.isArray(body.orderCodes) ? (body.orderCodes as string[]) : [];
+				return codes.length > 0
+					? `Can't delete: this is the confirmed pick-up or return time of ${codes.length === 1 ? 'order' : 'orders'} ${codes.join(', ')}.`
+					: 'This could not be deleted — try refreshing the page.';
+			},
 		});
 	});
 </script>

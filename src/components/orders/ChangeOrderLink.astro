@@ -2,6 +2,8 @@
 import Modal from '../ui/Modal.astro';
 import Button from '../ui/Button.astro';
 import ReservationCalendar from '../reservation/ReservationCalendar.astro';
+import TimeSlotPicker from '../reservation/TimeSlotPicker.astro';
+import type { PickupWindowDisplay } from '../../lib/pickupWindowFormat';
 import { actionRowClasses, sectionTitleClasses } from '../../lib/layout-styles';
 import { inlineErrorClasses } from '../../lib/form-styles';
 
@@ -10,31 +12,46 @@ interface Props {
 	status: string;
 	fromDate: string;
 	toDate: string;
+	// The order's current times, preselected while its dates are unchanged.
+	pickupTime: string;
+	returnTime: string;
 	maxRentalDays: number;
+	// Pick-up windows that haven't ended yet, keyed by date: the keys colour
+	// the calendar (both dates must be pick-up days, #336) and the windows
+	// give the time slots.
+	pickupWindows: Record<string, PickupWindowDisplay[]>;
 }
 
-const { orderCode, status, fromDate, toDate, maxRentalDays } = Astro.props;
+const { orderCode, status, fromDate, toDate, pickupTime, returnTime, maxRentalDays, pickupWindows } = Astro.props;
 const modalId = `change-order-${orderCode}`;
 const titleId = `${modalId}-title`;
 ---
 
 {
 	status === 'requested' && (
-		<div data-change-order={orderCode}>
+		<div
+			data-change-order={orderCode}
+			data-time-slots-scope
+			data-initial-from={fromDate}
+			data-initial-to={toDate}
+			data-initial-pickup={pickupTime}
+			data-initial-return={returnTime}
+		>
 			<Button type="button" data-modal-open data-modal-target={modalId}>
 				Change order
 			</Button>
 
 			<Modal id={modalId} labelledBy={titleId}>
 				<h2 id={titleId} class={sectionTitleClasses}>
-					Change pick-up &amp; return dates
+					Change pick-up &amp; return
 				</h2>
-				<ReservationCalendar value={`${fromDate}/${toDate}`} maxRangeDays={maxRentalDays} />
+				<ReservationCalendar value={`${fromDate}/${toDate}`} maxRangeDays={maxRentalDays} pickupWindows={pickupWindows} />
+				<TimeSlotPicker windows={pickupWindows} initial={{ fromDate, toDate, pickup: pickupTime, return: returnTime }} />
 				<p data-change-order-error hidden class={inlineErrorClasses} />
 				<div class={actionRowClasses}>
 					<Button type="button" data-modal-close>Cancel</Button>
 					<Button type="button" variant="primary" data-change-order-confirm disabled>
-						Confirm new dates
+						Confirm changes
 					</Button>
 				</div>
 			</Modal>
@@ -43,56 +60,68 @@ const titleId = `${modalId}-title`;
 }
 
 <script>
+	import { hiddenAttributeError, submitRequest } from '../../lib/submit-request';
+	import { orderSlotErrorMessage, type OrderSlotError } from '../../lib/timeSlots';
+	import type { TimeSlotsChangeDetail } from '../reservation/timeSlotPicker';
+
+	function rescheduleError(body: Record<string, unknown>): string {
+		switch (body.error) {
+			case 'unavailable':
+				return 'One or more items are not available for those dates.';
+			case 'not_modifiable':
+				return `This order can no longer be rescheduled (status: ${body.status}).`;
+			case 'invalid_dates':
+				return 'Please pick a valid date range (within the maximum rental duration).';
+			case 'invalid_time_slots':
+				return body.detail ? orderSlotErrorMessage(body.detail as OrderSlotError) : 'Please choose a pick-up and a return time.';
+			default:
+				return 'This order could not be rescheduled.';
+		}
+	}
+
 	document.querySelectorAll<HTMLElement>('[data-change-order]').forEach((container) => {
 		const orderCode = container.dataset.changeOrder;
 		const confirmButton = container.querySelector<HTMLButtonElement>('[data-change-order-confirm]');
-		const errorEl = container.querySelector<HTMLElement>('[data-change-order-error]');
+		const showError = hiddenAttributeError(container.querySelector<HTMLElement>('[data-change-order-error]'));
 
-		let pending: { from: string; to: string } | null = null;
+		// Starts on the order's current dates and times.
+		const { initialFrom, initialTo, initialPickup, initialReturn } = container.dataset;
+		let pending: { from: string; to: string } | null = initialFrom && initialTo ? { from: initialFrom, to: initialTo } : null;
+		// Filled by TimeSlotPicker; null until both times are valid.
+		let times: TimeSlotsChangeDetail | null = null;
+		// Confirm stays disabled until something differs from the order as it is.
+		const isUnchanged = (p: { from: string; to: string }, t: TimeSlotsChangeDetail) =>
+			p.from === initialFrom && p.to === initialTo && t.pickup === initialPickup && t.return === initialReturn;
+		const refreshConfirm = () => {
+			if (confirmButton) confirmButton.disabled = !pending || !times || isUnchanged(pending, times);
+		};
 
 		container.addEventListener('reservation-range-change', (event) => {
 			const { from, to } = (event as CustomEvent<{ from?: string; to?: string }>).detail;
 			pending = from && to ? { from, to } : null;
-			if (confirmButton) confirmButton.disabled = !pending;
-			errorEl?.setAttribute('hidden', '');
+			refreshConfirm();
+			showError(null);
+		});
+
+		container.addEventListener('time-slots-change', (event) => {
+			const detail = (event as CustomEvent<TimeSlotsChangeDetail>).detail;
+			times = detail.valid ? detail : null;
+			refreshConfirm();
 		});
 
 		confirmButton?.addEventListener('click', async () => {
-			if (!orderCode || !pending) return;
+			if (!orderCode || !pending || !times) return;
 
-			confirmButton.disabled = true;
-			errorEl?.setAttribute('hidden', '');
-
-			try {
-				const res = await fetch(`/api/orders/${orderCode}/reschedule`, {
-					method: 'PATCH',
-					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify({ fromDate: pending.from, toDate: pending.to }),
-				});
-				if (res.ok) {
-					window.location.reload();
-					return;
-				}
-				const body = await res.json().catch(() => ({}));
-				if (errorEl) {
-					errorEl.textContent =
-						body.error === 'unavailable'
-							? 'One or more items are not available for those dates.'
-							: body.error === 'not_modifiable'
-								? `This order can no longer be rescheduled (status: ${body.status}).`
-								: body.error === 'invalid_dates'
-									? 'Please pick a valid date range (within the maximum rental duration).'
-									: 'This order could not be rescheduled.';
-					errorEl.removeAttribute('hidden');
-				}
-			} catch {
-				if (errorEl) {
-					errorEl.textContent = 'Something went wrong. Please try again.';
-					errorEl.removeAttribute('hidden');
-				}
-			} finally {
-				confirmButton.disabled = !pending;
-			}
+			const sent = await submitRequest({
+				url: `/api/orders/${orderCode}/reschedule`,
+				method: 'PATCH',
+				body: { fromDate: pending.from, toDate: pending.to, pickupTime: times.pickup, returnTime: times.return },
+				button: confirmButton,
+				showError,
+				errorMessage: rescheduleError,
+			});
+			// The dates or times may have changed while the request was out.
+			if (!sent) refreshConfirm();
 		});
 	});
 </script>

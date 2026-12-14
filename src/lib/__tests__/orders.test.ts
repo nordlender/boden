@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { cancelOrder, createOrder, deleteOrder, findOrderCodeForCart, getMemberOrder, getMemberOrderRows, rescheduleOrder } from '../orders';
+import { cancelOrder, createOrder, deleteOrder, findOrderCodeForCart, getMemberOrder, getMemberOrderRows, rescheduleOrder, toOrderRow } from '../orders';
 import type { CartEntry } from '../cartEntries';
 
 // rescheduleOrder calls isValidDateRange (src/lib/reservation.ts), which
@@ -20,7 +20,12 @@ afterAll(() => {
 // contact snapshot itself. `role` is likewise a fixed 'member' stand-in
 // (see the "order code role suffix" describe block below for role-specific
 // behavior).
+// Chosen pick-up/return times: slots of the 18:00-20:00 window every
+// fixture day has (see the vi.mock below) — any valid pair will do here.
+const TIMES = { pickup: '18:00', return: '19:00' };
+
 const CONTACT = {
+	times: TIMES,
 	contactName: 'Test Member',
 	contactEmail: 'member@example.com',
 	contactMobile: null,
@@ -42,6 +47,7 @@ const ITEM_B_ID = 2;
 const ITEM_C_ID = 3;
 const SET_X_ID = 1;
 const SET_Y_ID = 2; // contains only item D, which is archived
+const NO_PICKUP_DAY = '2026-12-20'; // the one day of 2026 without a pick-up window
 
 vi.mock('../../db/client', async () => {
 	const { createTestDb, insertItems } = await import('../../db/testDb');
@@ -78,9 +84,19 @@ vi.mock('../../db/client', async () => {
 	// An existing order fully books item A for 2026-01-05..2026-01-10.
 	const [existingOrder] = await db
 		.insert(schema.orders)
-		.values({ orderCode: 'AAAAAA', userId: otherUser.id, fromDate: '2026-01-05', toDate: '2026-01-10' })
+		.values({ pickupTime: '18:00', returnTime: '19:00', orderCode: 'AAAAAA', userId: otherUser.id, fromDate: '2026-01-05', toDate: '2026-01-10' })
 		.returning();
 	await db.insert(schema.orderItems).values({ orderId: existingOrder.id, itemId: 1, requestedQuantity: 1 }); // item A
+
+	// Pick-up and return are both on pick-up days (#336): every day of 2026
+	// has a pick-up window, except NO_PICKUP_DAY (2026-12-20, literal for the
+	// same hoisting reason as above).
+	const { addDaysIso } = await import('../dates');
+	const days = [];
+	for (let date = '2026-01-01'; date <= '2026-12-31'; date = addDaysIso(date, 1)) {
+		if (date !== '2026-12-20') days.push({ date, startTime: '18:00', endTime: '20:00', userId: 'member-1' });
+	}
+	await db.insert(schema.pickupDays).values(days);
 
 	return { db };
 });
@@ -146,6 +162,59 @@ describe('createOrder', () => {
 		const { orders } = await import('../../db/schema');
 		const row = db.select().from(orders).where(eq(orders.id, result.orderId)).get();
 		expect(row?.disclaimerAcceptedAt).toBeInstanceOf(Date);
+	});
+
+	it('rejects a pick-up or return day without a pick-up window (#336)', async () => {
+		expect(await placeOrder([{ itemId: ITEM_B_ID, quantity: 1 }], '2026-12-18', NO_PICKUP_DAY)).toEqual({
+			ok: false,
+			error: 'invalid_time_slots',
+			detail: { kind: 'return', error: 'not_offered' },
+		});
+		expect(await placeOrder([{ itemId: ITEM_B_ID, quantity: 1 }], NO_PICKUP_DAY, '2026-12-21')).toEqual({
+			ok: false,
+			error: 'invalid_time_slots',
+			detail: { kind: 'pickup', error: 'not_offered' },
+		});
+	});
+
+	it('stores the chosen pick-up and return times', async () => {
+		const result = await createOrder({
+			userId: 'member-1',
+			note: null,
+			cartEntries: [{ itemId: ITEM_B_ID, quantity: 1 }],
+			fromDate: '2026-03-10',
+			toDate: '2026-03-12',
+			...CONTACT,
+			times: { pickup: '19:45', return: '18:15' },
+			cartId: crypto.randomUUID(),
+		});
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(await findOrderByCode(result.orderCode)).toMatchObject({ pickupTime: '19:45', returnTime: '18:15' });
+	});
+
+	it.each([
+		// Not a slot: the window's end, and off the 15-minute grid.
+		[{ pickup: '20:00', return: '19:00' }, '2026-03-14', { kind: 'pickup', error: 'not_offered' }],
+		[{ pickup: '18:00', return: '18:20' }, '2026-03-15', { kind: 'return', error: 'not_offered' }],
+		// Same-day rental whose return isn't after the pick-up.
+		[{ pickup: '19:00', return: '18:30' }, '2026-03-14', { kind: 'return', error: 'return_before_pickup' }],
+	])('rejects times %j without creating an order', async (times, toDate, detail) => {
+		const result = await createOrder({
+			userId: 'member-1',
+			note: null,
+			cartEntries: [{ itemId: ITEM_B_ID, quantity: 1 }],
+			fromDate: '2026-03-14',
+			toDate,
+			...CONTACT,
+			times,
+			cartId: crypto.randomUUID(),
+		});
+		expect(result).toEqual({ ok: false, error: 'invalid_time_slots', detail });
+	});
+
+	it('rejects an invalid date range', async () => {
+		expect(await placeOrder([{ itemId: ITEM_B_ID, quantity: 1 }], '2026-12-10', '2026-12-01')).toEqual({ ok: false, error: 'invalid_dates' });
 	});
 
 	it('rejects with "unavailable" instead of creating an order when an item is already fully booked', async () => {
@@ -361,7 +430,7 @@ describe('cancelOrder', () => {
 		const schema = await import('../../db/schema');
 		await db
 			.insert(schema.orders)
-			.values({ orderCode: 'BBBBB', userId: 'other-user', fromDate: '2026-07-01', toDate: '2026-07-02', status: 'scheduled', acceptedAt: new Date() });
+			.values({ pickupTime: '18:00', returnTime: '19:00', orderCode: 'BBBBB', userId: 'other-user', fromDate: '2026-07-01', toDate: '2026-07-02', status: 'scheduled', acceptedAt: new Date() });
 
 		expect(await cancelOrder({ orderCode: 'BBBBB', userId: 'member-1' })).toEqual({ ok: false, error: 'not_found' });
 		const after = await findOrderByCode('BBBBB');
@@ -440,7 +509,7 @@ describe('rescheduleOrder', () => {
 		expect(created.ok).toBe(true);
 		if (!created.ok) return;
 
-		const result = await rescheduleOrder({ orderCode: created.orderCode, userId: 'member-1', fromDate: '2026-06-10', toDate: '2026-06-11' });
+		const result = await rescheduleOrder({ orderCode: created.orderCode, userId: 'member-1', fromDate: '2026-06-10', toDate: '2026-06-11', times: TIMES });
 		expect(result).toEqual({ ok: true, fromDate: '2026-06-10', toDate: '2026-06-11' });
 
 		const updated = await findOrderByCode(created.orderCode);
@@ -456,7 +525,7 @@ describe('rescheduleOrder', () => {
 		expect(created.ok).toBe(true);
 		if (!created.ok) return;
 
-		const result = await rescheduleOrder({ orderCode: created.orderCode, userId: 'member-1', fromDate: '2026-08-02', toDate: '2026-08-04' });
+		const result = await rescheduleOrder({ orderCode: created.orderCode, userId: 'member-1', fromDate: '2026-08-02', toDate: '2026-08-04', times: TIMES });
 		expect(result).toEqual({ ok: true, fromDate: '2026-08-02', toDate: '2026-08-04' });
 	});
 
@@ -470,7 +539,7 @@ describe('rescheduleOrder', () => {
 		expect(second.ok).toBe(true);
 		if (!first.ok || !second.ok) return;
 
-		const result = await rescheduleOrder({ orderCode: second.orderCode, userId: 'member-1', fromDate: '2026-09-02', toDate: '2026-09-03' });
+		const result = await rescheduleOrder({ orderCode: second.orderCode, userId: 'member-1', fromDate: '2026-09-02', toDate: '2026-09-03', times: TIMES });
 		expect(result).toEqual({ ok: false, error: 'unavailable', unavailableItemIds: [ITEM_A_ID] });
 	});
 
@@ -479,7 +548,7 @@ describe('rescheduleOrder', () => {
 		expect(created.ok).toBe(true);
 		if (!created.ok) return;
 
-		const result = await rescheduleOrder({ orderCode: created.orderCode, userId: 'member-1', fromDate: '2026-10-05', toDate: '2026-10-25' });
+		const result = await rescheduleOrder({ orderCode: created.orderCode, userId: 'member-1', fromDate: '2026-10-05', toDate: '2026-10-25', times: TIMES });
 		expect(result).toEqual({ ok: false, error: 'invalid_dates' });
 	});
 
@@ -490,7 +559,7 @@ describe('rescheduleOrder', () => {
 
 		await markOrderActive(created.orderId);
 
-		const result = await rescheduleOrder({ orderCode: created.orderCode, userId: 'member-1', fromDate: '2026-11-10', toDate: '2026-11-11' });
+		const result = await rescheduleOrder({ orderCode: created.orderCode, userId: 'member-1', fromDate: '2026-11-10', toDate: '2026-11-11', times: TIMES });
 		expect(result).toEqual({ ok: false, error: 'not_modifiable', status: 'active' });
 	});
 
@@ -501,13 +570,50 @@ describe('rescheduleOrder', () => {
 
 		await markOrderScheduled(created.orderId);
 
-		const result = await rescheduleOrder({ orderCode: created.orderCode, userId: 'member-1', fromDate: '2026-11-20', toDate: '2026-11-21' });
+		const result = await rescheduleOrder({ orderCode: created.orderCode, userId: 'member-1', fromDate: '2026-11-20', toDate: '2026-11-21', times: TIMES });
 		expect(result).toEqual({ ok: false, error: 'not_modifiable', status: 'scheduled' });
 		expect((await findOrderByCode(created.orderCode))?.fromDate).toBe('2026-11-15');
 	});
 
+	it('replaces the times together with the dates', async () => {
+		const created = await placeOrder([{ itemId: ITEM_B_ID, quantity: 1 }], '2026-12-05', '2026-12-06');
+		expect(created.ok).toBe(true);
+		if (!created.ok) return;
+
+		const times = { pickup: '19:30', return: '18:45' };
+		const result = await rescheduleOrder({ orderCode: created.orderCode, userId: 'member-1', fromDate: '2026-12-07', toDate: '2026-12-08', times });
+		expect(result.ok).toBe(true);
+		expect(await findOrderByCode(created.orderCode)).toMatchObject({ fromDate: '2026-12-07', pickupTime: '19:30', returnTime: '18:45' });
+	});
+
+	it('rejects a reschedule onto a time no window offers and keeps the order as it was', async () => {
+		const created = await placeOrder([{ itemId: ITEM_B_ID, quantity: 1 }], '2026-12-09', '2026-12-10');
+		expect(created.ok).toBe(true);
+		if (!created.ok) return;
+
+		const result = await rescheduleOrder({
+			orderCode: created.orderCode,
+			userId: 'member-1',
+			fromDate: '2026-12-11',
+			toDate: '2026-12-12',
+			times: { pickup: '08:00', return: TIMES.return },
+		});
+		expect(result).toEqual({ ok: false, error: 'invalid_time_slots', detail: { kind: 'pickup', error: 'not_offered' } });
+		expect(await findOrderByCode(created.orderCode)).toMatchObject({ fromDate: '2026-12-09', pickupTime: TIMES.pickup });
+	});
+
+	it('rejects rescheduling onto a return day without a pick-up window (#336)', async () => {
+		const created = await placeOrder([{ itemId: ITEM_B_ID, quantity: 1 }], '2026-12-01', '2026-12-02');
+		expect(created.ok).toBe(true);
+		if (!created.ok) return;
+
+		const result = await rescheduleOrder({ orderCode: created.orderCode, userId: 'member-1', fromDate: '2026-12-18', toDate: NO_PICKUP_DAY, times: TIMES });
+		expect(result).toEqual({ ok: false, error: 'invalid_time_slots', detail: { kind: 'return', error: 'not_offered' } });
+		expect((await findOrderByCode(created.orderCode))?.toDate).toBe('2026-12-02');
+	});
+
 	it('rejects rescheduling an order owned by someone else, without revealing whether it exists', async () => {
-		const result = await rescheduleOrder({ orderCode: 'AAAAAA', userId: 'member-1', fromDate: '2026-12-01', toDate: '2026-12-02' });
+		const result = await rescheduleOrder({ orderCode: 'AAAAAA', userId: 'member-1', fromDate: '2026-12-01', toDate: '2026-12-02', times: TIMES });
 		expect(result).toEqual({ ok: false, error: 'not_found' });
 	});
 });
@@ -545,12 +651,38 @@ describe('getMemberOrderRows', () => {
 
 		const rows = await getMemberOrderRows('member-1');
 		const row = rows.find((r) => r.orderCode === result.orderCode);
-		expect(row).toMatchObject({ items: [{ itemName: 'Item B', requestedQuantity: 1 }] });
+		// Product title, not the internal items.name ('Item B').
+		expect(row).toMatchObject({ items: [{ itemName: 'Test Rope', requestedQuantity: 1 }] });
 		expect(row).not.toHaveProperty('customerName');
 		expect(rows.map((r) => r.orderCode)).not.toContain('AAAAAA');
 	});
 
 	it('returns an empty list for a member with no orders', async () => {
 		expect(await getMemberOrderRows('')).toEqual([]);
+	});
+});
+
+describe('toOrderRow customerName', () => {
+	const base = {
+		orderCode: 'A1',
+		status: 'requested' as const,
+		fromDate: '2026-01-01',
+		toDate: '2026-01-02',
+		contactName: 'Checkout Name',
+		orderItems: [],
+	};
+
+	it('falls back to the contact snapshot when the account name is null or user is not loaded', () => {
+		expect(toOrderRow({ ...base, user: { name: null } }).customerName).toBe('Checkout Name');
+		expect(toOrderRow(base).customerName).toBe('Checkout Name');
+	});
+
+	it('falls back to the contact snapshot when the account name is empty or whitespace-only', () => {
+		expect(toOrderRow({ ...base, user: { name: '' } }).customerName).toBe('Checkout Name');
+		expect(toOrderRow({ ...base, user: { name: '  ' } }).customerName).toBe('Checkout Name');
+	});
+
+	it('uses the account name when present', () => {
+		expect(toOrderRow({ ...base, user: { name: 'Account Name' } }).customerName).toBe('Account Name');
 	});
 });

@@ -50,10 +50,10 @@ describe('stock derived from units', () => {
 		expect(getStockCounts([1]).get(1)).toBe(4);
 	});
 
-	it('createItem gives a new item one placeholder unit by default', async () => {
-		const itemId = await createItem({ name: 'Ice Axe' });
+	it('createItem gives a new item one placeholder unit by default', () => {
+		const itemId = createItem({ name: 'Ice Axe' });
 		expect(getStockCounts([itemId]).get(itemId)).toBe(1);
-		const withThree = await createItem({ name: 'Rope', unitCount: 3 });
+		const withThree = createItem({ name: 'Rope', unitCount: 3 });
 		expect(getStockCounts([withThree]).get(withThree)).toBe(3);
 	});
 });
@@ -66,13 +66,13 @@ describe('getOverbookedOrders', () => {
 		await db.insert(users).values({ id: 'member', email: 'm@example.com' });
 		const [early] = await db
 			.insert(orders)
-			.values({ orderCode: '11AAM', userId: 'member', status: 'scheduled', fromDate: '2026-10-20', toDate: '2026-10-22' })
+			.values({ pickupTime: '18:00', returnTime: '19:00', orderCode: '11AAM', userId: 'member', status: 'scheduled', fromDate: '2026-10-20', toDate: '2026-10-22' })
 			.returning();
 		const [overlapping] = await db
 			.insert(orders)
-			.values({ orderCode: '22BBM', userId: 'member', status: 'requested', fromDate: '2026-10-21', toDate: '2026-10-25' })
+			.values({ pickupTime: '18:00', returnTime: '19:00', orderCode: '22BBM', userId: 'member', status: 'requested', fromDate: '2026-10-21', toDate: '2026-10-25' })
 			.returning();
-		await db.insert(orders).values({ orderCode: '33CCM', userId: 'member', status: 'requested', fromDate: '2026-11-10', toDate: '2026-11-11' });
+		await db.insert(orders).values({ pickupTime: '18:00', returnTime: '19:00', orderCode: '33CCM', userId: 'member', status: 'requested', fromDate: '2026-11-10', toDate: '2026-11-11' });
 		await db.insert(orderItems).values([
 			{ orderId: early.id, itemId: item.id, requestedQuantity: 1 },
 			{ orderId: overlapping.id, itemId: item.id, requestedQuantity: 1 },

@@ -4,7 +4,8 @@ import UserOrderSummary from '../../components/orders/UserOrderSummary.astro';
 import Button from '../../components/ui/Button.astro';
 import Card from '../../components/ui/Card.astro';
 import { getMemberOrder } from '../../lib/orders';
-import { getOrderPickupWindows } from '../../lib/pickupDays';
+import { getOrderTimes } from '../../lib/pickupDays';
+import OrderTimes from '../../components/orders/OrderTimes.astro';
 import { toOrderItemView } from '../../lib/orderItemView';
 
 // Gated by src/middleware/prefixes.ts (ROUTE_RULES via /checkout) —
@@ -19,7 +20,7 @@ if (!order) {
   return Astro.redirect('/orders');
 }
 
-const pickupWindows = await getOrderPickupWindows(order);
+const orderTimes = getOrderTimes(order);
 ---
 
 <ConfirmationLayout title="Order placed" heading="Order placed">
@@ -39,9 +40,10 @@ const pickupWindows = await getOrderPickupWindows(order);
 			note={order.note}
 			items={order.orderItems.map(toOrderItemView)}
 			showImages
-			pickupWindows={pickupWindows}
 			headingLevel="h2"
-		/>
+		>
+			<OrderTimes times={orderTimes} status={order.status} />
+		</UserOrderSummary>
 		<Button variant="primary" size="lg" href={`/orders/${order.orderCode}`} class="self-start">
 			View or manage this order
 		</Button>

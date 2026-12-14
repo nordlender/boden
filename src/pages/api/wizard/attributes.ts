@@ -4,14 +4,10 @@
 // revealed by the {edit_icon} in the details box. Bulk editing is
 // attributes/bulk.ts.
 
-import type { APIRoute } from 'astro';
 import { setItemAttributeValue } from '../../../lib/wizard';
-import { requireAdmin, safeRedirectTarget, isPositiveInteger } from '../../../lib/http';
+import { isPositiveInteger, safeRedirectTarget, withRole } from '../../../lib/http';
 
-export const POST: APIRoute = async ({ request, redirect, locals, url }) => {
-	const forbidden = requireAdmin(locals);
-	if (forbidden) return forbidden;
-
+export const POST = withRole('admin', async ({ request, redirect, url }) => {
 	const form = await request.formData();
 	const itemId = Number(form.get('itemId'));
 	const key = form.get('key')?.toString().trim();
@@ -29,4 +25,4 @@ export const POST: APIRoute = async ({ request, redirect, locals, url }) => {
 	}
 
 	return redirect(safeRedirectTarget(form, url.origin));
-};
+});

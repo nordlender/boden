@@ -6,6 +6,7 @@
 // identical attribute-key signature render as one shared table; anything
 // else is a plain line.
 import type { SetComponentDisplay } from '../../../lib/sets';
+import { formatAttributePairs } from '../../../lib/attributes';
 import { tbodyRowClasses, tdClasses, thClasses } from '../../../lib/table-styles';
 
 interface Props {
@@ -42,7 +43,7 @@ const { display } = Astro.props;
 				<p class="text-sm text-text">
 					{group.productTitle}
 					{group.attributes.length > 0 && (
-						<span class="text-text-muted"> ({group.attributes.map((a) => `${a.key}: ${a.value}`).join(', ')})</span>
+						<span class="text-text-muted"> ({formatAttributePairs(group.attributes)})</span>
 					)}
 					<span class="text-text-muted"> × {group.quantity}</span>
 				</p>

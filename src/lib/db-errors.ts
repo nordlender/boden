@@ -15,7 +15,7 @@ export function isUniqueConstraintViolation(err: unknown, column?: string): bool
 // Same rationale as isUniqueConstraintViolation above — thrown when a write
 // sets a FK column (e.g. orders.userId, confirmedByUserId) to an id that
 // doesn't exist in the referenced table. Callers that write an FK column
-// sourced from an ambient session id (locals.user!.id) rather than a
+// sourced from an ambient session id (the signed-in user's id) rather than a
 // freshly-looked-up row should catch this and return a clean result instead
 // of letting it escape as an unhandled 500 — see moderatorOrders.ts's
 // confirmRetrieval/markReturned and orders.ts's createOrder.

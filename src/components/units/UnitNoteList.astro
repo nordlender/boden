@@ -4,7 +4,7 @@
 // icon at the far right (MorphInlineButton, so it never makes the line
 // taller). Notes are messages (see src/db/schema.ts) with the same rules as
 // the hub board: never edited, deletable by an admin or the note's own
-// author (canDeleteMessage).
+// author (canDeleteMessage), worked out here from the signed-in user.
 //
 // The box spans the whole row, separated from it by a line and tinted like
 // the row's "Edit details" panel. The three newest notes are visible; with
@@ -14,17 +14,18 @@
 import MorphInlineButton from '../ui/MorphInlineButton.astro';
 import { canDeleteMessage, shortAuthorName, type MessageRow } from '../../lib/messages';
 import { formatDateDdMmYy, formatDateTimeDisplay } from '../../lib/dates';
+import { hasRole } from '../../lib/auth';
 
 interface Props {
 	// Newest first (listUnitNotes).
 	notes: MessageRow[];
-	currentUserId: string | null;
-	isAdmin: boolean;
 	redirectTo: string;
 }
 
 const VISIBLE_NOTES = 3;
-const { notes, currentUserId, isAdmin, redirectTo } = Astro.props;
+const { notes, redirectTo } = Astro.props;
+const currentUserId = Astro.locals.user?.id ?? null;
+const isAdmin = hasRole(Astro.locals.user?.role, 'admin');
 const scrollable = notes.length > VISIBLE_NOTES;
 // The same tint as the details panel (bg-bg-subtle/60 over the table's
 // surface), as one solid colour so the fade can blend into it exactly.

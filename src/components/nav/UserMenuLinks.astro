@@ -60,6 +60,7 @@ import Dropdown from '../ui/Dropdown.astro';
 <script>
 	import { signIn, signOut } from 'auth-astro/client';
 	import { DEV_PROVIDER_ID } from '../../lib/devMode';
+	import { hasRole, isRole } from '../../lib/roles';
 
 	async function loadSession() {
 		try {
@@ -72,6 +73,11 @@ import Dropdown from '../ui/Dropdown.astro';
 			});
 			document.querySelectorAll<HTMLElement>('[data-signed-in]').forEach((el) => {
 				el.hidden = !signedIn;
+			});
+			const role = isRole(session?.user?.role) ? session.user.role : null;
+			document.querySelectorAll<HTMLElement>('[data-min-role]').forEach((el) => {
+				const minRole = el.dataset.minRole;
+				el.hidden = !(isRole(minRole) && hasRole(role, minRole));
 			});
 			document.querySelectorAll<HTMLButtonElement>('[data-dev-user]').forEach((button) => {
 				button.toggleAttribute('aria-current', button.dataset.devUser === session?.user?.id);

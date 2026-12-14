@@ -1,21 +1,8 @@
 import { getToken } from '@auth/core/jwt';
 import { findDevUser, isStaleDevUserId } from './devMode';
+import type { Role } from './roles';
 
-export type Role = 'admin' | 'board' | 'moderator' | 'member';
-
-// Role hierarchy is member < moderator < board < admin. Every "is this user
-// at least X" check must go through hasRole() rather than comparing roles
-// directly, so higher roles are never accidentally excluded.
-export const ROLE_RANK: Record<Role, number> = {
-  member: 0,
-  moderator: 1,
-  board: 2,
-  admin: 3,
-};
-
-export function hasRole(role: Role | undefined | null, min: Role): boolean {
-  return role != null && ROLE_RANK[role] >= ROLE_RANK[min];
-}
+export { type Role, ROLE_RANK, hasRole } from './roles';
 
 // TEMPORARY: bloc doesn't expose a role endpoint yet (see
 // docs/bloc-api.md), so admin/board/moderator status is a hardcoded allowlist

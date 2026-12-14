@@ -59,8 +59,13 @@ const errorId = `${id}-error`;
 		--iti-strict-reject-flash-color: var(--color-error-subtle);
 	}
 
+	/* The country button and its dropdown sit outside the <input>, so they'd
+	   inherit the page's base size; match the field's text-sm (inputClasses)
+	   so the dial code lines up with the typed number. */
 	.phone-input :global(.iti) {
 		width: 100%;
+		font-size: var(--text-sm);
+		line-height: var(--text-sm--line-height);
 	}
 
 	/* The country button sits inside the input's rounded box; keep its hover

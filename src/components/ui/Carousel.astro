@@ -2,9 +2,9 @@
 // A photo carousel that fills its parent (give the parent a size, e.g. an
 // aspect ratio, and the plate colour). One photo renders as a plain <img>;
 // two or more become a horizontally scroll-snapped strip, so touch swipe and
-// trackpad scrolling are the browser's own. Its controls are one floating
-// cluster in the photo's bottom-right corner (in thumb reach on a phone):
-// previous, the photo's caption with its "n / m" position, next. Focus inside
+// trackpad scrolling are the browser's own. Previous and next float on the
+// photo's left and right edges, vertically centred; the photo's caption and
+// its "n / m" position sit in a small chip along the bottom edge. Focus inside
 // the carousel and ←/→ step a photo, Home/End jump to the ends. No photos
 // renders the `empty` slot.
 //
@@ -37,11 +37,13 @@ interface Props {
 const { images, label, eager = false, class: className } = Astro.props;
 const count = images.length;
 const captions = images.map((image) => image.caption ?? '');
-// The steppers sit inside the cluster's pill, which carries the surface and
-// shadow. At the ends a stepper dims rather than vanishing, and stays
-// focusable (aria-disabled, not disabled) so keyboard focus is never dropped.
+// Each stepper is its own floating disc on the photo's side edge, carrying
+// the surface and shadow. At the ends a stepper dims rather than vanishing,
+// and stays focusable (aria-disabled, not disabled) so keyboard focus is
+// never dropped. (translate and scale are separate properties in Tailwind 4,
+// so the centring and the press shrink compose.)
 const stepper =
-	'flex size-11 shrink-0 items-center justify-center rounded-full text-text transition-[background-color,color,transform] duration-(--dur-quick) ease-(--ease-out-expo) hover:bg-bg-subtle active:scale-[0.94] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus-ring motion-reduce:transition-none aria-disabled:cursor-default aria-disabled:text-disabled-text aria-disabled:hover:bg-transparent aria-disabled:active:scale-100';
+	'absolute top-1/2 z-10 flex size-11 -translate-y-1/2 items-center justify-center rounded-full bg-surface text-text shadow-lg shadow-shadow transition-[background-color,color,opacity,scale] duration-(--dur-quick) ease-(--ease-out-expo) hover:bg-bg-subtle active:scale-[0.94] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring motion-reduce:transition-none aria-disabled:cursor-default aria-disabled:text-disabled-text aria-disabled:opacity-60 aria-disabled:hover:bg-surface aria-disabled:active:scale-100';
 ---
 
 {count === 0 && <slot name="empty" />}
@@ -90,25 +92,27 @@ const stepper =
 				))}
 			</div>
 
-			<div class="absolute right-3 bottom-3 z-10 flex max-w-[calc(100%-1.5rem)] items-center rounded-full bg-surface shadow-lg shadow-shadow">
-				<button type="button" data-carousel-prev aria-label="Previous photo" aria-disabled="true" class={stepper}>
-					<AppIcon name="carouselPrev" size={20} />
-				</button>
-				<p aria-hidden="true" class="flex min-w-0 items-baseline gap-1.5 px-1 text-sm font-semibold text-text">
-					<span data-carousel-caption class="truncate" hidden={!captions[0]}>
-						{captions[0]}
-					</span>
-					<span data-carousel-caption-sep class="text-text-muted" hidden={!captions[0]}>
-						·
-					</span>
-					<span class="tabular shrink-0 whitespace-nowrap">
-						<span data-carousel-current>1</span> / {count}
-					</span>
-				</p>
-				<button type="button" data-carousel-next aria-label="Next photo" aria-disabled="false" class={stepper}>
-					<AppIcon name="carouselNext" size={20} />
-				</button>
-			</div>
+			<button type="button" data-carousel-prev aria-label="Previous photo" aria-disabled="true" class:list={[stepper, 'left-3']}>
+				<AppIcon name="carouselPrev" size={20} />
+			</button>
+			<button type="button" data-carousel-next aria-label="Next photo" aria-disabled="false" class:list={[stepper, 'right-3']}>
+				<AppIcon name="carouselNext" size={20} />
+			</button>
+
+			<p
+				aria-hidden="true"
+				class="pointer-events-none absolute bottom-3 left-1/2 z-10 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-baseline gap-1.5 rounded-full bg-surface px-3 py-1 text-xs font-semibold text-text shadow-md shadow-shadow"
+			>
+				<span data-carousel-caption class="truncate" hidden={!captions[0]}>
+					{captions[0]}
+				</span>
+				<span data-carousel-caption-sep class="text-text-muted" hidden={!captions[0]}>
+					·
+				</span>
+				<span class="tabular shrink-0 whitespace-nowrap text-text-muted">
+					<span data-carousel-current>1</span> / {count}
+				</span>
+			</p>
 
 			<p data-carousel-status aria-live="polite" class="sr-only">
 				{`Photo 1 of ${count}${captions[0] ? `: ${captions[0]}` : ''}`}

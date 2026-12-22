@@ -150,8 +150,8 @@ describe('productGuard', () => {
 				variantKey: undefined,
 				items: [],
 				kits: [
-					{ ref: { kind: 'existing', id: kitM.id }, name: '', label: 'M', components: [{ itemId: m.id, quantity: 1 }, { itemId: s.id, quantity: 1 }] },
-					{ ref: { kind: 'existing', id: kitL.id }, name: '', label: 'L', components: [{ itemId: s.id, quantity: 1 }] },
+					{ ref: { kind: 'existing', id: kitM.id }, name: '', label: 'M', includeComponentPhotos: false, components: [{ itemId: m.id, quantity: 1 }, { itemId: s.id, quantity: 1 }] },
+					{ ref: { kind: 'existing', id: kitL.id }, name: '', label: 'L', includeComponentPhotos: false, components: [{ itemId: s.id, quantity: 1 }] },
 				],
 			});
 			expect(result.ok).toBe(true);

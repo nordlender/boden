@@ -51,6 +51,9 @@ export const icons = {
 	user: 'tabler:user',
 	// User menu's dev-mode "Change user" submenu (UserMenuLinks.astro).
 	chevronRight: 'tabler:chevron-right',
+	// Photo carousel's previous/next buttons (ui/Carousel.astro).
+	carouselPrev: 'tabler:chevron-left',
+	carouselNext: 'tabler:chevron-right',
 	// Orders table (OrdersTable.astro): the layout toggle switches between
 	// the compact and detailed row components. (The compact row's view
 	// action renders through MorphButton — see icon-nodes.ts.)

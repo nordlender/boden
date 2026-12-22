@@ -180,12 +180,12 @@ function save(tx: Tx, productId: number, input: ProductSaveInput): SaveProductRe
 		let kitId: number;
 		if (row.ref.kind === 'existing') {
 			kitId = row.ref.id;
-			tx.update(kits).set({ name, label: row.label || null }).where(eq(kits.id, kitId)).run();
+			tx.update(kits).set({ name, label: row.label || null, includeComponentPhotos: row.includeComponentPhotos }).where(eq(kits.id, kitId)).run();
 			tx.delete(kitComponents).where(eq(kitComponents.kitId, kitId)).run();
 		} else {
 			kitId = tx
 				.insert(kits)
-				.values({ name, label: row.label || null, slug: uniqueSlug(tx, kits, name, 'kit'), productId })
+				.values({ name, label: row.label || null, includeComponentPhotos: row.includeComponentPhotos, slug: uniqueSlug(tx, kits, name, 'kit'), productId })
 				.returning({ id: kits.id })
 				.get().id;
 		}

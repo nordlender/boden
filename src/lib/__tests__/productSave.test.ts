@@ -125,13 +125,13 @@ describe('saveProduct', () => {
 			variantKey: undefined,
 			items: [],
 			kits: [
-				{ ref: { kind: 'existing', id: kit.id }, name: '', label: 'S', components: [{ itemId: b.id, quantity: 2 }] },
-				{ ref: { kind: 'new', key: '1' }, name: '', label: 'M', components: [{ itemId: a.id, quantity: 1 }] },
+				{ ref: { kind: 'existing', id: kit.id }, name: '', label: 'S', includeComponentPhotos: true, components: [{ itemId: b.id, quantity: 2 }] },
+				{ ref: { kind: 'new', key: '1' }, name: '', label: 'M', includeComponentPhotos: false, components: [{ itemId: a.id, quantity: 1 }] },
 			],
 		});
 		expect(result.ok).toBe(true);
 		const rows = testDb.select().from(schema.kits).where(eq(schema.kits.productId, product.id)).all();
-		expect(rows.map((row) => [row.name, row.label])).toEqual([['rope-kit-s', 'S'], ['rope-kit-m', 'M']]);
+		expect(rows.map((row) => [row.name, row.label, row.includeComponentPhotos])).toEqual([['rope-kit-s', 'S', true], ['rope-kit-m', 'M', false]]);
 		expect(testDb.select({ itemId: schema.kitComponents.itemId, quantity: schema.kitComponents.quantity }).from(schema.kitComponents).where(eq(schema.kitComponents.kitId, kit.id)).all()).toEqual([{ itemId: b.id, quantity: 2 }]);
 	});
 

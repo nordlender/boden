@@ -423,6 +423,9 @@ const kitProducts = [
         slug: 'dragon-cam-rack-set-standard',
         name: 'Dragon Cam Rack (internal)',
         label: null, // only one variant — nothing to distinguish it from
+        // Shows each cam's own photo after the rack's (the product page's
+        // carousel, src/lib/kits.ts's kitPhotos).
+        includeComponentPhotos: true,
         components: [
           { itemSlug: 'dmm-dragon-cam-00', quantity: 1 },
           { itemSlug: 'dmm-dragon-cam-0', quantity: 1 },
@@ -501,13 +504,14 @@ const upsertAttributeValue = db.prepare(
 );
 
 const upsertKit = db.prepare(
-  `INSERT INTO kits (product_id, slug, name, label, image_url, archived)
-   VALUES (@productId, @slug, @name, @label, @imageUrl, 0)
+  `INSERT INTO kits (product_id, slug, name, label, image_url, include_component_photos, archived)
+   VALUES (@productId, @slug, @name, @label, @imageUrl, @includeComponentPhotos, 0)
    ON CONFLICT(slug) DO UPDATE SET
      product_id = excluded.product_id,
      name = excluded.name,
      label = excluded.label,
      image_url = excluded.image_url,
+     include_component_photos = excluded.include_component_photos,
      archived = 0`,
 );
 const getKitBySlug = db.prepare('SELECT id FROM kits WHERE slug = ?');
@@ -602,7 +606,7 @@ function seedProduct(p) {
 }
 
 function seedKit(productId, kit) {
-  upsertKit.run({ productId, slug: kit.slug, name: kit.name, label: kit.label ?? null, imageUrl: kit.imageUrl ?? null });
+  upsertKit.run({ productId, slug: kit.slug, name: kit.name, label: kit.label ?? null, imageUrl: kit.imageUrl ?? null, includeComponentPhotos: kit.includeComponentPhotos ? 1 : 0 });
   const kitId = getKitBySlug.get(kit.slug).id;
 
   for (const component of kit.components) {

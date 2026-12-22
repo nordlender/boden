@@ -64,7 +64,29 @@ describe('parseProductSaveForm', () => {
 				['compQty[]', '2'],
 			]),
 		);
-		expect(parsed.ok && parsed.input.kits).toEqual([{ ref: { kind: 'existing', id: 7 }, name: '', label: 'M', components: [{ itemId: 3, quantity: 3 }] }]);
+		expect(parsed.ok && parsed.input.kits).toEqual([
+			{ ref: { kind: 'existing', id: 7 }, name: '', label: 'M', includeComponentPhotos: false, components: [{ itemId: 3, quantity: 3 }] },
+		]);
+	});
+
+	it('turns component photos on only for the kits whose box was ticked', () => {
+		const parsed = parseProductSaveForm(
+			form([
+				...details,
+				['kitRef[]', 's7'],
+				['kitName[]', ''],
+				['kitLabel[]', 'S'],
+				['kitRef[]', 'n1'],
+				['kitName[]', ''],
+				['kitLabel[]', 'M'],
+				['kitRef[]', 's8'],
+				['kitName[]', ''],
+				['kitLabel[]', 'L'],
+				['kitComponentPhotos[]', 's7'],
+				['kitComponentPhotos[]', 'n1'],
+			]),
+		);
+		expect(parsed.ok && parsed.input.kits.map((kit) => kit.includeComponentPhotos)).toEqual([true, true, false]);
 	});
 
 	it('refuses bad refs, orphan cells, bad quantities and a mix of items and kits', () => {

@@ -78,7 +78,7 @@ describe('groupShopItemsByProduct', () => {
 });
 
 describe('pickInitialVariant', () => {
-	const makeKit = (id: number): ShopKit => ({ ...makeItem({ id }), label: null, componentDisplay: [] });
+	const makeKit = (id: number): ShopKit => ({ ...makeItem({ id }), label: null, componentDisplay: [], photos: [] });
 	const items = [makeItem({ id: 1 }), makeItem({ id: 2, imageUrl: '/two.jpg' })];
 	const kits = [makeKit(7), makeKit(8)];
 	const pick = (product: { items: ShopItem[]; kits: ShopKit[] }, query: string) =>

@@ -280,6 +280,10 @@ export const kits = sqliteTable('kits', {
   // identity/label is not derived — the admin creates each variant by hand.
   label: text('label'),
   imageUrl: text('image_url'),
+  // Whether the kit's shop page also shows its components' own photos, in a
+  // carousel after the kit's photo (src/lib/kits.ts's kitPhotoUrls). Off
+  // by default: the kit's one photo usually already shows the whole bundle.
+  includeComponentPhotos: integer('include_component_photos', { mode: 'boolean' }).notNull().default(false),
   // Soft delete: a kit that's ever been ordered has its resolved items
   // living on in orderItems, independent of this row — same rationale as
   // items.archived.

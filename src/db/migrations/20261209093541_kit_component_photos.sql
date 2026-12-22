@@ -1,0 +1,1 @@
+ALTER TABLE `kits` ADD `include_component_photos` integer DEFAULT false NOT NULL;
